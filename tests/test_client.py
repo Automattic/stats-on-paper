@@ -57,7 +57,7 @@ def test_client_does_not_retry_authentication(
     monkeypatch.setattr("sop.client.time.sleep", sleep)
     client = StatsClient(token="bad", site="example.com", session=session)
 
-    with pytest.raises(AuthenticationError, match="sop login --manual"):
+    with pytest.raises(AuthenticationError, match="Run `sop login` again"):
         client.summary(date="2026-07-27")
 
     assert session.get.call_count == 1

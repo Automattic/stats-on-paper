@@ -58,7 +58,13 @@ def test_invalid_values_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """`.env.example` ships optional settings as blank lines. Copied verbatim,
     a blank must mean "use the default", not the current directory."""
-    for name in ("SOP_TOKEN_PATH", "SOP_CACHE_DIR", "SOP_TZ", "WPCOM_SCOPE"):
+    for name in (
+        "SOP_TOKEN_PATH",
+        "SOP_CACHE_DIR",
+        "SOP_TZ",
+        "WPCOM_SCOPE",
+        "WPCOM_REDIRECT_URI",
+    ):
         monkeypatch.setenv(name, "")
 
     config = load_config()
@@ -67,3 +73,4 @@ def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> 
     assert config.cache_dir == Path.home() / ".cache" / "sop"
     assert config.timezone == "UTC"
     assert config.oauth_scope == "stats"
+    assert config.redirect_uri == "http://localhost:7670/callback"

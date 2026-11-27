@@ -1,0 +1,127 @@
+"""`sop check`: what a TRMNL setup still needs, without showing a secret."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+import sop.cli
+from sop.auth import save_token
+from sop.check import push_setup
+from sop.cli import run
+from sop.config import Config
+
+SECRET = "s3cret-value"
+WEBHOOK = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
+SCHEDULE = "17 * * * * '/home/me/stats-on-paper/.venv/bin/sop' push # stats-on-paper\n"
+
+
+def _blank(tmp_path: Path) -> Config:
+    return Config(
+        client_id=None,
+        client_secret=None,
+        site=None,
+        oauth_scope="stats",
+        redirect_uri="http://localhost:7670/callback",
+        token_path=tmp_path / "token.json",
+        cache_dir=tmp_path,
+        series_days=30,
+        poll_interval_seconds=3600,
+        timezone="UTC",
+        source="direct",
+        source_url=None,
+        serve_token=None,
+        commerce=False,
+        view="stats",
+        panel=None,
+        trmnl_webhook_url=None,
+    )
+
+
+def _complete(tmp_path: Path) -> Config:
+    config = replace(
+        _blank(tmp_path),
+        client_id="146320",
+        client_secret=SECRET,
+        site="example.com",
+        timezone="Europe/Madrid",
+        panel="trmnl-bwry",
+        trmnl_webhook_url=WEBHOOK,
+    )
+    save_token(
+        {"access_token": "t", "blog_id": 1, "verified_site": "example.com"},
+        config.token_path,
+    )
+    return config
+
+
+def test_a_fresh_install_lists_each_step_and_how_to_do_it(tmp_path: Path) -> None:
+    steps = {step.name: step for step in push_setup(_blank(tmp_path), schedule="")}
+
+    assert not any(step.done for step in steps.values() if step.required)
+    assert "WPCOM_SITE" in steps["Site"].detail
+    app = steps["WordPress.com app"].detail
+    assert "https://developer.wordpress.com/apps/new" in app
+    assert "http://localhost:7670/callback" in app, "the exact URL to register"
+    assert "sop login" in steps["WordPress.com login"].detail
+    assert "Webhook Image" in steps["TRMNL plugin"].detail
+    assert "trmnl-bwry" in steps["TRMNL model"].detail
+    assert "UTC" in steps["Timezone"].detail
+    assert not steps["Hourly schedule"].required
+
+
+def test_a_finished_install_is_ready(tmp_path: Path) -> None:
+    steps = push_setup(_complete(tmp_path), schedule=SCHEDULE)
+
+    assert all(step.done for step in steps), [s for s in steps if not s.done]
+    details = " ".join(step.detail for step in steps)
+    assert "example.com" in details
+    assert "TRMNL OG (B/W/R/Y)" in details
+    assert "Europe/Madrid" in details
+
+
+def test_a_token_for_another_site_is_not_a_login(tmp_path: Path) -> None:
+    config = replace(_complete(tmp_path), site="other.example")
+
+    login = next(
+        s for s in push_setup(config, schedule="") if s.name == "WordPress.com login"
+    )
+
+    assert not login.done
+    assert "other.example" in login.detail
+
+
+def test_a_second_sop_serve_needs_no_wordpress_login(tmp_path: Path) -> None:
+    config = replace(
+        _complete(tmp_path), source="url", source_url="https://stats.example"
+    )
+
+    steps = {step.name: step for step in push_setup(config, schedule=SCHEDULE)}
+
+    assert "WordPress.com login" not in steps
+    assert steps["Stats source"].done
+
+
+def test_check_never_prints_a_secret_and_exits_by_readiness(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    complete = _complete(tmp_path)
+    monkeypatch.setattr(sop.cli, "load_config", lambda: complete)
+    monkeypatch.setattr(sop.cli, "read_schedule", lambda: SCHEDULE)
+
+    assert run(["check"]) == 0
+    ready = capsys.readouterr().out
+
+    monkeypatch.setattr(sop.cli, "load_config", lambda: replace(complete, panel=None))
+    assert run(["check"]) == 1
+    missing = capsys.readouterr().out
+
+    for output in (ready, missing):
+        assert SECRET not in output
+        assert "0123abcd" not in output
+    assert "Ready" in ready
+    assert "SOP_PANEL" in missing

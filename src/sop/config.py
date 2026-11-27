@@ -120,7 +120,8 @@ def load_config(*, required: tuple[str, ...] = ()) -> Config:
         client_secret=_optional("WPCOM_CLIENT_SECRET"),
         site=_optional("WPCOM_SITE"),
         oauth_scope=oauth_scope,
-        redirect_uri=_setting("WPCOM_REDIRECT_URI", "http://localhost/callback"),
+        # `sop login` listens here for WordPress.com's answer, so it has a port.
+        redirect_uri=_setting("WPCOM_REDIRECT_URI", "http://localhost:7670/callback"),
         token_path=Path(
             _setting(
                 "SOP_TOKEN_PATH", str(Path.home() / ".config" / "sop" / "token.json")

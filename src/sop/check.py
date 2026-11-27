@@ -1,0 +1,147 @@
+"""What a `sop push` setup still needs, without showing any secret.
+
+`sop check` exists for the person setting Stats on Paper up and for an AI agent
+helping them: each step says whether it is done and, if not, exactly what to
+do next. Values that are credentials are reported as set or missing, never
+printed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sop.auth import AuthError, granted_blog, load_token_payload, token_matches_site
+from sop.config import Config
+from sop.trmnl import TRMNL_PANELS
+
+SCHEDULE_MARKER = "# stats-on-paper"
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str
+    done: bool
+    detail: str
+    required: bool = True
+
+
+def push_setup(config: Config, *, schedule: str | None) -> list[Step]:
+    """Each step `sop push` depends on, in the order a person does them.
+
+    `schedule` is the user's crontab: empty when there is none, None when this
+    system has no `crontab` command.
+    """
+
+    if config.source == "url":
+        steps = [
+            Step(
+                "Stats source",
+                bool(config.source_url),
+                (
+                    f"another sop serve at {config.source_url}"
+                    if config.source_url
+                    else "Set SOP_SOURCE_URL in .env to the other sop serve's address."
+                ),
+            )
+        ]
+    else:
+        steps = [_site(config), _app(config), _login(config)]
+    steps += [_plugin(config), _model(config), _timezone(config), _schedule(schedule)]
+    return steps
+
+
+def _site(config: Config) -> Step:
+    if config.site:
+        return Step("Site", True, config.site)
+    return Step(
+        "Site",
+        False,
+        "Set WPCOM_SITE in .env to your site's address, such as example.com.",
+    )
+
+
+def _app(config: Config) -> Step:
+    if config.client_id and config.client_secret:
+        return Step(
+            "WordPress.com app", True, "WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET are set"
+        )
+    return Step(
+        "WordPress.com app",
+        False,
+        "Create an app at https://developer.wordpress.com/apps/new with the "
+        f"redirect URL {config.redirect_uri}, then put its Client ID and Client "
+        "Secret in .env as WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET.",
+    )
+
+
+def _login(config: Config) -> Step:
+    todo = "Run `uv run sop login` and approve access in the browser."
+    try:
+        payload = load_token_payload(config.token_path)
+    except AuthError:
+        return Step("WordPress.com login", False, todo)
+    site = config.site or ""
+    if (
+        payload.get("scope") == "global"
+        or payload.get("verified_site") == site
+        or (site and token_matches_site(payload, site))
+    ):
+        return Step("WordPress.com login", True, f"token for {site or 'every site'}")
+    return Step(
+        "WordPress.com login",
+        False,
+        f"The saved token is for {granted_blog(payload)}, not {site}. {todo}",
+    )
+
+
+def _plugin(config: Config) -> Step:
+    url = config.trmnl_webhook_url or ""
+    if url.lower().startswith("https://"):
+        return Step("TRMNL plugin", True, "SOP_TRMNL_WEBHOOK_URL is set")
+    problem = "must start with https://; copy it again" if url else "is missing"
+    return Step(
+        "TRMNL plugin",
+        False,
+        f"SOP_TRMNL_WEBHOOK_URL {problem}. In TRMNL, add the Webhook Image plugin "
+        "and put its Webhook URL in .env as SOP_TRMNL_WEBHOOK_URL.",
+    )
+
+
+def _model(config: Config) -> Step:
+    if config.panel in TRMNL_PANELS:
+        return Step(
+            "TRMNL model", True, f"{config.panel} ({TRMNL_PANELS[config.panel]})"
+        )
+    models = ", ".join(f"{name} ({label})" for name, label in TRMNL_PANELS.items())
+    return Step("TRMNL model", False, f"Set SOP_PANEL in .env to one of: {models}.")
+
+
+def _timezone(config: Config) -> Step:
+    # Always valid, so never blocks a push; it decides when "today" starts.
+    if config.timezone == "UTC":
+        return Step(
+            "Timezone",
+            True,
+            "UTC, the default. Set SOP_TZ if your site's day starts in another "
+            "timezone, such as Europe/Madrid.",
+            required=False,
+        )
+    return Step("Timezone", True, config.timezone, required=False)
+
+
+def _schedule(schedule: str | None) -> Step:
+    if schedule is None:
+        return Step(
+            "Hourly schedule",
+            False,
+            "This system has no crontab; run `sop push` hourly another way.",
+            required=False,
+        )
+    if SCHEDULE_MARKER in schedule:
+        return Step("Hourly schedule", True, "installed in crontab", required=False)
+    return Step(
+        "Hourly schedule",
+        False,
+        "Not installed. Step 4 of trmnl/README.md has the line to run.",
+        required=False,
+    )

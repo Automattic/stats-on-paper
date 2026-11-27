@@ -142,7 +142,7 @@ def build_service(config: Config) -> SnapshotService:
     else:
         raise AuthError(
             f"The saved token grants {granted_blog(payload)}, but WPCOM_SITE "
-            f"is {config.site}. Run `sop login --manual` to authorize "
+            f"is {config.site}. Run `sop login` to authorize "
             f"{config.site}."
         )
     client = StatsClient(token=token, site=config.site)
