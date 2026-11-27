@@ -79,8 +79,8 @@ before proposing a new dependency.
 ## Documentation
 
 When behaviour changes, update whichever of these it touches in the same pull
-request: `README.md`, `.env.example`, `CHANGELOG.md`, `ARCHITECTURE.md`, and
-`trmnl/README.md`.
+request: `README.md`, `.env.example`, `CHANGELOG.md`, `ARCHITECTURE.md`,
+`trmnl/README.md`, and `AGENTS.md`.
 
 ## Commits and pull requests
 

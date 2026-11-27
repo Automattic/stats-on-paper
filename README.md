@@ -4,7 +4,7 @@ Put your WordPress.com or Jetpack site's stats on an e-ink display.
 
 ![Sample dashboard rendered for an 800×480 Spectra 6 panel](assets/previews/impression-7in3.png)
 
-After a one-time `sop login --manual`, five commands do the work. Each is
+After a one-time `sop login`, five commands do the work. Each is
 useful on its own, so you can stop wherever you like:
 
 - `sop fetch` prints your stats as JSON;
@@ -20,6 +20,19 @@ laptop.
 > **Status:** early release. Fetching, rendering, and serving are tested. The
 > Inky and Waveshare drivers exist but have not yet been run against a physical
 > panel from this repository.
+
+## Set it up with an AI agent
+
+An AI coding agent, such as Claude Code, can do the setup for a TRMNL with
+you. Give it this prompt:
+
+> Set up Stats on Paper (https://github.com/Automattic/stats-on-paper) so my
+> WordPress.com site's stats show on my TRMNL. Read the repository's AGENTS.md
+> first and follow it.
+
+The agent runs the commands. You sign in, approve access, and paste two
+secrets into a file, in your own browser and editor. `uv run sop check` shows
+both of you what is left.
 
 ## What you need
 
@@ -43,19 +56,21 @@ Stats come from the WordPress.com REST API, which needs a free OAuth app.
 
 1. Open the [WordPress.com Applications Manager](https://developer.wordpress.com/apps/)
    and create an application. Name and description are up to you. Set the
-   redirect URL to exactly `http://localhost/callback`.
+   redirect URL to exactly `http://localhost:7670/callback`.
 2. In `.env`, fill in `WPCOM_CLIENT_ID`, `WPCOM_CLIENT_SECRET`, and
    `WPCOM_SITE` (your site's domain or numeric ID).
 3. Authorize once:
 
    ```console
-   uv run sop login --manual
+   uv run sop login
    ```
 
-   `sop` prints a URL. Open it and approve access for your site. The browser
-   then lands on `http://localhost/callback?code=...` and reports that it
-   cannot connect. That is expected: nothing is listening there. Copy the whole
-   URL from the address bar and paste it at the `>` prompt in the terminal.
+   Your browser opens on WordPress.com. Approve access for your site, and
+   `sop` picks up the answer by itself; the browser tab then says you can
+   close it. If the browser cannot reach this computer, for example because
+   `sop` runs on a Raspberry Pi you reach over SSH, run
+   `uv run sop login --manual` instead. It prints a URL to open anywhere, then
+   asks you to paste the address the browser ends up on, which will not load.
 
 When it works, the command prints `Token saved to` and the file's path (by
 default `~/.config/sop/token.json`). The token is stored with private file
@@ -63,6 +78,10 @@ permissions and grants stats access to that one site only.
 
 For one login that covers several sites, set `WPCOM_SCOPE=global` before
 logging in. You can then change `WPCOM_SITE` without logging in again.
+
+An app registered with an older version of this guide uses
+`http://localhost/callback`. Add `http://localhost:7670/callback` to its
+redirect URLs, or keep the old one and use `sop login --manual`.
 
 ## Render a picture
 
@@ -168,7 +187,7 @@ The ones you are most likely to touch:
 | You see | Try this |
 | --- | --- |
 | `The granted token ... cannot read stats for ...` | On the authorization screen, pick the site named in `WPCOM_SITE`, or log in with `WPCOM_SCOPE=global`. |
-| `No token found at ...` | Run `uv run sop login --manual`, or point `SOP_TOKEN_PATH` at the token you meant. |
+| `No token found at ...` | Run `uv run sop login`, or point `SOP_TOKEN_PATH` at the token you meant. |
 | `Panel '...' is render-only and has no local driver` | Use `render` for the PNG, or `sop push` to a TRMNL. |
 | `This snapshot has no commerce data` | Set `SOP_COMMERCE=true` where `fetch` runs, then run `uv run sop fetch` once to replace the cached snapshot. |
 | The footer says `Refresh delayed` (on 250×122 panels, the fetch date and time in bold) | The last successful fetch was over two hours ago. Run `uv run sop fetch` to see the error, or delete your site's `snapshot-*.json` in `~/.cache/sop/` first. |

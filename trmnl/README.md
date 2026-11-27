@@ -59,7 +59,9 @@ SOP_TZ=Europe/Madrid
   does. The list of names is on
   [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
-Then send your stats once:
+To see what is still missing, run `uv run sop check`. It ends with
+`Ready to push` once everything `sop push` needs is in place, and it never
+prints your secrets. Then send your stats once:
 
 ```console
 uv run sop push
@@ -134,7 +136,7 @@ most likely to see:
 | `TRMNL accepts a push about 12 times an hour` | Something is running `sop push` too often. Once an hour is enough. |
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
 | `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |
-| `No token found at ...` | Run `uv run sop login --manual` from the main README. |
+| `No token found at ...` | Run `uv run sop login` from the main README. |
 
 If the screen looks wrong, for example cut off or in the wrong colours, check
 that `SOP_PANEL` matches your TRMNL. To look at the exact picture `sop push`
