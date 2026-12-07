@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import secrets
-import tempfile
 import time
 import webbrowser
 from collections.abc import Mapping
@@ -18,6 +16,7 @@ import requests
 
 from sop.client import error_code
 from sop.config import Config
+from sop.files import write_private_json
 
 AUTHORIZE_URL = "https://public-api.wordpress.com/oauth2/authorize"
 TOKEN_URL = "https://public-api.wordpress.com/oauth2/token"
@@ -92,27 +91,7 @@ def save_token(payload: Mapping[str, Any], path: Path) -> None:
     # A folder that already exists keeps its permissions: it may be shared,
     # such as the home folder, and the file's own 0600 is what protects it.
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    temporary_name: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=".token-",
-            suffix=".json",
-            delete=False,
-        ) as temporary:
-            temporary_name = temporary.name
-            json.dump(safe_payload, temporary, indent=2, sort_keys=True)
-            temporary.write("\n")
-            temporary.flush()
-            os.fsync(temporary.fileno())
-        os.chmod(temporary_name, 0o600)
-        os.replace(temporary_name, path)
-        os.chmod(path, 0o600)
-    finally:
-        if temporary_name and os.path.exists(temporary_name):
-            os.unlink(temporary_name)
+    write_private_json(path, safe_payload, sort_keys=True)
 
 
 def token_matches_site(payload: Mapping[str, Any], site: str) -> bool:

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from sop.files import write_private_json
 from sop.models import SnapshotFormatError, StatsSnapshot, snapshot_from_public_json
 
 
@@ -39,30 +38,13 @@ class SnapshotCache:
             ) from error
 
     def save(self, snapshot: StatsSnapshot) -> None:
-        temporary_name: str | None = None
         try:
             self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=self.directory,
-                prefix=".snapshot-",
-                suffix=".json",
-                delete=False,
-            ) as temporary:
-                temporary_name = temporary.name
-                json.dump(snapshot.to_public_json(), temporary, indent=2)
-                temporary.write("\n")
-                temporary.flush()
-                os.fsync(temporary.fileno())
-            os.replace(temporary_name, self.path)
+            write_private_json(self.path, snapshot.to_public_json())
         except OSError as error:
             raise CacheError(
                 f"Could not write snapshot cache {self.path}: {error}"
             ) from error
-        finally:
-            if temporary_name and os.path.exists(temporary_name):
-                os.unlink(temporary_name)
 
     @staticmethod
     def is_fresh(
