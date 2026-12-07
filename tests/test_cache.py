@@ -3,9 +3,8 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -21,19 +20,23 @@ from sop.service import (
     cache_key,
 )
 
+# Madrid's clock in December: an hour ahead of UTC.
+MADRID = timezone(timedelta(hours=1))
+
 
 def test_fresh_cache_is_reused_and_stale_cache_is_replaced(
     tmp_path: object, snapshot: object
 ) -> None:
     cache = SnapshotCache(tmp_path, key="example.com")
     current = datetime.now(UTC)
-    cache.save(replace(snapshot, fetched_at=current))
+    cache.save(replace(snapshot, fetched_at=current, date=current.date()))
     calls = 0
 
     def fetch() -> object:
         nonlocal calls
         calls += 1
-        return replace(snapshot, fetched_at=datetime.now(UTC))
+        now = datetime.now(UTC)
+        return replace(snapshot, fetched_at=now, date=now.date())
 
     service = SnapshotService(cache=cache, fetch=fetch)
 
@@ -52,17 +55,22 @@ def test_a_snapshot_from_before_the_sites_midnight_is_not_reused_after_it(
     snapshot: object,
 ) -> None:
     """Fetched at 23:50 in Madrid, a snapshot holds the day that just ended.
-    At 00:10 it must not be drawn under TODAY, however young it is."""
-    madrid = ZoneInfo("Europe/Madrid")
-    cached = replace(snapshot, fetched_at=datetime(2026, 12, 7, 23, 50, tzinfo=madrid))
-    before = datetime(2026, 12, 7, 23, 59, tzinfo=madrid)
-    after = datetime(2026, 12, 8, 0, 10, tzinfo=madrid)
-
-    assert SnapshotCache.is_fresh(cached, max_age=3600, timezone=madrid, now=before)
-    assert not SnapshotCache.is_fresh(cached, max_age=3600, timezone=madrid, now=after)
-    assert SnapshotCache.is_fresh(cached, max_age=3600, timezone=UTC, now=after), (
-        "in UTC both times are still 7 December"
+    At 00:10 it must not be drawn as the new day's, however young it is. The
+    snapshot's own offset says when that is."""
+    cached = replace(
+        snapshot,
+        fetched_at=datetime(2026, 12, 7, 23, 50, tzinfo=MADRID),
+        date=date(2026, 12, 7),
+        utc_offset=timedelta(hours=1),
     )
+    before = datetime(2026, 12, 7, 23, 59, tzinfo=MADRID)
+    after = datetime(2026, 12, 8, 0, 10, tzinfo=MADRID)
+
+    assert SnapshotCache.is_fresh(cached, max_age=3600, now=before)
+    assert not SnapshotCache.is_fresh(cached, max_age=3600, now=after)
+    assert SnapshotCache.is_fresh(
+        replace(cached, utc_offset=timedelta(0)), max_age=3600, now=after
+    ), "at UTC both times are still 7 December"
 
 
 def test_fetch_failures_return_stale_without_changing_timestamp(
@@ -168,13 +176,10 @@ def test_the_cache_is_named_after_where_the_numbers_come_from(
     assert direct == "example.com", "readable, so a person can find the file"
 
     monkeypatch.setenv("SOP_SOURCE", "url")
-    monkeypatch.setenv("SOP_TZ", "Europe/Madrid")
     paths = set()
     for url in ("https://a.example", "https://b.example"):
         monkeypatch.setenv("SOP_SOURCE_URL", url)
-        service = build_service(load_config())
-        assert service.timezone == ZoneInfo("Europe/Madrid"), "the site's day"
-        paths.add(service.cache.path)
+        paths.add(build_service(load_config()).cache.path)
     assert len(paths) == 2
     assert all(path.parent == tmp_path for path in paths)
 
@@ -184,23 +189,22 @@ def test_a_client_may_keep_a_snapshot_only_for_what_is_left_of_its_life(
 ) -> None:
     """What `sop serve` tells a client to cache: the rest of the snapshot's
     life, never a fresh interval, and never past the site's midnight."""
-    madrid = ZoneInfo("Europe/Madrid")
-    cached = replace(snapshot, fetched_at=datetime(2026, 12, 7, 12, 0, tzinfo=madrid))
+    cached = replace(
+        snapshot,
+        fetched_at=datetime(2026, 12, 7, 12, 0, tzinfo=MADRID),
+        date=date(2026, 12, 7),
+        utc_offset=timedelta(hours=1),
+    )
 
     def left(now: datetime) -> float:
-        return SnapshotCache.seconds_fresh(
-            cached, max_age=3600, timezone=madrid, now=now
-        )
+        return SnapshotCache.seconds_fresh(cached, max_age=3600, now=now)
 
-    assert left(datetime(2026, 12, 7, 12, 59, 59, tzinfo=madrid)) == 1
-    assert left(datetime(2026, 12, 7, 13, 0, 1, tzinfo=madrid)) == 0
+    assert left(datetime(2026, 12, 7, 12, 59, 59, tzinfo=MADRID)) == 1
+    assert left(datetime(2026, 12, 7, 13, 0, 1, tzinfo=MADRID)) == 0
 
-    late = replace(cached, fetched_at=datetime(2026, 12, 7, 23, 50, tzinfo=madrid))
+    late = replace(cached, fetched_at=datetime(2026, 12, 7, 23, 50, tzinfo=MADRID))
     seconds = SnapshotCache.seconds_fresh(
-        late,
-        max_age=3600,
-        timezone=madrid,
-        now=datetime(2026, 12, 7, 23, 55, tzinfo=madrid),
+        late, max_age=3600, now=datetime(2026, 12, 7, 23, 55, tzinfo=MADRID)
     )
     assert seconds == 5 * 60, "five minutes to the site's midnight, not 55 to the hour"
 
@@ -242,4 +246,4 @@ def test_a_snapshot_dated_in_the_future_is_never_fresh(snapshot: StatsSnapshot) 
     now = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
     ahead = replace(snapshot, fetched_at=now + timedelta(minutes=30))
 
-    assert not SnapshotCache.is_fresh(ahead, max_age=3600, timezone=UTC, now=now)
+    assert not SnapshotCache.is_fresh(ahead, max_age=3600, now=now)

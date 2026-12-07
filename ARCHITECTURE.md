@@ -38,7 +38,7 @@ remote server.
 
 | Path | Responsibility | Invariant |
 | --- | --- | --- |
-| `src/sop/models.py` | Frozen snapshot dataclasses; schema-1 serialisation and parsing | Counts are never negative, a day appears once per series, and `commerce.orders` equals the last day of `commerce.series`. |
+| `src/sop/models.py` | Frozen snapshot dataclasses; schema-2 serialisation and parsing | Counts are never negative, a day appears once per series, and `commerce.orders` equals the last day of `commerce.series`. |
 | `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401 and 403 fail at once. Timeouts, connection errors, and 5xx retry three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, so a site never answers with another's numbers. Written to a temp file, fsynced, then atomically replaced. The cache holds the snapshot, not a rendered frame. |
@@ -61,11 +61,13 @@ remote server.
 
 ## The snapshot
 
-Schema 1 carries: `schema`, `site` (`id`, `name`, `url`), a UTC `fetched_at`,
-`today` and `yesterday` totals (`views`, `visitors`, `likes`, `comments`), a
-sorted daily `series` of views and visitors, optional `commerce` (today's
-`orders` plus a daily `series`), and the provider `source`. Builds before
-December 2026 also wrote an always-null `all_time`; readers ignore it.
+Schema 2 carries: `schema`, `site` (`id`, `name`, `url`), a UTC `fetched_at`,
+the site's `date` that `today` covers and the `utc_offset` WordPress.com
+counts the site's days in (such as `+02:00`), `today` and `yesterday` totals
+(`views`, `visitors`, `likes`, `comments`), a sorted daily `series` of views
+and visitors, optional `commerce` (today's `orders` plus a daily `series`),
+and the provider `source`. Schema 1 had neither `date` nor `utc_offset`, so
+it is refused rather than guessed at.
 
 `to_public_json()` adds `age_seconds` at serialisation time and keeps `schema`
 as the first key. The payload stays at the root level on purpose: TRMNL reads
@@ -115,20 +117,20 @@ Things learned against the live API that the code depends on:
   a dead login, since the stats calls just worked with it, so it is reported
   as a response error naming `SOP_COMMERCE` and may fall back to the cache.
 
-"Today" starts from `SOP_TZ`, while `fetched_at` stays UTC. Every summary
-reply states `utc_offset`, the offset at which WordPress.com splits the site's
-stats into days. Where it disagrees with `SOP_TZ`, the site's offset decides
-which day is today, a warning names `SOP_TZ`, and the summary is fetched
-again for the right day when the two put the site on different dates. A
-wrong or unset `SOP_TZ` therefore cannot draw yesterday's totals, or an empty
-tomorrow, under TODAY. `SOP_TZ` still marks the midnight after which a cached
-snapshot is not reused.
+"Today" is the day WordPress.com names, while `fetched_at` stays UTC. The
+first summary is asked for with no `date`, so WordPress.com answers for the
+site's own today and returns that day in `date`, with `utc_offset` beside it
+(the endpoint's source has returned both since July 2026). Yesterday and the
+orders are then asked for by those dates. No setting on this side can pick
+the wrong day, and a reply without either field fails the fetch. The
+offset also marks the site's midnight, after which a cached snapshot is not
+reused.
 
 ## Refresh and caching
 
 `SnapshotService.get_snapshot(max_age)` returns the cached snapshot if it is
-younger than `max_age` and was fetched on the site's current day in `SOP_TZ`,
-otherwise fetches; ten minutes after midnight, a snapshot from 23:50 holds
+younger than `max_age` and its `date` is still the site's day by its own
+`utc_offset`, otherwise fetches; ten minutes after midnight, a snapshot from 23:50 holds
 the day that just ended. `fetch`, `push`, and `display` ask for zero age:
 the last two change a screen, and run hourly they would otherwise find the
 previous run's snapshot fresh to within a second about every other time.

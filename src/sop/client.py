@@ -48,10 +48,14 @@ class StatsClient:
         self.timeout = timeout
         self.session.headers.update({"Authorization": f"Bearer {token}"})
 
-    def summary(self, *, date: str) -> dict[str, Any]:
+    def summary(self, *, date: str | None = None) -> dict[str, Any]:
+        """One day's totals; with no `date`, the site's own today."""
+
+        params: dict[str, str | int] = {"period": "day", "num": 1}
+        if date is not None:
+            params["date"] = date
         return self._get(
-            f"{API_BASE_URL}/sites/{self.site}/stats/summary",
-            params={"period": "day", "num": 1, "date": date},
+            f"{API_BASE_URL}/sites/{self.site}/stats/summary", params=params
         )
 
     def visits(self, *, quantity: int) -> dict[str, Any]:

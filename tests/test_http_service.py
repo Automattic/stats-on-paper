@@ -32,7 +32,7 @@ def test_stats_route_is_root_level_and_authenticated(
     )
 
     assert response.status_code == 200
-    assert response.data.startswith(b'{"schema":1,')
+    assert response.data.startswith(b'{"schema":2,')
     assert "data" not in response.get_json()
 
 
@@ -147,14 +147,21 @@ def test_a_client_keeps_an_answer_only_while_its_snapshot_is_fresh(
     full interval, and an outage's fallback must be asked for again at once."""
     now = datetime.now(UTC)
     # Noon on the site's clock, so the test never straddles the site's midnight.
-    site_noon = timezone(timedelta(hours=12 - now.hour))
+    site_noon = timedelta(hours=12 - now.hour)
     cache = SnapshotCache(tmp_path / "fresh", key="example.com")
-    cache.save(replace(snapshot, fetched_at=now - timedelta(seconds=590)))
+    cache.save(
+        replace(
+            snapshot,
+            fetched_at=now - timedelta(seconds=590),
+            date=now.astimezone(timezone(site_noon)).date(),
+            utc_offset=site_noon,
+        )
+    )
 
     def no_fetch() -> StatsSnapshot:
         raise AssertionError("the cached snapshot is still fresh")
 
-    service = SnapshotService(cache=cache, fetch=no_fetch, timezone=site_noon)
+    service = SnapshotService(cache=cache, fetch=no_fetch)
     client = create_app(service, bearer_token=None, cache_max_age=600).test_client()
     fresh = client.get("/v1/stats.json")
     assert fresh.cache_control.max_age is not None

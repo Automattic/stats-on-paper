@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from typing import Any
 from urllib.parse import urlparse
-from zoneinfo import ZoneInfo
 
 import requests
 
@@ -30,6 +29,7 @@ from sop.client import (
 )
 from sop.config import Config, site_key
 from sop.models import (
+    SCHEMA,
     Commerce,
     DayOrders,
     DayPoint,
@@ -37,6 +37,7 @@ from sop.models import (
     SnapshotFormatError,
     StatsSnapshot,
     Totals,
+    parse_utc_offset,
     snapshot_from_public_json,
 )
 
@@ -64,20 +65,9 @@ class SnapshotService:
         *,
         cache: SnapshotCache,
         fetch: Callable[[], StatsSnapshot],
-        timezone: tzinfo = UTC,
     ) -> None:
         self.cache = cache
         self.fetch = fetch
-        # Where the site's day starts and ends, so a cached snapshot is never
-        # reused across the site's midnight.
-        self.timezone = timezone
-
-    def seconds_fresh(self, snapshot: StatsSnapshot, *, max_age: float) -> float:
-        """How much longer `get_snapshot(max_age=...)` would reuse a snapshot."""
-
-        return self.cache.seconds_fresh(
-            snapshot, max_age=max_age, timezone=self.timezone
-        )
 
     def get_snapshot(self, *, max_age: float = 0) -> StatsSnapshot:
         try:
@@ -87,9 +77,7 @@ class SnapshotService:
             # every command; the next successful fetch replaces it.
             LOGGER.warning("Ignoring unreadable snapshot cache: %s", error)
             cached = None
-        if cached is not None and self.cache.is_fresh(
-            cached, max_age=max_age, timezone=self.timezone
-        ):
+        if cached is not None and self.cache.is_fresh(cached, max_age=max_age):
             return cached
 
         try:
@@ -144,7 +132,6 @@ def build_service(config: Config) -> SnapshotService:
         return SnapshotService(
             cache=cache,
             fetch=lambda: _fetch_from_url(source_url, token=config.serve_token),
-            timezone=ZoneInfo(config.timezone),
         )
 
     if not config.site:
@@ -168,7 +155,6 @@ def build_service(config: Config) -> SnapshotService:
     return SnapshotService(
         cache=cache,
         fetch=lambda: snapshot_from_client(client, config=config, site=site),
-        timezone=ZoneInfo(config.timezone),
     )
 
 
@@ -213,30 +199,11 @@ def snapshot_from_client(
     """Turn thin endpoint responses into the stable model."""
 
     current = now or datetime.now(UTC)
-    local = current.astimezone(ZoneInfo(config.timezone))
-    site_today = local.date()
-    today_payload = client.summary(date=site_today.isoformat())
-
-    # WordPress.com counts the site's stats in days at the site's own UTC
-    # offset and says which with every summary. Where SOP_TZ disagrees, the
-    # site's offset decides which day is today, so a wrong or unset SOP_TZ
-    # cannot put yesterday's totals, or an empty tomorrow, under TODAY.
-    offset = _utc_offset(today_payload)
-    local_offset = local.utcoffset()
-    assert local_offset is not None
-    if offset is not None and offset != local_offset.total_seconds() / 3600:
-        actual = (current.astimezone(UTC) + timedelta(hours=offset)).date()
-        LOGGER.warning(
-            "SOP_TZ is %s, but WordPress.com counts this site's stats at "
-            "UTC%+g, where it is %s. Using the site's day; set SOP_TZ to the "
-            "site's timezone.",
-            config.timezone,
-            offset,
-            actual.isoformat(),
-        )
-        if actual != site_today:
-            site_today = actual
-            today_payload = client.summary(date=site_today.isoformat())
+    # Asked for no day, WordPress.com answers for the site's own today and
+    # names it, in the UTC offset it counts the site's days in.
+    today_payload = client.summary()
+    site_today = _summary_day(today_payload)
+    utc_offset = _summary_utc_offset(today_payload)
     site_yesterday = site_today - timedelta(days=1)
 
     today = parse_summary(today_payload)
@@ -259,9 +226,11 @@ def snapshot_from_client(
         commerce = parse_commerce(orders, expected_date=site_today)
 
     return StatsSnapshot(
-        schema=1,
+        schema=SCHEMA,
         site=site,
         fetched_at=current.astimezone(UTC),
+        date=site_today,
+        utc_offset=utc_offset,
         today=today,
         yesterday=yesterday,
         series=sorted(series, key=lambda point: point.date),
@@ -270,16 +239,22 @@ def snapshot_from_client(
     )
 
 
-def _utc_offset(payload: dict[str, Any]) -> float | None:
-    """The site's UTC offset in hours, as a summary states it, if it does.
+def _summary_day(payload: dict[str, Any]) -> date:
+    value = payload.get("date")
+    wrong = ApiShapeError(f"stats/summary date {value!r} is not a YYYY-MM-DD day.")
+    if not isinstance(value, str):
+        raise wrong
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise wrong from error
 
-    A value that is not a plausible offset is ignored rather than trusted.
-    """
 
-    value = payload.get("utc_offset")
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return None
-    return float(value) if -12 <= value <= 14 else None
+def _summary_utc_offset(payload: dict[str, Any]) -> timedelta:
+    try:
+        return parse_utc_offset(payload.get("utc_offset"))
+    except ValueError as error:
+        raise ApiShapeError(f"stats/summary utc_offset: {error}.") from error
 
 
 def parse_summary(payload: dict[str, Any]) -> Totals:

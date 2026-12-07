@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 import requests
 
 from sop.client import (
+    API_BASE_URL,
     API_V1_BASE_URL,
     AuthenticationError,
     ResponseError,
@@ -46,6 +47,27 @@ def test_client_uses_bearer_and_endpoint_params() -> None:
         },
         timeout=20,
     )
+
+
+def test_a_summary_without_a_day_is_asked_for_the_sites_today() -> None:
+    """With no `date`, WordPress.com answers for the site's own today."""
+    session = Mock(spec=requests.Session)
+    session.headers = {}
+    session.get.return_value = response(200, {"date": "2026-07-27"})
+    client = StatsClient(token="secret", site="example.com", session=session)
+
+    client.summary()
+    client.summary(date="2026-07-26")
+
+    summary = f"{API_BASE_URL}/sites/example.com/stats/summary"
+    assert session.get.call_args_list == [
+        call(summary, params={"period": "day", "num": 1}, timeout=20),
+        call(
+            summary,
+            params={"period": "day", "num": 1, "date": "2026-07-26"},
+            timeout=20,
+        ),
+    ]
 
 
 def test_client_does_not_retry_authentication(

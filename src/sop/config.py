@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 
@@ -36,7 +35,6 @@ class Config:
     cache_dir: Path
     series_days: int
     poll_interval_seconds: int
-    timezone: str
     source: Literal["direct", "url"]
     source_url: str | None
     serve_token: str | None
@@ -151,14 +149,6 @@ def load_config(*, required: tuple[str, ...] = ()) -> Config:
         raise ConfigError("SOP_SOURCE must be 'direct' or 'url'. See .env.example.")
     source: Literal["direct", "url"] = "url" if source_value == "url" else "direct"
 
-    timezone = _setting("SOP_TZ", "UTC")
-    try:
-        ZoneInfo(timezone)
-    except ZoneInfoNotFoundError as error:
-        raise ConfigError(
-            f"SOP_TZ names an unknown timezone: {timezone!r}. See .env.example."
-        ) from error
-
     site = _optional("WPCOM_SITE")
     token_path, shared_token_path = _token_paths(site, oauth_scope)
 
@@ -179,7 +169,6 @@ def load_config(*, required: tuple[str, ...] = ()) -> Config:
         poll_interval_seconds=_positive_int(
             "SOP_POLL_INTERVAL_SECONDS", 3600, maximum=AGED_AFTER_SECONDS
         ),
-        timezone=timezone,
         source=source,
         source_url=_optional("SOP_SOURCE_URL"),
         serve_token=_optional("SOP_SERVE_TOKEN"),

@@ -182,7 +182,6 @@ The ones you are most likely to touch:
 | `SOP_TRMNL_WEBHOOK_URL` | The Webhook Image plugin `sop push` uploads to | none |
 | `SOP_PANEL` | Which panel `render`, `display`, and `push` target | none |
 | `SOP_VIEW` | `stats` or `commerce` | `stats` |
-| `SOP_TZ` | Your site's timezone, so "today" rolls over when the site's day does | `UTC` |
 | `SOP_SERIES_DAYS` | How many daily points to fetch | `30` |
 | `SOP_POLL_INTERVAL_SECONDS` | How long a fetched snapshot is reused | `3600` |
 | `SOP_COMMERCE` | Also fetch WooCommerce orders | `false` |

@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import json
-import logging
-from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +72,6 @@ def _config(tmp_path: Path) -> Config:
         cache_dir=tmp_path,
         series_days=30,
         poll_interval_seconds=600,
-        timezone="Europe/Madrid",
         source="direct",
         source_url=None,
         serve_token=None,
@@ -87,13 +84,11 @@ def _config(tmp_path: Path) -> Config:
 
 def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) -> None:
     class FakeClient:
-        def summary(self, *, date: str) -> dict[str, Any]:
-            filename = (
-                "summary-today.json"
-                if date == "2026-07-27"
-                else "summary-yesterday.json"
-            )
-            return load_fixture(fixture_dir, filename)
+        def summary(self, *, date: str | None = None) -> dict[str, Any]:
+            if date is None:
+                return load_fixture(fixture_dir, "summary-today.json")
+            assert date == "2026-07-26"
+            return load_fixture(fixture_dir, "summary-yesterday.json")
 
         def visits(self, *, quantity: int) -> dict[str, Any]:
             assert quantity == 30
@@ -118,6 +113,10 @@ def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) ->
     assert snapshot.today.views == 1842
     assert snapshot.yesterday.views == 1630
     assert snapshot.fetched_at == current
+    assert (snapshot.date, snapshot.utc_offset) == (
+        date(2026, 7, 27),
+        timedelta(hours=2),
+    )
     assert snapshot.commerce.orders == 14
     assert "all_time" not in snapshot.to_public_json(), "nothing draws it"
 
@@ -180,7 +179,7 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
         def __init__(self, error: Exception) -> None:
             self.error = error
 
-        def summary(self, *, date: str) -> dict[str, Any]:
+        def summary(self, *, date: str | None = None) -> dict[str, Any]:
             return load_fixture(fixture_dir, "summary-today.json")
 
         def visits(self, *, quantity: int) -> dict[str, Any]:
@@ -219,24 +218,23 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     )
 
 
-def test_the_sites_own_utc_offset_decides_which_day_is_today(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """WordPress.com counts a site's stats by the site's UTC offset and states
-    it in every summary. With SOP_TZ left at UTC for a site at UTC+3, 22:30
-    UTC is already 01:30 on the 28th there: the panel shows the 28th rather
-    than all of the 27th under TODAY, and the log names the setting to fix."""
-    asked: list[str] = []
+def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:
+    """Asked for no day, WordPress.com answers for the site's own today and
+    names it, with the offset it counts the site's days in. At 22:30 UTC a
+    site at UTC+3 is already on the 28th: its numbers and orders are the
+    28th's, with no setting on this side to get wrong."""
+    asked: list[str | None] = []
     views = {"2026-07-28": 12, "2026-07-27": 1842}
 
     class SiteAtPlusThree:
-        def summary(self, *, date: str) -> dict[str, Any]:
+        def summary(self, *, date: str | None = None) -> dict[str, Any]:
             asked.append(date)
+            day = date or "2026-07-28"
             return {
-                "date": date,
+                "date": day,
                 "period": "day",
-                "utc_offset": 3,
-                "views": views[date],
+                "utc_offset": "+03:00",
+                "views": views[day],
                 "visitors": 5,
                 "likes": 0,
                 "comments": 0,
@@ -255,26 +253,44 @@ def test_the_sites_own_utc_offset_decides_which_day_is_today(
     site = SiteRef(id=1, name="example.com", url="https://example.com")
     now = datetime(2026, 7, 27, 22, 30, tzinfo=UTC)
 
-    with caplog.at_level(logging.WARNING):
-        snapshot = snapshot_from_client(
-            SiteAtPlusThree(),  # type: ignore[arg-type]
-            config=replace(_config(tmp_path), timezone="UTC"),
-            site=site,
-            now=now,
-        )
+    snapshot = snapshot_from_client(
+        SiteAtPlusThree(),  # type: ignore[arg-type]
+        config=_config(tmp_path),
+        site=site,
+        now=now,
+    )
+    assert asked == [None, "2026-07-27", "orders 2026-07-28"]
     assert (snapshot.today.views, snapshot.yesterday.views) == (12, 1842)
-    assert "orders 2026-07-28" in asked
-    assert "SOP_TZ" in caplog.text
-    assert "UTC+3" in caplog.text
+    assert (snapshot.date, snapshot.utc_offset) == (
+        date(2026, 7, 28),
+        timedelta(hours=3),
+    )
 
-    asked.clear()
-    caplog.clear()
-    with caplog.at_level(logging.WARNING):
-        snapshot_from_client(
-            SiteAtPlusThree(),  # type: ignore[arg-type]
-            config=replace(_config(tmp_path), timezone="Europe/Istanbul"),
-            site=site,
-            now=now,
-        )
-    assert asked == ["2026-07-28", "2026-07-27", "orders 2026-07-28"]
-    assert caplog.text == "", "a matching SOP_TZ costs no request and no warning"
+
+def test_a_summary_that_does_not_name_its_day_fails_the_fetch(
+    fixture_dir: Path, tmp_path: Path
+) -> None:
+    """Without the day and its offset, nothing says which day `today` is or
+    when it ends, so the fetch fails rather than guessing."""
+
+    class Client:
+        def __init__(self, summary: dict[str, Any]) -> None:
+            self.answer = summary
+
+        def summary(self, *, date: str | None = None) -> dict[str, Any]:
+            return self.answer
+
+    for key, wrong in (
+        ("date", None),
+        ("date", "27/07/2026"),
+        ("utc_offset", None),
+        ("utc_offset", 2),
+    ):
+        summary = {**load_fixture(fixture_dir, "summary-today.json"), key: wrong}
+        with pytest.raises(ApiShapeError, match=f"stats/summary {key}"):
+            snapshot_from_client(
+                Client(summary),  # type: ignore[arg-type]
+                config=_config(tmp_path),
+                site=SiteRef(id=1, name="example.com", url="https://example.com"),
+                now=datetime(2026, 7, 27, 12, 0, tzinfo=UTC),
+            )

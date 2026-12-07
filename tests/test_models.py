@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from sop.models import SnapshotFormatError, snapshot_from_public_json
+from sop.models import SnapshotFormatError, StatsSnapshot, snapshot_from_public_json
 
 
 def test_public_json_has_root_keys_and_truthful_age(snapshot: object) -> None:
@@ -17,21 +18,45 @@ def test_public_json_has_root_keys_and_truthful_age(snapshot: object) -> None:
     assert payload["site"]["id"] == 123456789
 
     restored = snapshot_from_public_json(payload)
-    assert restored.fetched_at == snapshot.fetched_at
-    assert restored.series == snapshot.series
-    assert restored.commerce == snapshot.commerce
+    assert restored == snapshot
 
-    # An older writer also sent all-time totals; a reader ignores them.
-    older = {**payload, "all_time": {"views": 9, "visitors": 9}}
-    assert snapshot_from_public_json(older) == restored
+    # A reader ignores keys it does not know.
+    assert snapshot_from_public_json({**payload, "all_time": None}) == restored
+
+
+def test_the_site_day_and_its_offset_travel_with_the_numbers(
+    snapshot: StatsSnapshot,
+) -> None:
+    """A reader must know which of the site's days `today` is, and when that
+    day ends, without a setting of its own."""
+    kathmandu = replace(
+        snapshot, date=date(2026, 7, 28), utc_offset=timedelta(hours=5, minutes=45)
+    )
+    payload = kathmandu.to_public_json()
+    assert (payload["date"], payload["utc_offset"]) == ("2026-07-28", "+05:45")
+    assert snapshot_from_public_json(payload) == kathmandu
+    assert kathmandu.day_ends_at == datetime(2026, 7, 28, 18, 15, tzinfo=UTC)
+
+    west = replace(snapshot, utc_offset=-timedelta(hours=9, minutes=30))
+    assert west.to_public_json()["utc_offset"] == "-09:30"
+    assert snapshot_from_public_json(west.to_public_json()) == west
+
+    for wrong in ("2", 2, "+2:00", "+15:00", "UTC", None):
+        with pytest.raises(SnapshotFormatError, match="utc_offset"):
+            snapshot_from_public_json({**payload, "utc_offset": wrong})
+    with pytest.raises(SnapshotFormatError, match="date must be YYYY-MM-DD"):
+        snapshot_from_public_json({**payload, "date": "28 Jul"})
 
 
 def test_unknown_schema_fails_loudly(snapshot: object) -> None:
+    """A schema-1 snapshot has no site day, so it is refused, not guessed at."""
     payload = snapshot.to_public_json()
-    payload["schema"] = 2
-
-    with pytest.raises(SnapshotFormatError, match="Unsupported snapshot schema 2"):
-        snapshot_from_public_json(payload)
+    for schema in (1, 3):
+        payload["schema"] = schema
+        with pytest.raises(
+            SnapshotFormatError, match=f"Unsupported snapshot schema {schema}"
+        ):
+            snapshot_from_public_json(payload)
 
 
 def test_negative_counts_are_rejected_at_the_boundary(snapshot: object) -> None:

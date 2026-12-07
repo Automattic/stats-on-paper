@@ -64,7 +64,6 @@ def test_invalid_values_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value, message in (
         ("WPCOM_SCOPE", "everything", "WPCOM_SCOPE must be 'stats' or 'global'"),
         ("SOP_SERIES_DAYS", "many", "SOP_SERIES_DAYS must be a whole number"),
-        ("SOP_TZ", "Mars/Olympus", "SOP_TZ names an unknown timezone"),
     ):
         monkeypatch.setenv(name, value)
         with pytest.raises(ConfigError, match=message):
@@ -79,7 +78,6 @@ def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> 
     for name in (
         "SOP_TOKEN_PATH",
         "SOP_CACHE_DIR",
-        "SOP_TZ",
         "WPCOM_SCOPE",
         "WPCOM_REDIRECT_URI",
     ):
@@ -89,7 +87,6 @@ def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert config.token_path == Path.home() / ".config" / "sop" / "token.json"
     assert config.cache_dir == Path.home() / ".cache" / "sop"
-    assert config.timezone == "UTC"
     assert config.oauth_scope == "stats"
     assert config.redirect_uri == "http://localhost:7670/callback"
 

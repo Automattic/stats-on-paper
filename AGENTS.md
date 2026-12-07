@@ -36,12 +36,7 @@ everything that needs their accounts, in their own browser.
    | TRMNL OG, black, white, red, and yellow | `trmnl-bwry` |
    | TRMNL X | `trmnl-x` |
 
-3. The site's timezone as an IANA name, such as `Europe/Madrid`, so "today"
-   starts when the site's day does. WordPress.com shows it under Settings →
-   General; if it shows a UTC offset rather than a city, ask for a city in
-   the same zone. Suggest this computer's timezone. If they skip it, leave
-   `SOP_TZ=UTC`, which is what `sop` uses when it is not set.
-4. Whether this computer stays on most of the day. It sends the picture each
+3. Whether this computer stays on most of the day. It sends the picture each
    hour, so while it sleeps or is off the TRMNL keeps the last one and missed
    hours are not made up. Step 8 says what to tell them. The schedule works
    on macOS and Linux; Windows is not covered.
@@ -67,8 +62,8 @@ a failure.
 
    The last line keeps an existing `.env`, which may already hold secrets.
 
-2. **Fill in the plain settings.** In `.env`, set `WPCOM_SITE`, `SOP_PANEL`,
-   and `SOP_TZ` on their existing lines; do not add second copies. Nothing in
+2. **Fill in the plain settings.** In `.env`, set `WPCOM_SITE` and
+   `SOP_PANEL` on their existing lines; do not add second copies. Nothing in
    `.env` is secret yet, so you can edit it yourself.
 
 3. **WordPress.com app (the person).** Ask them to open
@@ -88,7 +83,8 @@ a failure.
    and prints the address to open by hand if no browser opens. They pick
    their site and choose Approve; the command prints `Token saved to` and
    ends. Confirm with `uv run sop fetch`, which prints the snapshot as JSON:
-   `today.views` and `today.visitors` are today's numbers so far.
+   `date` is the site's day, and `today.views` and `today.visitors` are its
+   numbers so far.
    - `cannot read stats for ...`: they approved a different site; run
      `uv run sop login` again.
    - The browser cannot reach this computer (for example over SSH): the person
@@ -121,7 +117,7 @@ a failure.
      `trmnl/README.md` says how to stop it.
    - Without it: `cd <folder> && uv run sop push` sends a fresh picture, and
      the line in step 4 of `trmnl/README.md` adds the schedule later.
-   - If the computer is often asleep or off (question 4): the TRMNL keeps the
+   - If the computer is often asleep or off (question 3): the TRMNL keeps the
      last picture until the next push, and the time in its footer shows how
      old the numbers are.
 

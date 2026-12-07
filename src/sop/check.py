@@ -52,7 +52,7 @@ def push_setup(config: Config, *, schedule: str | None) -> list[Step]:
         ]
     else:
         steps = [_site(config), _app(config), _login(config)]
-    steps += [_plugin(config), _model(config), _timezone(config), _schedule(schedule)]
+    steps += [_plugin(config), _model(config), _schedule(schedule)]
     return steps
 
 
@@ -120,19 +120,6 @@ def _model(config: Config) -> Step:
         )
     models = ", ".join(f"{name} ({label})" for name, label in TRMNL_PANELS.items())
     return Step("TRMNL model", False, f"Set SOP_PANEL in .env to one of: {models}.")
-
-
-def _timezone(config: Config) -> Step:
-    # Always valid, so never blocks a push; it decides when "today" starts.
-    if config.timezone == "UTC":
-        return Step(
-            "Timezone",
-            True,
-            "UTC, the default. Set SOP_TZ if your site's day starts in another "
-            "timezone, such as Europe/Madrid.",
-            required=False,
-        )
-    return Step("Timezone", True, config.timezone, required=False)
 
 
 def _schedule(schedule: str | None) -> Step:

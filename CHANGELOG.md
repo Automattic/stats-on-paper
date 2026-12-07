@@ -45,8 +45,17 @@ All notable changes to this project are recorded here. The format follows
 - The 250×122 footer carries the date with the time, "27 Jul 12:34 UTC", so
   a frame left from days ago no longer looks like today's.
 - Snapshots no longer carry `all_time`, which was always `null`, and each
-  fetch makes one request fewer; `sop` still reads snapshots that have it.
-  The empty `waveshare` extra is gone.
+  fetch makes one request fewer. The empty `waveshare` extra is gone.
+- The snapshot is schema 2. It adds the site's `date` that `today` covers
+  and the `utc_offset` WordPress.com counts the site's days in, such as
+  `+02:00`. A `sop` reading from another `sop serve` needs the same version
+  as that server. A cached snapshot from an older version is replaced at the
+  next fetch.
+
+### Removed
+
+- `SOP_TZ`. `sop` asks WordPress.com which day it is for the site, so
+  nothing needs setting; a `SOP_TZ` line left in `.env` is ignored.
 
 ### Fixed
 
@@ -67,9 +76,9 @@ All notable changes to this project are recorded here. The format follows
   hint.
 - A snapshot fetched late in the evening is no longer reused after the
   site's midnight, where it showed the day that had ended under TODAY.
-- When `SOP_TZ` is not the timezone WordPress.com counts the site's stats
-  in, TODAY is still the site's own day, and the log names the `SOP_TZ` to
-  set.
+- TODAY is the site's own day, as WordPress.com names it. With `SOP_TZ`
+  unset or set to another timezone, it could show a day that had ended, or
+  one that had not begun.
 - With `SOP_COMMERCE=true`, a fetch that cannot read the orders fails, so
   the cached snapshot, orders included, is shown with its age instead of a
   fresh one that silently has none. A login refused for orders alone names

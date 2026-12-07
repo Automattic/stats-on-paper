@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "site": {
     "id": 123456789,
     "name": "The North Star",
@@ -7,6 +7,8 @@
   },
   "fetched_at": "2026-07-27T12:34:56Z",
   "age_seconds": 0,
+  "date": "2026-07-27",
+  "utc_offset": "+00:00",
   "today": {
     "views": 1842,
     "visitors": 1206,

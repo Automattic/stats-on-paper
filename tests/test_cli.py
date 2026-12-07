@@ -42,7 +42,7 @@ def test_a_command_loads_configuration_once(
 
     assert run(["fetch"]) == 0
     assert loads == 1
-    assert capsys.readouterr().out.startswith('{\n  "schema": 1,')
+    assert capsys.readouterr().out.startswith('{\n  "schema": 2,')
 
 
 def test_url_source_does_not_demand_a_site(

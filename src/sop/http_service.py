@@ -13,6 +13,7 @@ from typing import Any, TypeVar, cast
 from flask import Flask, Response, jsonify, request, send_file
 from flask.json.provider import DefaultJSONProvider
 
+from sop.cache import SnapshotCache
 from sop.client import AuthenticationError
 from sop.models import StatsSnapshot
 from sop.render import render
@@ -88,7 +89,7 @@ def create_app(
         # a client keep hour-old numbers for another hour, or keep an outage's
         # fallback after the outage ends.
         response.cache_control.max_age = int(
-            service.seconds_fresh(snapshot, max_age=cache_max_age)
+            SnapshotCache.seconds_fresh(snapshot, max_age=cache_max_age)
         )
         return response
 

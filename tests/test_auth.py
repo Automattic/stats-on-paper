@@ -47,7 +47,6 @@ def _config(scope: str) -> Config:
         cache_dir=Path("/nonexistent"),
         series_days=30,
         poll_interval_seconds=600,
-        timezone="Europe/Madrid",
         source="direct",
         source_url=None,
         serve_token=None,

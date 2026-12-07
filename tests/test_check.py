@@ -29,7 +29,6 @@ def _blank(tmp_path: Path) -> Config:
         cache_dir=tmp_path,
         series_days=30,
         poll_interval_seconds=3600,
-        timezone="UTC",
         source="direct",
         source_url=None,
         serve_token=None,
@@ -46,7 +45,6 @@ def _complete(tmp_path: Path) -> Config:
         client_id="146320",
         client_secret=SECRET,
         site="example.com",
-        timezone="Europe/Madrid",
         panel="trmnl-bwry",
         trmnl_webhook_url=WEBHOOK,
     )
@@ -68,7 +66,7 @@ def test_a_fresh_install_lists_each_step_and_how_to_do_it(tmp_path: Path) -> Non
     assert "sop login" in steps["WordPress.com login"].detail
     assert "Webhook Image" in steps["TRMNL plugin"].detail
     assert "trmnl-bwry" in steps["TRMNL model"].detail
-    assert "UTC" in steps["Timezone"].detail
+    assert "Timezone" not in steps, "WordPress.com names the site's day"
     assert not steps["Hourly schedule"].required
 
 
@@ -79,7 +77,6 @@ def test_a_finished_install_is_ready(tmp_path: Path) -> None:
     details = " ".join(step.detail for step in steps)
     assert "example.com" in details
     assert "TRMNL OG (B/W/R/Y)" in details
-    assert "Europe/Madrid" in details
 
 
 def test_a_token_for_another_site_is_not_a_login(tmp_path: Path) -> None:

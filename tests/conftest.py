@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import socket
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -35,13 +35,15 @@ def no_real_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def snapshot() -> StatsSnapshot:
     return StatsSnapshot(
-        schema=1,
+        schema=2,
         site=SiteRef(
             id=123456789,
             name="The North Star",
             url="https://northstar.test",
         ),
         fetched_at=datetime(2026, 7, 27, 12, 34, 56, tzinfo=UTC),
+        date=date(2026, 7, 27),
+        utc_offset=timedelta(0),
         today=Totals(views=1842, visitors=1206, likes=31, comments=8),
         yesterday=Totals(views=1630, visitors=1094, likes=27, comments=5),
         series=[
