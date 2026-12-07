@@ -14,10 +14,14 @@ everything that needs their accounts, in their own browser.
 - **Treat three things as passwords:** `WPCOM_CLIENT_SECRET`,
   `SOP_TRMNL_WEBHOOK_URL`, and the token file `sop login` writes. Do not ask
   for them in chat, print them, or commit them. Ask the person to paste them
-  into `.env` themselves, and open the file for them if you can. Once secrets
-  are in `.env`, do not read the file; run `uv run sop check`, which reports
-  every setting as done or missing and never prints a secret.
-- **Ask before** installing anything and before changing their crontab.
+  into `.env` themselves, and open the file for them: `open -t .env` on macOS,
+  `xdg-open .env` on Linux. File browsers hide names that start with a dot,
+  so they may not find it alone. Once secrets are in `.env`, do not read the
+  file; run `uv run sop check`, which reports every setting as done or missing
+  and never prints a secret.
+- **Ask before** installing anything, which includes uv and the packages
+  `uv sync` downloads into the folder (one question can cover step 1), and
+  before changing their crontab.
 - **Use the commands below as written.** Every setting is documented in
   `.env.example`; do not invent others.
 
@@ -33,15 +37,20 @@ everything that needs their accounts, in their own browser.
    | TRMNL X | `trmnl-x` |
 
 3. The site's timezone as an IANA name, such as `Europe/Madrid`, so "today"
-   starts when the site's day does. Offer this computer's timezone as the
-   default.
-4. Whether this computer stays on most of the day. The schedule below works
+   starts when the site's day does. WordPress.com shows it under Settings →
+   General; if it shows a UTC offset rather than a city, ask for a city in
+   the same zone. Suggest this computer's timezone. If they skip it, leave
+   `SOP_TZ=UTC`, which is what `sop` uses when it is not set.
+4. Whether this computer stays on most of the day. It sends the picture each
+   hour, so while it sleeps or is off the TRMNL keeps the last one and missed
+   hours are not made up. Step 8 says what to tell them. The schedule works
    on macOS and Linux; Windows is not covered.
 
 ### Steps
 
 Run `uv run sop check` after each step. It ends with `Ready to push` when
-`sop push` can work.
+`sop push` can work. Until then it exits with status 1; that is expected, not
+a failure.
 
 1. **Get the code.** Check `git --version` and `uv --version`. If uv is
    missing, ask, then install it with
@@ -53,8 +62,10 @@ Run `uv run sop check` after each step. It ends with `Ready to push` when
    git clone https://github.com/Automattic/stats-on-paper.git ~/stats-on-paper
    cd ~/stats-on-paper
    uv sync --locked
-   cp .env.example .env
+   [ -f .env ] || cp .env.example .env
    ```
+
+   The last line keeps an existing `.env`, which may already hold secrets.
 
 2. **Fill in the plain settings.** In `.env`, set `WPCOM_SITE`, `SOP_PANEL`,
    and `SOP_TZ` on their existing lines; do not add second copies. Nothing in
@@ -62,16 +73,22 @@ Run `uv run sop check` after each step. It ends with `Ready to push` when
 
 3. **WordPress.com app (the person).** Ask them to open
    https://developer.wordpress.com/apps/new and create an app. Name,
-   description, and website are up to them. The redirect URL must be exactly
-   the one `sop check` prints, `http://localhost:7670/callback` by default.
-   Then they paste the app's Client ID and Client Secret into `.env` as
+   description, and website are required and up to them; the website can be
+   their site's address. The redirect URL must be exactly the one `sop check`
+   prints, `http://localhost:7670/callback` by default. They leave Javascript
+   Origins empty, answer the arithmetic question, and keep Type on Web; if the
+   form offers an Owner, the personal one is fine. The app's page then shows
+   its Client ID and Client Secret, which they paste into `.env` as
    `WPCOM_CLIENT_ID` and `WPCOM_CLIENT_SECRET`. `sop check` then shows
    `[x] WordPress.com app`.
 
-4. **Log in.** Run `uv run sop login` where you can see its output. It opens
-   the person's browser on WordPress.com and waits up to five minutes. They
-   pick their site and choose Approve; the command prints `Token saved to`.
-   Confirm with `uv run sop fetch`, which prints today's numbers as JSON.
+4. **Log in.** Run `uv run sop login`. It waits up to five minutes for the
+   person, so run it in the background if your tools block on a command; its
+   output appears as it runs. It opens the person's browser on WordPress.com
+   and prints the address to open by hand if no browser opens. They pick
+   their site and choose Approve; the command prints `Token saved to` and
+   ends. Confirm with `uv run sop fetch`, which prints the snapshot as JSON:
+   `today.views` and `today.visitors` are today's numbers so far.
    - `cannot read stats for ...`: they approved a different site; run
      `uv run sop login` again.
    - The browser cannot reach this computer (for example over SSH): the person
@@ -96,11 +113,17 @@ Run `uv run sop check` after each step. It ends with `Ready to push` when
 7. **Schedule it (ask first).** From the checkout folder, run the line in step
    4 of `trmnl/README.md`. It replaces any earlier Stats on Paper line and
    leaves other cron jobs alone. `crontab -l` then shows it, and `sop check`
-   shows `[x] Hourly schedule`.
+   shows `[x] Hourly schedule`. If they decline, go on to step 8.
 
-8. **Hand over.** Tell the person: the folder it lives in, that it pushes at 17
-   minutes past each hour while the computer is awake, that `push.log` in that
-   folder records every run, and how to stop it (in `trmnl/README.md`).
+8. **Hand over.** Tell the person the folder it lives in, then:
+   - With the schedule: it pushes at 17 minutes past each hour while the
+     computer is awake, `push.log` in that folder records every run, and
+     `trmnl/README.md` says how to stop it.
+   - Without it: `cd <folder> && uv run sop push` sends a fresh picture, and
+     the line in step 4 of `trmnl/README.md` adds the schedule later.
+   - If the computer is often asleep or off (question 4): the TRMNL keeps the
+     last picture until the next push, and the time in its footer shows how
+     old the numbers are.
 
 Every `sop` error names the setting or step that fixes it. The table at the
 end of `trmnl/README.md` covers the common ones.

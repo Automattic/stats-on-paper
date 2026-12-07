@@ -57,8 +57,8 @@ SOP_TZ=Europe/Madrid
 - `SOP_PANEL` is your model, from the table above. TRMNL shows the picture
   exactly as it is sent, so it has to match your device.
 - `SOP_TZ` is your site's timezone, so "today" starts when your site's day
-  does. The list of names is on
-  [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
+  does. WordPress.com shows it under Settings → General. The list of names is
+  on [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
 To see what is still missing, run `uv run sop check`. It ends with
 `Ready to push` once everything `sop push` needs is in place, and it never
