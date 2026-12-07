@@ -39,9 +39,9 @@ class SnapshotCache:
             ) from error
 
     def save(self, snapshot: StatsSnapshot) -> None:
-        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         temporary_name: str | None = None
         try:
+            self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(
                 mode="w",
                 encoding="utf-8",

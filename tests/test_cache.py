@@ -4,6 +4,7 @@ import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from sop.cache import SnapshotCache
 from sop.client import AuthenticationError, ResponseError, TransientClientError
 from sop.config import load_config
+from sop.models import StatsSnapshot
 from sop.service import (
     ApiShapeError,
     SnapshotService,
@@ -217,3 +219,20 @@ def test_two_sites_whose_names_differ_only_in_accents_keep_apart(
         keys.add((cache_key(config), config.token_path))
     assert len(keys) == 2
     assert all(key.startswith("caf_.example-") for key, _ in keys), "still readable"
+
+
+def test_numbers_fetched_are_shown_even_when_the_cache_cannot_be_written(
+    tmp_path: Path, snapshot: StatsSnapshot, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A full SD card or a read-only cache folder must not cost the panel the
+    numbers it just fetched; the log says the cache was not saved."""
+    blocked = tmp_path / "not-a-folder"
+    blocked.write_text("a file where the cache folder should be")
+    service = SnapshotService(
+        cache=SnapshotCache(blocked, key="example.com"), fetch=lambda: snapshot
+    )
+
+    with caplog.at_level(logging.WARNING):
+        assert service.get_snapshot(max_age=0) == snapshot
+
+    assert "not-a-folder" in caplog.text
