@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import pytest
+import responses
 
 from sop.cache import SnapshotCache
+from sop.client import AuthenticationError
+from sop.config import load_config
 from sop.http_service import create_app
 from sop.render.layout import UnsupportedView
-from sop.service import SnapshotService
+from sop.service import SnapshotService, build_service
 
 
 def test_stats_route_is_root_level_and_authenticated(
@@ -94,3 +97,39 @@ def test_screen_route_serves_the_panels_own_png_format(
 
     assert response.status_code == 200
     assert (response.data[24], response.data[25]) == (2, 3), "2-bit palette PNG"
+
+
+@responses.activate
+def test_a_dead_login_upstream_is_never_hidden_downstream(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object, snapshot: object
+) -> None:
+    """When WordPress.com rejects the token of the machine running `sop
+    serve`, a `sop` reading from it must say so, not quietly show its cache."""
+
+    def rejected() -> object:
+        raise AuthenticationError("WordPress.com rejected the token (401).")
+
+    upstream = create_app(
+        SnapshotService(cache=SnapshotCache(tmp_path, key="up"), fetch=rejected),
+        bearer_token=None,
+        cache_max_age=600,
+    ).test_client()
+    answer = upstream.get("/v1/stats.json")
+    assert answer.status_code == 502
+    assert answer.mimetype == "application/json"
+    assert upstream.get("/v1/screen.png").status_code == 502
+
+    monkeypatch.setenv("SOP_SOURCE", "url")
+    monkeypatch.setenv("SOP_SOURCE_URL", "http://stats.lan:5000")
+    monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
+    downstream = build_service(load_config())
+    downstream.cache.save(snapshot)
+    responses.get(
+        "http://stats.lan:5000/v1/stats.json",
+        status=502,
+        body=answer.data,
+        content_type="application/json",
+    )
+
+    with pytest.raises(AuthenticationError, match="sop login"):
+        downstream.get_snapshot(max_age=0)
