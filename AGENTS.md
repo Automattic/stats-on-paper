@@ -78,17 +78,20 @@ Run `uv run sop check` after each step. It ends with `Ready to push` when
      runs `uv run sop login --manual` themselves and pastes the address it
      asks for.
 
-5. **TRMNL plugin (the person).** In TRMNL they go to Plugins, open
-   **Webhook Image**, choose **Add to my plugins**, name it, and save. They
-   paste its **Webhook URL** into `.env` as `SOP_TRMNL_WEBHOOK_URL`.
-   `sop check` then says `Ready to push`.
+5. **TRMNL plugin (the person).** In TRMNL they go to Plugins, search for
+   **Webhook Image**, and open it. On the **Add Webhook Image** page they give
+   it a name, such as `Stats on Paper`, leave the other settings as they are,
+   and choose **Save**. They paste its **Webhook URL** into `.env` as
+   `SOP_TRMNL_WEBHOOK_URL`, and `sop check` then says `Ready to push`. While
+   they are in TRMNL, ask them to open **Playlists** and check that the plugin
+   is there as its own full-screen item, not inside a mashup, where TRMNL
+   would shrink it.
 
 6. **Preview, then send.** `uv run sop render -o out.png` writes exactly the
    picture `sop push` sends; open it for the person. Then run `uv run sop push`.
    It prints `Sent the <panel> screen for <site> to TRMNL: numbers from ...`.
-   The TRMNL shows it at its next refresh, which depends on the device's
-   refresh rate in TRMNL. It should be a full-screen playlist item, not part
-   of a mashup.
+   The TRMNL shows it when it next wakes and reaches the plugin in its
+   playlist, which depends on the device's refresh rate in TRMNL.
 
 7. **Schedule it (ask first).** From the checkout folder, run the line in step
    4 of `trmnl/README.md`. It replaces any earlier Stats on Paper line and

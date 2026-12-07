@@ -35,8 +35,9 @@ needs no code from this repository.
 
 ## 1. Add the Webhook Image plugin
 
-In TRMNL, go to **Plugins**, open **Webhook Image**, and choose **Add to my
-plugins**. Give it a name, such as `Stats on Paper`, and save.
+In TRMNL, go to **Plugins**, search for **Webhook Image**, and open it. On
+the **Add Webhook Image** page, give it a name, such as `Stats on Paper`, and
+choose **Save**. Leave the other settings as they are.
 
 The plugin's settings now show a **Webhook URL**. Keep it to yourself: anyone
 who has it can change what your TRMNL shows.
