@@ -141,6 +141,9 @@ works with `waveshare-4in26` only if you have installed Waveshare's
 That machine needs its own `.env` and token, so repeat the login there. Or
 point it at a laptop running `sop serve --host 0.0.0.0`: set `SOP_SOURCE=url`,
 `SOP_SOURCE_URL`, and the same `SOP_SERVE_TOKEN` in the panel machine's `.env`.
+`SOP_SOURCE_URL` is the laptop's address on your network, such as
+`http://192.168.1.20:5000`, or an `https://` one: `sop` will not send the
+token over plain HTTP to anywhere else.
 
 Set `SOP_PANEL` in `.env` to skip the flag. Run it from cron or a systemd
 timer. The stats are daily totals, so once an hour is plenty.

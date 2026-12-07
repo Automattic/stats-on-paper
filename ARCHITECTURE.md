@@ -171,7 +171,11 @@ behind the reader's cache, one hop away.
 `SOP_SOURCE=url` points one instance at another's `/v1/stats.json` and reuses
 `SOP_SERVE_TOKEN` as the outbound credential. That is fine for one hop between
 two machines you own. It is Flask's development server; put an HTTPS proxy in
-front of it before anything outside localhost can reach it.
+front of it before anything outside localhost can reach it. With a token set,
+a reader refuses an `http://` `SOP_SOURCE_URL` unless its host is on this
+network: an address that is not global (loopback, private, link-local, or
+carrier-grade NAT such as Tailscale's), a name with no dot, or a `.local`
+name.
 
 ## Pushing to TRMNL
 

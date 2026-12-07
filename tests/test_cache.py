@@ -10,7 +10,7 @@ import pytest
 
 from sop.cache import CacheError, SnapshotCache
 from sop.client import AuthenticationError, ResponseError, TransientClientError
-from sop.config import load_config
+from sop.config import ConfigError, load_config
 from sop.models import StatsSnapshot
 from sop.service import (
     ApiShapeError,
@@ -247,3 +247,37 @@ def test_a_snapshot_dated_in_the_future_is_never_fresh(snapshot: StatsSnapshot) 
     ahead = replace(snapshot, fetched_at=now + timedelta(minutes=30))
 
     assert not SnapshotCache.is_fresh(ahead, max_age=3600, now=now)
+
+
+def test_a_serve_token_never_crosses_the_internet_in_plain_text(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    """SOP_SERVE_TOKEN travels in a header. Over http:// to an address on the
+    internet anyone on the way can read it, so that is refused before any
+    request; on this network, as the README's laptop-and-Pi setup has it,
+    plain http stays allowed."""
+    monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("SOP_SOURCE", "url")
+    monkeypatch.setenv("SOP_SERVE_TOKEN", "not-for-the-internet")
+    for refused in ("http://stats.example.com", "http://8.8.8.8:5000"):
+        monkeypatch.setenv("SOP_SOURCE_URL", refused)
+        with pytest.raises(ConfigError, match="https://") as caught:
+            build_service(load_config())
+        assert "not-for-the-internet" not in str(caught.value)
+
+    for allowed in (
+        "https://stats.example.com",
+        "http://localhost:5000",
+        "http://127.0.0.1:5000",
+        "http://192.168.1.20:5000",
+        "http://[fe80::1]:5000",
+        "http://100.101.102.103:5000",
+        "http://laptop:5000",
+        "http://laptop.local:5000",
+    ):
+        monkeypatch.setenv("SOP_SOURCE_URL", allowed)
+        build_service(load_config())
+
+    monkeypatch.delenv("SOP_SERVE_TOKEN")
+    monkeypatch.setenv("SOP_SOURCE_URL", "http://stats.example.com")
+    build_service(load_config())

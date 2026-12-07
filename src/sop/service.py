@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
@@ -27,7 +28,7 @@ from sop.client import (
     TransientClientError,
     error_code,
 )
-from sop.config import Config, site_key
+from sop.config import Config, ConfigError, site_key
 from sop.models import (
     SCHEMA,
     Commerce,
@@ -129,6 +130,12 @@ def build_service(config: Config) -> SnapshotService:
         if not config.source_url:
             raise SnapshotUnavailable("SOP_SOURCE=url requires SOP_SOURCE_URL.")
         source_url = config.source_url
+        if config.serve_token and not _stays_private(source_url):
+            raise ConfigError(
+                "SOP_SOURCE_URL must start with https://, or name an address on "
+                "this network such as http://192.168.1.20:5000: SOP_SERVE_TOKEN "
+                "would otherwise cross the internet in plain text."
+            )
         return SnapshotService(
             cache=cache,
             fetch=lambda: _fetch_from_url(source_url, token=config.serve_token),
@@ -156,6 +163,23 @@ def build_service(config: Config) -> SnapshotService:
         cache=cache,
         fetch=lambda: snapshot_from_client(client, config=config, site=site),
     )
+
+
+def _stays_private(url: str) -> bool:
+    """Whether a header sent to `url` is encrypted or stays on this network.
+
+    A name with no dot, or one ending in .local, is looked up on this
+    network; any other name may resolve to anywhere.
+    """
+
+    parsed = urlparse(url)
+    if parsed.scheme == "https":
+        return True
+    host = parsed.hostname or ""
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." not in host or host.endswith(".local")
 
 
 def site_from_token(payload: Mapping[str, Any], *, configured_site: str) -> SiteRef:

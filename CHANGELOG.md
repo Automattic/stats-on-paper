@@ -119,6 +119,10 @@ All notable changes to this project are recorded here. The format follows
   the response body, which could reach cron logs or an agent's chat.
 - The install steps create `.env` readable only by you. On an existing
   install, run `chmod 600 .env`.
+- With `SOP_SERVE_TOKEN` set, a `sop` reading from another `sop serve`
+  refuses an `http://` `SOP_SOURCE_URL` outside this network, where the token
+  would cross the internet in plain text. Use `https://`, or the server's
+  address on your network.
 
 ## [0.1.0] - 2026-09-10
 
