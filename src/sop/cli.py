@@ -114,9 +114,13 @@ def run(argv: Sequence[str] | None = None) -> int:
     if args.command in {"render", "display", "push"}:
         assert panel is not None
         profile = get_profile(panel)
-        # A push is what changes the screen, so it always asks for the latest
-        # numbers.
-        max_age = 0 if args.command == "push" else config.poll_interval_seconds
+        # A push or a display is what changes the screen, so it always asks
+        # for the latest numbers. Run hourly, the last run's snapshot is an
+        # hour old give or take a second, and reusing it would redraw the
+        # previous hour's numbers on about every other run.
+        max_age = (
+            0 if args.command in {"push", "display"} else config.poll_interval_seconds
+        )
         snapshot = service.get_snapshot(max_age=max_age)
         try:
             image = render(snapshot, profile, view=view)

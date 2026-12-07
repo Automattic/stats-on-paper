@@ -321,3 +321,35 @@ def test_serve_never_starts_flasks_debugger(
     assert (started["host"], started["port"]) == ("0.0.0.0", 5050)
     assert started["use_debugger"] is False
     assert started["use_reloader"] is False
+
+
+def test_display_always_asks_for_the_latest_numbers(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    """Run hourly from cron, the previous run's snapshot is an hour old give or
+    take a second, so reusing it while it is "fresh" would redraw the last
+    hour's numbers on about every other run."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("SOP_VIEW", raising=False)
+    ages: list[float] = []
+
+    def get_snapshot(max_age: float) -> object:
+        ages.append(max_age)
+        return snapshot
+
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=get_snapshot),
+    )
+    shown: list[tuple[int, int]] = []
+    panel = SimpleNamespace(
+        show=lambda image: shown.append(image.size), sleep=lambda: None
+    )
+    monkeypatch.setattr(sop.cli, "open_panel", lambda name: panel)
+
+    assert run(["display", "--panel", "impression-7in3"]) == 0
+
+    assert ages == [0]
+    assert len(shown) == 1

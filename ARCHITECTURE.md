@@ -130,8 +130,10 @@ snapshot is not reused.
 `SnapshotService.get_snapshot(max_age)` returns the cached snapshot if it is
 younger than `max_age` and was fetched on the site's current day in `SOP_TZ`,
 otherwise fetches; ten minutes after midnight, a snapshot from 23:50 holds
-the day that just ended. `fetch` asks for zero age; `render`,
-`display`, and the HTTP routes use `SOP_POLL_INTERVAL_SECONDS`, an hour by
+the day that just ended. `fetch`, `push`, and `display` ask for zero age:
+the last two change a screen, and run hourly they would otherwise find the
+previous run's snapshot fresh to within a second about every other time.
+`render` and the HTTP routes use `SOP_POLL_INTERVAL_SECONDS`, an hour by
 default. The figures are daily totals, so there is nothing to gain from
 polling faster. The twenty-odd seconds an e-ink panel takes to redraw is a
 physical refresh duration, not a polling cadence.
