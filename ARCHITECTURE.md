@@ -63,9 +63,9 @@ remote server.
 
 Schema 1 carries: `schema`, `site` (`id`, `name`, `url`), a UTC `fetched_at`,
 `today` and `yesterday` totals (`views`, `visitors`, `likes`, `comments`), a
-sorted daily `series` of views and visitors, optional `all_time` totals,
-optional `commerce` (today's `orders` plus a daily `series`), and the provider
-`source`.
+sorted daily `series` of views and visitors, optional `commerce` (today's
+`orders` plus a daily `series`), and the provider `source`. Builds before
+December 2026 also wrote an always-null `all_time`; readers ignore it.
 
 `to_public_json()` adds `age_seconds` at serialisation time and keeps `schema`
 as the first key. The payload stays at the root level on purpose: TRMNL reads
@@ -88,7 +88,6 @@ unknown source renders with neutral branding.
 | --- | --- |
 | Today and yesterday | `GET /rest/v1.1/sites/{site}/stats/summary?period=day&num=1&date=YYYY-MM-DD`, once per day |
 | Daily trend | `GET /rest/v1/sites/{site}/stats/visits?unit=day&quantity=N&stat_fields=views,visitors` |
-| All time | `GET /rest/v1.1/sites/{site}/stats` |
 | Orders (optional) | `GET /wpcom/v2/sites/{site}/stats/orders?unit=day&quantity=N&date=YYYY-MM-DD&stat_fields=orders` |
 
 Things learned against the live API that the code depends on:
@@ -105,8 +104,9 @@ Things learned against the live API that the code depends on:
   stay offline.
 - A `global` scope token has `blog_id: 0` and `blog_url: null`, and reads any
   site the account can see. `site.id` is then `null` in the JSON.
-- The all-time response has no `likes` key in practice, so `all_time` is
-  `None` and nothing renders it.
+- The all-time endpoint (`GET /rest/v1.1/sites/{site}/stats`) is not called.
+  Its response has no `likes` key in practice, nothing draws an all-time
+  total, and an outage there would have held back the daily numbers.
 - The orders endpoint fails for sites without a store. That failure is
   contained: the snapshot is still fresh, with `commerce` absent.
 

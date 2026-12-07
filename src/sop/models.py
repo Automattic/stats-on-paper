@@ -60,7 +60,6 @@ class StatsSnapshot:
     today: Totals
     yesterday: Totals
     series: list[DayPoint]
-    all_time: Totals | None
     commerce: Commerce | None
     source: str
 
@@ -96,9 +95,6 @@ class StatsSnapshot:
                 }
                 for point in self.series
             ],
-            "all_time": (
-                _totals_json(self.all_time) if self.all_time is not None else None
-            ),
             "commerce": (
                 {
                     "orders": self.commerce.orders,
@@ -152,9 +148,6 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
             )
         )
 
-    all_time_raw = root.get("all_time")
-    all_time = None if all_time_raw is None else _totals(all_time_raw, "all_time")
-
     commerce_raw = root.get("commerce")
     commerce = None
     if commerce_raw is not None:
@@ -180,7 +173,6 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
         today=today,
         yesterday=yesterday,
         series=sorted(series, key=lambda point: point.date),
-        all_time=all_time,
         commerce=commerce,
         source=_string(root.get("source"), "source"),
     )

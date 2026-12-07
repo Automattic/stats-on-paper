@@ -11,7 +11,6 @@ from sop.config import Config
 from sop.models import Commerce, DayOrders, SiteRef, Totals
 from sop.service import (
     ApiShapeError,
-    parse_all_time,
     parse_commerce,
     parse_summary,
     parse_visits,
@@ -29,7 +28,6 @@ def load_fixture(directory: Path, name: str) -> dict[str, Any]:
 def test_each_endpoint_parser(fixture_dir: Path) -> None:
     today = parse_summary(load_fixture(fixture_dir, "summary-today.json"))
     visits = parse_visits(load_fixture(fixture_dir, "visits.json"))
-    all_time = parse_all_time(load_fixture(fixture_dir, "all-time-unverified.json"))
     commerce = parse_commerce(
         load_fixture(fixture_dir, "commerce-orders.json"),
         expected_date=date(2026, 7, 27),
@@ -37,7 +35,6 @@ def test_each_endpoint_parser(fixture_dir: Path) -> None:
 
     assert today == Totals(1842, 1206, 31, 8)
     assert [point.views for point in visits] == [1888, 1512, 1630, 1842]
-    assert all_time is None
     assert commerce == Commerce(
         orders=14,
         series=[
@@ -77,9 +74,6 @@ def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) ->
             assert quantity == 30
             return load_fixture(fixture_dir, "visits.json")
 
-        def all_time(self) -> dict[str, Any]:
-            return load_fixture(fixture_dir, "all-time-unverified.json")
-
         def commerce_orders(self, *, date: str, quantity: int) -> dict[str, Any]:
             assert date == "2026-07-27"
             assert quantity == 30
@@ -118,11 +112,11 @@ def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) ->
     assert snapshot.yesterday.views == 1630
     assert snapshot.fetched_at == current
     assert snapshot.commerce.orders == 14
+    assert "all_time" not in snapshot.to_public_json(), "nothing draws it"
 
 
 def test_parsers_reject_negative_counts(fixture_dir: Path) -> None:
-    """Required figures fail loudly; the optional all-time total is simply
-    absent, because it is never rendered and must not sink the snapshot."""
+    """A count WordPress.com reports as negative fails loudly."""
     summary = load_fixture(fixture_dir, "summary-today.json")
     summary["visitors"] = -1
     with pytest.raises(ApiShapeError, match="visitors must not be negative"):
@@ -132,9 +126,6 @@ def test_parsers_reject_negative_counts(fixture_dir: Path) -> None:
     visits["data"][0][visits["fields"].index("views")] = -3
     with pytest.raises(ApiShapeError, match="row 0 field views must not be negative"):
         parse_visits(visits)
-
-    all_time = {"stats": {"views": 10, "visitors": 5, "likes": -1, "comments": 0}}
-    assert parse_all_time(all_time) is None
 
 
 def test_commerce_parser_enforces_its_contract() -> None:

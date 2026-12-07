@@ -69,9 +69,6 @@ class StatsClient:
             },
         )
 
-    def all_time(self) -> dict[str, Any]:
-        return self._get(f"{API_BASE_URL}/sites/{self.site}/stats")
-
     def commerce_orders(self, *, date: str, quantity: int) -> dict[str, Any]:
         return self._get(
             f"{WPCOM_V2_BASE_URL}/sites/{self.site}/stats/orders",

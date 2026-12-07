@@ -76,6 +76,6 @@ def test_client_retries_server_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     client = StatsClient(token="token", site="example.com", session=session)
 
     with pytest.raises(TransientClientError):
-        client.all_time()
+        client.visits(quantity=30)
 
     assert session.get.call_count == 3

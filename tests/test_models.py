@@ -21,6 +21,10 @@ def test_public_json_has_root_keys_and_truthful_age(snapshot: object) -> None:
     assert restored.series == snapshot.series
     assert restored.commerce == snapshot.commerce
 
+    # An older writer also sent all-time totals; a reader ignores them.
+    older = {**payload, "all_time": {"views": 9, "visitors": 9}}
+    assert snapshot_from_public_json(older) == restored
+
 
 def test_unknown_schema_fails_loudly(snapshot: object) -> None:
     payload = snapshot.to_public_json()

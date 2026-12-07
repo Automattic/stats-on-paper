@@ -49,7 +49,6 @@ def snapshot() -> StatsSnapshot:
             DayPoint(date=date(2026, 7, 26), views=1630, visitors=1094),
             DayPoint(date=date(2026, 7, 27), views=1842, visitors=1206),
         ],
-        all_time=None,
         commerce=Commerce(
             orders=14,
             series=[

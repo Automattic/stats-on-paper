@@ -207,7 +207,6 @@ def snapshot_from_client(
     today = parse_summary(client.summary(date=site_today.isoformat()))
     yesterday = parse_summary(client.summary(date=site_yesterday.isoformat()))
     series = parse_visits(client.visits(quantity=config.series_days))
-    all_time = parse_all_time(client.all_time())
 
     commerce: Commerce | None = None
     if config.commerce:
@@ -231,7 +230,6 @@ def snapshot_from_client(
         today=today,
         yesterday=yesterday,
         series=sorted(series, key=lambda point: point.date),
-        all_time=all_time,
         commerce=commerce,
         source="wpcom",
     )
@@ -290,25 +288,6 @@ def parse_visits(payload: dict[str, Any]) -> list[DayPoint]:
             )
         )
     return points
-
-
-def parse_all_time(payload: dict[str, Any]) -> Totals | None:
-    """Parse only the documented direct mapping; unknown shapes stay absent."""
-
-    stats = payload.get("stats")
-    if not isinstance(stats, dict):
-        return None
-    keys = ("views", "visitors", "likes", "comments")
-    if not all(
-        isinstance(stats.get(key), int) and not isinstance(stats.get(key), bool)
-        for key in keys
-    ):
-        return None
-    values = {key: stats[key] for key in keys}
-    if any(value < 0 for value in values.values()):
-        # Optional and never rendered: a corrupt total is absent, not fatal.
-        return None
-    return Totals(**values)
 
 
 def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
