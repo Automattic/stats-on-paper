@@ -10,20 +10,16 @@ from sop.config import ConfigError, load_config, require
 def test_missing_config_names_the_variable_and_the_example(
     monkeypatch: pytest.MonkeyPatch, tmp_path: object
 ) -> None:
-    """Commands load once and then state what they need; both paths name
-    the variable to set and point at .env.example."""
+    """Commands load once and then state what they need; the error names the
+    variable to set and points at .env.example."""
     monkeypatch.delenv("WPCOM_SITE", raising=False)
     monkeypatch.delenv("SOP_SOURCE", raising=False)
     monkeypatch.chdir(tmp_path)
 
-    with pytest.raises(ConfigError) as caught:
-        load_config(required=("site",))
-    assert "Missing WPCOM_SITE" in str(caught.value)
-    assert ".env.example" in str(caught.value)
-
     config = load_config()
-    with pytest.raises(ConfigError, match="Missing WPCOM_SITE"):
+    with pytest.raises(ConfigError, match="Missing WPCOM_SITE") as caught:
         require(config, "site")
+    assert ".env.example" in str(caught.value)
 
     monkeypatch.setenv("WPCOM_SITE", "example.com")
     require(load_config(), "site")

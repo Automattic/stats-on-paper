@@ -132,8 +132,8 @@ def _token_paths(
     return directory / f"token-{site_key(site)}.json", shared
 
 
-def load_config(*, required: tuple[str, ...] = ()) -> Config:
-    """Load configuration and validate only the values a command needs."""
+def load_config() -> Config:
+    """Load configuration; each command then names what it needs with `require`."""
 
     load_dotenv()
 
@@ -183,10 +183,8 @@ def load_config(*, required: tuple[str, ...] = ()) -> Config:
         shared_token_path=shared_token_path,
     )
 
-    required_fields = list(required)
-    if source == "url" and "source_url" not in required_fields:
-        required_fields.append("source_url")
-    require(config, *required_fields)
+    if source == "url":
+        require(config, "source_url")
     return config
 
 
