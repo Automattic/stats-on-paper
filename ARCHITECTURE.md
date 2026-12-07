@@ -145,8 +145,8 @@ than another site's numbers. The one
 exception is authentication: a 401 or 403 always surfaces, because the
 operator has to know the token is dead. A cache file the current build cannot
 parse is logged and treated as absent; the next successful fetch replaces it.
-A fetch whose snapshot cannot be written, on a full or read-only disk, is
-still shown, and the log says it was not cached.
+A fetch whose snapshot cannot be written, on a full or read-only disk, fails
+the command and names the cache path.
 
 There is no scheduler in the code. A cron job, systemd timer, or a TRMNL
 polling the server supplies the cadence.

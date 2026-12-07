@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from sop.cache import SnapshotCache
+from sop.cache import CacheError, SnapshotCache
 from sop.client import AuthenticationError, ResponseError, TransientClientError
 from sop.config import load_config
 from sop.models import StatsSnapshot
@@ -221,21 +221,19 @@ def test_two_sites_whose_names_differ_only_in_accents_keep_apart(
     assert all(key.startswith("caf_.example-") for key, _ in keys), "still readable"
 
 
-def test_numbers_fetched_are_shown_even_when_the_cache_cannot_be_written(
-    tmp_path: Path, snapshot: StatsSnapshot, caplog: pytest.LogCaptureFixture
+def test_a_cache_that_cannot_be_written_fails_the_command(
+    tmp_path: Path, snapshot: StatsSnapshot
 ) -> None:
-    """A full SD card or a read-only cache folder must not cost the panel the
-    numbers it just fetched; the log says the cache was not saved."""
+    """A full SD card or a read-only cache folder is reported at once, naming
+    the path, rather than leaving every later run without a fallback."""
     blocked = tmp_path / "not-a-folder"
     blocked.write_text("a file where the cache folder should be")
     service = SnapshotService(
         cache=SnapshotCache(blocked, key="example.com"), fetch=lambda: snapshot
     )
 
-    with caplog.at_level(logging.WARNING):
-        assert service.get_snapshot(max_age=0) == snapshot
-
-    assert "not-a-folder" in caplog.text
+    with pytest.raises(CacheError, match="not-a-folder"):
+        service.get_snapshot(max_age=0)
 
 
 def test_a_snapshot_dated_in_the_future_is_never_fresh(snapshot: StatsSnapshot) -> None:

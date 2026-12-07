@@ -117,12 +117,7 @@ class SnapshotService:
                 f"Could not fetch stats and no cached snapshot exists: {error}"
             ) from error
 
-        try:
-            self.cache.save(fresh)
-        except CacheError as error:
-            # A full SD card or a read-only folder must not cost the panel the
-            # numbers it has just fetched.
-            LOGGER.warning("Showing fresh stats without caching them: %s", error)
+        self.cache.save(fresh)
         return fresh
 
 

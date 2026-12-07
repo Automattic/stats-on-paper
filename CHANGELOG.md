@@ -86,8 +86,6 @@ All notable changes to this project are recorded here. The format follows
   cafè.example, no longer share a snapshot cache or a token file.
 - A snapshot cache that is not valid UTF-8 is replaced like any other
   damaged cache, instead of stopping every command.
-- Numbers fetched onto a full or read-only disk are still shown; the log
-  says they were not cached.
 - Text on one-bit panels keeps every stroke. At 9 px, anti-aliased text cut
   to one bit lost some: TODAY lost the T's stem, and 12:34 read 12.34.
 - `sop serve` answers a non-ASCII `Authorization` header with 401, not 500,
