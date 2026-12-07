@@ -107,8 +107,10 @@ Things learned against the live API that the code depends on:
 - The all-time endpoint (`GET /rest/v1.1/sites/{site}/stats`) is not called.
   Its response has no `likes` key in practice, nothing draws an all-time
   total, and an outage there would have held back the daily numbers.
-- The orders endpoint fails for sites without a store. That failure is
-  contained: the snapshot is still fresh, with `commerce` absent.
+- The orders endpoint fails for sites without a store. That failure, and an
+  orders reply of an unexpected shape, is contained and logged: the snapshot
+  is still fresh, with `commerce` absent. A timeout or server error there is
+  not: the fetch fails, and the last snapshot is used with its own age.
 
 "Today" is computed in `SOP_TZ`, because a site's day rolls over when the
 site's day does, while `fetched_at` stays UTC.

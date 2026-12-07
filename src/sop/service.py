@@ -23,7 +23,6 @@ from sop.auth import (
 from sop.cache import CacheError, SnapshotCache
 from sop.client import (
     AuthenticationError,
-    ClientError,
     ResponseError,
     StatsClient,
     TransientClientError,
@@ -217,10 +216,14 @@ def snapshot_from_client(
                 ),
                 expected_date=site_today,
             )
-        except AuthenticationError:
-            raise
-        except (ClientError, ApiShapeError):
-            # Store-less and unsupported sites intentionally omit the counter.
+        except (ResponseError, ApiShapeError) as error:
+            # A site without a store answers with an error status, and this
+            # endpoint has never been captured live, so its shape may differ.
+            # Neither will change by trying again, and the daily stats are
+            # still good, so they are kept without orders. A timeout or server
+            # error propagates instead: the last snapshot, orders included, is
+            # better than a fresh one that silently lacks them.
+            LOGGER.warning("Fetched the stats without orders: %s", error)
             commerce = None
 
     return StatsSnapshot(

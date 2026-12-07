@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from sop.client import ResponseError, TransientClientError
 from sop.config import Config
 from sop.models import Commerce, DayOrders, SiteRef, Totals
 from sop.service import (
@@ -60,6 +62,28 @@ def test_site_from_token_reads_the_granted_blog() -> None:
     )
 
 
+def _config(tmp_path: Path) -> Config:
+    return Config(
+        client_id=None,
+        client_secret=None,
+        site="example.com",
+        oauth_scope="stats",
+        redirect_uri="http://localhost/callback",
+        token_path=tmp_path / "token.json",
+        cache_dir=tmp_path,
+        series_days=30,
+        poll_interval_seconds=600,
+        timezone="Europe/Madrid",
+        source="direct",
+        source_url=None,
+        serve_token=None,
+        commerce=True,
+        view="stats",
+        panel=None,
+        trmnl_webhook_url=None,
+    )
+
+
 def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) -> None:
     class FakeClient:
         def summary(self, *, date: str) -> dict[str, Any]:
@@ -79,25 +103,7 @@ def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) ->
             assert quantity == 30
             return load_fixture(fixture_dir, "commerce-orders.json")
 
-    config = Config(
-        client_id=None,
-        client_secret=None,
-        site="example.com",
-        oauth_scope="stats",
-        redirect_uri="http://localhost/callback",
-        token_path=tmp_path / "token.json",
-        cache_dir=tmp_path,
-        series_days=30,
-        poll_interval_seconds=600,
-        timezone="Europe/Madrid",
-        source="direct",
-        source_url=None,
-        serve_token=None,
-        commerce=True,
-        view="stats",
-        panel=None,
-        trmnl_webhook_url=None,
-    )
+    config = _config(tmp_path)
     current = datetime(2026, 7, 27, 12, 34, 56, tzinfo=UTC)
 
     snapshot = snapshot_from_client(
@@ -153,3 +159,50 @@ def test_commerce_parser_enforces_its_contract() -> None:
     }
     with pytest.raises(ApiShapeError, match="more than one 2026-07-26"):
         parse_commerce(repeated, expected_date=date(2026, 7, 27))
+
+
+def test_orders_that_fail_only_for_now_hold_back_the_whole_fetch(
+    fixture_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A store-less site's refusal, or an orders reply of an unknown shape,
+    leaves the daily stats fresh and says so in the log. A timeout or server
+    error fails the fetch instead, so the last snapshot is shown, orders
+    included and with its own age, rather than a fresh one without them."""
+
+    class OrdersFail:
+        def __init__(self, error: Exception) -> None:
+            self.error = error
+
+        def summary(self, *, date: str) -> dict[str, Any]:
+            return load_fixture(fixture_dir, "summary-today.json")
+
+        def visits(self, *, quantity: int) -> dict[str, Any]:
+            return load_fixture(fixture_dir, "visits.json")
+
+        def commerce_orders(self, *, date: str, quantity: int) -> dict[str, Any]:
+            raise self.error
+
+    site = SiteRef(id=1, name="example.com", url="https://example.com")
+    now = datetime(2026, 7, 27, 12, 0, tzinfo=UTC)
+    for contained in (
+        ResponseError("WordPress.com returned 404", status_code=404),
+        ApiShapeError("stats/orders response is missing data."),
+    ):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            snapshot = snapshot_from_client(
+                OrdersFail(contained),  # type: ignore[arg-type]
+                config=_config(tmp_path),
+                site=site,
+                now=now,
+            )
+        assert snapshot.commerce is None
+        assert str(contained) in caplog.text
+
+    with pytest.raises(TransientClientError):
+        snapshot_from_client(
+            OrdersFail(TransientClientError("WordPress.com returned 503")),  # type: ignore[arg-type]
+            config=_config(tmp_path),
+            site=site,
+            now=now,
+        )

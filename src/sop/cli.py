@@ -124,9 +124,14 @@ def run(argv: Sequence[str] | None = None) -> int:
             # The view's name was checked above, so this is a snapshot without
             # the orders the commerce view draws. The renderer sits below the
             # configuration seam and cannot name a variable; here we can.
-            raise ConfigError(
-                f"{error} Set SOP_COMMERCE=true on the process that fetches."
-            ) from error
+            if config.source == "direct" and config.commerce:
+                hint = (
+                    "Run `sop fetch` to fetch the orders again; if it logs a "
+                    "warning about orders, that says why there are none."
+                )
+            else:
+                hint = "Set SOP_COMMERCE=true on the process that fetches."
+            raise ConfigError(f"{error} {hint}") from error
     else:
         image = None
 

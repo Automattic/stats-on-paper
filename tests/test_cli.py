@@ -114,6 +114,12 @@ def test_a_store_less_site_is_told_what_to_set(
     with pytest.raises(ConfigError, match="SOP_COMMERCE"):
         run(["render", "--view", "commerce", "-o", str(tmp_path / "o.png")])
 
+    # With orders already switched on, that advice would be wrong.
+    monkeypatch.setenv("SOP_COMMERCE", "true")
+    with pytest.raises(ConfigError, match="sop fetch") as caught:
+        run(["render", "--view", "commerce", "-o", str(tmp_path / "o.png")])
+    assert "Set SOP_COMMERCE" not in str(caught.value)
+
 
 def test_push_checks_every_setting_before_reading_a_token(
     monkeypatch: pytest.MonkeyPatch, snapshot: object
