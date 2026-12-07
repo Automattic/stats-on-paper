@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -95,9 +96,18 @@ def _boolean(name: str, default: bool = False) -> bool:
 
 
 def site_key(site: str) -> str:
-    """A site name made safe to use in a file name."""
+    """A site name made safe to use in a file name.
 
-    return re.sub(r"[^a-z0-9.-]", "_", site.strip().lower())
+    Two names that differ only where a file name cannot follow them, such as
+    café.example and cafè.example, must not share a cache or a login, so a
+    short hash of the whole name follows any name that had to change.
+    """
+
+    name = site.strip().lower()
+    safe = re.sub(r"[^a-z0-9.-]", "_", name)
+    if safe == name:
+        return safe
+    return f"{safe}-{sha256(name.encode('utf-8')).hexdigest()[:8]}"
 
 
 def _token_paths(

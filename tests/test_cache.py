@@ -201,3 +201,19 @@ def test_a_client_may_keep_a_snapshot_only_for_what_is_left_of_its_life(
         now=datetime(2026, 12, 7, 23, 55, tzinfo=madrid),
     )
     assert seconds == 5 * 60, "five minutes to the site's midnight, not 55 to the hour"
+
+
+def test_two_sites_whose_names_differ_only_in_accents_keep_apart(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    """A file name cannot hold é or è, so both used to become `caf_.example`:
+    one site's cache, and its login, answered for the other."""
+    monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("SOP_SOURCE", "direct")
+    keys = set()
+    for site in ("café.example", "cafè.example"):
+        monkeypatch.setenv("WPCOM_SITE", site)
+        config = load_config()
+        keys.add((cache_key(config), config.token_path))
+    assert len(keys) == 2
+    assert all(key.startswith("caf_.example-") for key, _ in keys), "still readable"
