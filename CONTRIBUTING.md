@@ -67,7 +67,7 @@ that into the setting to change.
 
 **A data field.** Change `models.py` first, keep `schema` as the first key,
 and update the sample fixture, the TRMNL templates, and the parser tests
-together. An incompatible shape is schema 2, not a tolerant schema 1.
+together. An incompatible shape is schema 3, not a tolerant schema 2.
 
 ## Dependencies
 

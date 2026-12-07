@@ -287,6 +287,8 @@ display` as experimental until this section changes.
 - Never invent an endpoint field or coerce an unknown response into zero.
   Failing loudly beats publishing a plausible lie.
 - Never rewrite `fetched_at` when serving cached data after a failure.
+- Never work out the site's day on this side, and never draw it as TODAY:
+  WordPress.com names it, and the snapshot's `date` carries it to the frame.
 - Never hide a 401 or 403 behind the cache.
 - Never let the renderer read configuration, the network, or hardware.
 - Never make importing `sop` require GPIO or a vendor driver.
@@ -308,8 +310,8 @@ display` as experimental until this section changes.
   protocol already is the abstraction it would provide.
 - The default poll interval is an hour. Views are `stats` and `commerce`; the
   variable is `SOP_VIEW`, not "mode", which already means PIL output mode.
-- `commerce.orders` stays on the wire beside `commerce.series`, because an
-  older reader requires it and an older writer sends only it.
+- `commerce.orders` stays on the wire beside `commerce.series`, because the
+  TRMNL templates read it.
 - A TRMNL gets the rendered PNG through the Webhook Image plugin, so it shows
   the same design and branding as every other panel and no one has to expose
   a server. The Liquid templates stay for polling a public `sop serve`.
