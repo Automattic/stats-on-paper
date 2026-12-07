@@ -31,10 +31,6 @@ class TransientClientError(ClientError):
 class ResponseError(ClientError):
     """A non-retryable API response was returned."""
 
-    def __init__(self, message: str, *, status_code: int) -> None:
-        super().__init__(message)
-        self.status_code = status_code
-
 
 class StatsClient:
     """One readable method per WordPress.com endpoint."""
@@ -85,13 +81,11 @@ class StatsClient:
         self, url: str, *, params: dict[str, str | int] | None = None
     ) -> dict[str, Any]:
         attempts = 3
-        last_error: BaseException | None = None
 
         for attempt in range(attempts):
             try:
                 response = self.session.get(url, params=params, timeout=self.timeout)
             except (requests.Timeout, requests.ConnectionError) as error:
-                last_error = error
                 if attempt + 1 < attempts:
                     time.sleep(0.5 * (2**attempt))
                     continue
@@ -100,8 +94,7 @@ class StatsClient:
                 ) from error
             except requests.RequestException as error:
                 raise ResponseError(
-                    f"WordPress.com request could not be sent: {error}",
-                    status_code=0,
+                    f"WordPress.com request could not be sent: {error}"
                 ) from error
 
             if response.status_code in {401, 403}:
@@ -111,13 +104,12 @@ class StatsClient:
                 )
 
             if response.status_code >= 500:
-                last_error = RuntimeError(
-                    f"WordPress.com returned {response.status_code}"
-                )
                 if attempt + 1 < attempts:
                     time.sleep(0.5 * (2**attempt))
                     continue
-                raise TransientClientError(str(last_error))
+                raise TransientClientError(
+                    f"WordPress.com returned {response.status_code}"
+                )
 
             if response.status_code >= 400:
                 # This message reaches stderr and cron logs, and the body may
@@ -126,24 +118,20 @@ class StatsClient:
                 code = error_code(response)
                 raise ResponseError(
                     f"WordPress.com returned {response.status_code}"
-                    + (f" ({code})." if code else "."),
-                    status_code=response.status_code,
+                    + (f" ({code})." if code else ".")
                 )
 
             try:
                 payload = response.json()
             except requests.JSONDecodeError as error:
-                raise ResponseError(
-                    "WordPress.com returned invalid JSON.", status_code=200
-                ) from error
+                raise ResponseError("WordPress.com returned invalid JSON.") from error
             if not isinstance(payload, dict):
                 raise ResponseError(
-                    "WordPress.com returned JSON that is not an object.",
-                    status_code=200,
+                    "WordPress.com returned JSON that is not an object."
                 )
             return payload
 
-        raise TransientClientError(f"WordPress.com request failed: {last_error}")
+        raise AssertionError("every attempt returns, retries, or raises")
 
 
 _ERROR_CODE = re.compile(r"[a-z0-9_]{1,64}")

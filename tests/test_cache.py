@@ -77,7 +77,7 @@ def test_fetch_failures_return_stale_without_changing_timestamp(
 
     for error in (
         TransientClientError("offline"),
-        ResponseError("rate limited", status_code=429),
+        ResponseError("rate limited"),
         ApiShapeError("stats/summary views must not be negative."),
     ):
 

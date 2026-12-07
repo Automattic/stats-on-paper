@@ -193,7 +193,7 @@ def test_orders_that_fail_only_for_now_hold_back_the_whole_fetch(
     site = SiteRef(id=1, name="example.com", url="https://example.com")
     now = datetime(2026, 7, 27, 12, 0, tzinfo=UTC)
     for contained in (
-        ResponseError("WordPress.com returned 404", status_code=404),
+        ResponseError("WordPress.com returned 404."),
         ApiShapeError("stats/orders response is missing data."),
     ):
         caplog.clear()
