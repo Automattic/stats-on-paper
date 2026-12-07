@@ -4,11 +4,23 @@ from __future__ import annotations
 
 from collections.abc import Sized
 from datetime import UTC, date
+from typing import Literal
 from urllib.parse import urlsplit
 
 from sop.models import StatsSnapshot
 
 AGED_AFTER_SECONDS = 2 * 60 * 60
+
+
+def provider(source: str) -> Literal["jetpack", "parsely"] | None:
+    """The stats provider a snapshot's `source` names, if it is one we brand."""
+
+    normalized = source.lower()
+    if normalized in {"wpcom", "jetpack", "wordpress.com"}:
+        return "jetpack"
+    if normalized in {"parsely", "parse.ly"}:
+        return "parsely"
+    return None
 
 
 def compact_count(value: int) -> str:

@@ -13,7 +13,7 @@ from record_render_hashes import frame_key, render_frames
 
 from sop.models import Commerce, DayOrders, DayPoint, StatsSnapshot
 from sop.render import render
-from sop.render.assets import logo_image
+from sop.render.assets import logo_image, source_label
 from sop.render.chart import (
     MIN_PAIR_COLUMN,
     _format_axis,
@@ -29,7 +29,7 @@ from sop.render.chart import (
 from sop.render.format import AGED_AFTER_SECONDS, trend_period_label, updated_label
 from sop.render.layout import VIEWS, UnsupportedView, _fit_count, _rail_details
 from sop.render.output import pixel_values
-from sop.render.palette import PROFILES
+from sop.render.palette import PROFILES, layout_colors
 from sop.render.text import text_width
 
 
@@ -758,3 +758,15 @@ def test_frames_name_the_sites_day_instead_of_today(
         "LIKES 28 JUL",
         "COMMENTS 28 JUL",
     } <= set(drawn)
+
+
+def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) -> None:
+    """Branding, colours, and the detail rail read the provider from one list,
+    so a source the logo calls Jetpack never gets another provider's rail."""
+    rail = [label for label, _ in _rail_details(snapshot, snapshot.series)]
+    colours = layout_colors(PROFILES["impression-7in3"], "wpcom")
+    for spelling in ("wpcom", "Jetpack", "wordpress.com"):
+        same = replace(snapshot, source=spelling)
+        assert source_label(spelling) == "Jetpack Stats"
+        assert layout_colors(PROFILES["impression-7in3"], spelling) == colours
+        assert [label for label, _ in _rail_details(same, same.series)] == rail

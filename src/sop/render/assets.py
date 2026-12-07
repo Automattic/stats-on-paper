@@ -9,7 +9,7 @@ from typing import cast
 
 from PIL import Image, ImageFont
 
-from sop.render.format import truncate
+from sop.render.format import provider, truncate
 from sop.render.output import pixel_values
 
 
@@ -88,18 +88,12 @@ def logo_image(
 
 
 def _logo_filename(source: str) -> str | None:
-    normalized = source.lower()
-    if normalized in {"parsely", "parse.ly"}:
-        return "parsely-mark.png"
-    if normalized in {"wpcom", "jetpack", "wordpress.com"}:
-        return "jetpack-mark.png"
-    return None
+    return {"jetpack": "jetpack-mark.png", "parsely": "parsely-mark.png"}.get(
+        provider(source) or ""
+    )
 
 
 def source_label(source: str) -> str:
-    normalized = source.lower()
-    if normalized in {"parsely", "parse.ly"}:
-        return "Parse.ly"
-    if normalized in {"wpcom", "jetpack", "wordpress.com"}:
-        return "Jetpack Stats"
-    return truncate(source, 18)
+    return {"jetpack": "Jetpack Stats", "parsely": "Parse.ly"}.get(
+        provider(source) or "", truncate(source, 18)
+    )

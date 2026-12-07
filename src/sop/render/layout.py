@@ -20,6 +20,7 @@ from sop.render.format import (
     AGED_AFTER_SECONDS,
     compact_count,
     day_label,
+    provider,
     safe_ratio,
     site_domain,
     trend_period_label,
@@ -710,7 +711,7 @@ def _rail_details(
         f"VIEWS {day_label(snapshot.date - timedelta(days=1))}",
         snapshot.yesterday.views,
     )
-    if snapshot.source.lower() == "wpcom":
+    if provider(snapshot.source) == "jetpack":
         fourth = (
             (f"ORDERS {today}", snapshot.commerce.orders)
             if snapshot.commerce

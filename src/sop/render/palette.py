@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from sop.render.format import provider
+
 # Layout inks. Panel palettes are the physical colours a panel can show; these
 # are the colours the layout asks for, and quantization snaps one to the other.
 BACKGROUND = (255, 255, 255)
@@ -182,10 +184,8 @@ class LayoutColors:
 
 
 def layout_colors(profile: PanelProfile, source: str) -> LayoutColors:
-    normalized_source = source.lower()
-    is_parsely = normalized_source in {"parsely", "parse.ly"}
-    is_jetpack = normalized_source in {"wpcom", "jetpack", "wordpress.com"}
-    brand_green = PARSELY_GREEN if is_parsely else JETPACK_GREEN
+    branded = provider(source)
+    brand_green = PARSELY_GREEN if branded == "parsely" else JETPACK_GREEN
 
     if profile.kind == "mono":
         return LayoutColors(
@@ -212,8 +212,8 @@ def layout_colors(profile: PanelProfile, source: str) -> LayoutColors:
             alert=RED,
         )
     if profile.kind == "spectra":
-        views = brand_green if is_parsely or is_jetpack else INK
-        brand = brand_green if is_parsely or is_jetpack else INK
+        views = brand_green if branded else INK
+        brand = brand_green if branded else INK
         return LayoutColors(
             ink=INK,
             muted=INK,
