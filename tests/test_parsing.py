@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from sop.client import ResponseError, TransientClientError
+from sop.client import AuthenticationError, ResponseError, TransientClientError
 from sop.config import Config
 from sop.models import Commerce, DayOrders, SiteRef, Totals
 from sop.service import (
@@ -171,9 +171,11 @@ def test_orders_that_fail_only_for_now_hold_back_the_whole_fetch(
     fixture_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A store-less site's refusal, or an orders reply of an unknown shape,
-    leaves the daily stats fresh and says so in the log. A timeout or server
-    error fails the fetch instead, so the last snapshot is shown, orders
-    included and with its own age, rather than a fresh one without them."""
+    leaves the daily stats fresh and says so in the log. So does a login
+    refused for orders alone: the stats calls just worked with it, so `sop
+    login` would not help. A timeout or server error fails the fetch instead,
+    so the last snapshot is shown, orders included and with its own age,
+    rather than a fresh one without them."""
 
     class OrdersFail:
         def __init__(self, error: Exception) -> None:
@@ -204,6 +206,21 @@ def test_orders_that_fail_only_for_now_hold_back_the_whole_fetch(
             )
         assert snapshot.commerce is None
         assert str(contained) in caplog.text
+
+    caplog.clear()
+    refused = AuthenticationError(
+        "WordPress.com rejected the token (403). Run `sop login` again."
+    )
+    with caplog.at_level(logging.WARNING):
+        snapshot = snapshot_from_client(
+            OrdersFail(refused),  # type: ignore[arg-type]
+            config=_config(tmp_path),
+            site=site,
+            now=now,
+        )
+    assert snapshot.commerce is None
+    assert "orders" in caplog.text
+    assert "sop login" not in caplog.text, "the login works; it cannot read orders"
 
     with pytest.raises(TransientClientError):
         snapshot_from_client(

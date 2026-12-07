@@ -111,8 +111,10 @@ Things learned against the live API that the code depends on:
   total, and an outage there would have held back the daily numbers.
 - The orders endpoint fails for sites without a store. That failure, and an
   orders reply of an unexpected shape, is contained and logged: the snapshot
-  is still fresh, with `commerce` absent. A timeout or server error there is
-  not: the fetch fails, and the last snapshot is used with its own age.
+  is still fresh, with `commerce` absent. So is a 401 or 403 on this call
+  alone: the stats calls just worked with the same login, so it is not dead.
+  A timeout or server error there is not contained: the fetch fails, and the
+  last snapshot is used with its own age.
 
 "Today" starts from `SOP_TZ`, while `fetched_at` stays UTC. Every summary
 reply states `utc_offset`, the offset at which WordPress.com splits the site's

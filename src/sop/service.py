@@ -261,6 +261,15 @@ def snapshot_from_client(
             # better than a fresh one that silently lacks them.
             LOGGER.warning("Fetched the stats without orders: %s", error)
             commerce = None
+        except AuthenticationError:
+            # The stats calls just worked with this login, so it is not dead;
+            # it may only read stats. Asking for `sop login` would not help.
+            LOGGER.warning(
+                "Fetched the stats without orders: WordPress.com accepted this "
+                "login for stats but refused it for orders. If the site has no "
+                "store, set SOP_COMMERCE=false."
+            )
+            commerce = None
 
     return StatsSnapshot(
         schema=1,
