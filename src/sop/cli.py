@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import subprocess
 import sys
 from collections.abc import Sequence
 from datetime import UTC
 from pathlib import Path
 
 from sop.auth import login
+from sop.check import push_setup
 from sop.config import Config, ConfigError, load_config, require
 from sop.http_service import create_app
 from sop.panels.base import open_panel
@@ -35,6 +37,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--manual",
         action="store_true",
         help="Paste the final redirect URL instead of starting a callback server.",
+    )
+
+    subparsers.add_parser(
+        "check", help="Say what the TRMNL setup still needs, without secrets."
     )
 
     subparsers.add_parser("fetch", help="Print the public snapshot JSON.")
@@ -74,6 +80,9 @@ def run(argv: Sequence[str] | None = None) -> int:
         token_path = login(config, manual=args.manual)
         print(f"Token saved to {token_path}")
         return 0
+
+    if args.command == "check":
+        return _print_check(config)
 
     panel: str | None = None
     view = config.view
@@ -171,6 +180,34 @@ def run(argv: Sequence[str] | None = None) -> int:
         return 0
 
     raise AssertionError(f"Unhandled command {args.command}")
+
+
+def read_schedule() -> str | None:
+    """The user's crontab: empty when there is none, None without `crontab`."""
+
+    try:
+        result = subprocess.run(
+            ["crontab", "-l"], capture_output=True, text=True, timeout=10, check=False
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout if result.returncode == 0 else ""
+
+
+def _print_check(config: Config) -> int:
+    steps = push_setup(config, schedule=read_schedule())
+    for step in steps:
+        mark = "[x]" if step.done else "[ ]"
+        optional = "" if step.required else " (optional)"
+        print(f"{mark} {step.name}{optional}: {step.detail}")
+    left = sum(1 for step in steps if step.required and not step.done)
+    if left:
+        print(
+            f"\n{left} step{'s' if left > 1 else ''} left before `sop push` can work."
+        )
+        return 1
+    print("\nReady to push: run `uv run sop push`.")
+    return 0
 
 
 def _check_push_settings(config: Config, panel: str | None) -> None:

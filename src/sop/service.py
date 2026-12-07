@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
@@ -18,6 +17,7 @@ from sop.auth import (
     granted_blog,
     load_access_token,
     load_token_payload,
+    saved_token_path,
     token_matches_site,
 )
 from sop.cache import CacheError, SnapshotCache
@@ -28,7 +28,7 @@ from sop.client import (
     StatsClient,
     TransientClientError,
 )
-from sop.config import Config
+from sop.config import Config, site_key
 from sop.models import (
     Commerce,
     DayOrders,
@@ -114,8 +114,7 @@ def cache_key(config: Config) -> str:
     if config.source == "url":
         source_url = config.source_url or ""
         return "url-" + sha256(source_url.encode("utf-8")).hexdigest()[:12]
-    site = (config.site or "").strip().lower()
-    return re.sub(r"[^a-z0-9.-]", "_", site)
+    return site_key(config.site or "")
 
 
 def build_service(config: Config) -> SnapshotService:
@@ -131,8 +130,9 @@ def build_service(config: Config) -> SnapshotService:
 
     if not config.site:
         raise SnapshotUnavailable("Direct stats require WPCOM_SITE.")
-    token = load_access_token(config.token_path)
-    payload = load_token_payload(config.token_path)
+    token_path = saved_token_path(config)
+    token = load_access_token(token_path)
+    payload = load_token_payload(token_path)
     if payload.get("scope") == "global":
         site = SiteRef(id=None, name=config.site, url=f"https://{config.site}")
     elif payload.get("verified_site") == config.site or token_matches_site(
@@ -142,7 +142,7 @@ def build_service(config: Config) -> SnapshotService:
     else:
         raise AuthError(
             f"The saved token grants {granted_blog(payload)}, but WPCOM_SITE "
-            f"is {config.site}. Run `sop login --manual` to authorize "
+            f"is {config.site}. Run `sop login` to authorize "
             f"{config.site}."
         )
     client = StatsClient(token=token, site=config.site)

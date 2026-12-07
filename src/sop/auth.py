@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import tempfile
+import time
 import webbrowser
 from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -22,6 +23,8 @@ TOKEN_URL = "https://public-api.wordpress.com/oauth2/token"
 STATS_PROBE_URL = (
     "https://public-api.wordpress.com/rest/v1.1/sites/{site}/stats/summary"
 )
+# How long `sop login` waits for the person to approve in the browser.
+CALLBACK_WAIT_SECONDS = 300
 
 
 class AuthError(RuntimeError):
@@ -34,14 +37,26 @@ def load_token_payload(path: Path) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
-        raise AuthError(
-            f"No token found at {path}. Run `sop login --manual` first."
-        ) from error
+        raise AuthError(f"No token found at {path}. Run `sop login` first.") from error
     except (OSError, json.JSONDecodeError) as error:
         raise AuthError(f"Could not read token file {path}: {error}") from error
     if not isinstance(payload, dict):
         raise AuthError(f"Token file {path} is not a JSON object.")
     return payload
+
+
+def saved_token_path(config: Config) -> Path:
+    """The token file to read: the site's own, else the shared file.
+
+    A site that has never logged in with its own file reads the shared one.
+    If that token is for another site, the usual mismatch error asks for
+    `sop login`, which then writes the site's own file.
+    """
+
+    shared = config.shared_token_path
+    if config.token_path.exists() or shared is None or not shared.exists():
+        return config.token_path
+    return shared
 
 
 def load_access_token(path: Path) -> str:
@@ -204,6 +219,21 @@ def exchange_code(config: Config, *, code: str, redirect_uri: str) -> dict[str, 
     return payload
 
 
+def _wait_for_callback(server: _CallbackServer) -> str:
+    """Serve requests until WordPress.com's redirect arrives or time runs out."""
+
+    deadline = time.monotonic() + CALLBACK_WAIT_SECONDS
+    while server.redirect_url is None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AuthError(
+                "Timed out waiting for approval in the browser. Run `sop login` again."
+            )
+        server.timeout = remaining
+        server.handle_request()
+    return server.redirect_url
+
+
 def _code_from_redirect(redirect_url: str, expected_state: str) -> str:
     query = parse_qs(urlparse(redirect_url.strip()).query)
     if "error" in query:
@@ -217,18 +247,54 @@ def _code_from_redirect(redirect_url: str, expected_state: str) -> str:
     return code
 
 
+def _callback_address(redirect_uri: str) -> tuple[str, int, str]:
+    """The host, port, and path `sop login` listens on: the registered URL's.
+
+    WordPress.com sends the browser back to exactly the redirect URL the app
+    registered, so the listener must sit there, on a port a normal user can
+    open.
+    """
+
+    parsed = urlparse(redirect_uri)
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname not in {"localhost", "127.0.0.1"}
+        or parsed.port is None
+    ):
+        raise AuthError(
+            "`sop login` waits for WordPress.com at the address in "
+            "WPCOM_REDIRECT_URI, so it must be a local address with a port, such "
+            "as http://localhost:7670/callback. Register that URL in your "
+            "WordPress.com app and set WPCOM_REDIRECT_URI to it, or run "
+            "`sop login --manual` to paste the address instead."
+        )
+    return parsed.hostname, parsed.port, parsed.path or "/"
+
+
 class _CallbackServer(HTTPServer):
     redirect_url: str | None = None
+    callback_path = "/callback"
 
 
 class _CallbackHandler(BaseHTTPRequestHandler):
     server: _CallbackServer
 
     def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        query = parse_qs(parsed.query)
+        if parsed.path != self.server.callback_path or not (
+            "code" in query or "error" in query
+        ):
+            # A browser also asks for things like its tab icon; only
+            # WordPress.com's answer ends the wait.
+            self._reply(404, b"Not found.\n")
+            return
         host = self.headers.get("Host", "localhost")
         self.server.redirect_url = f"http://{host}{self.path}"
-        body = b"Login received. You can close this tab and return to sop.\n"
-        self.send_response(200)
+        self._reply(200, b"Login received. You can close this tab and return to sop.\n")
+
+    def _reply(self, status: int, body: bytes) -> None:
+        self.send_response(status)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -253,21 +319,31 @@ def login(config: Config, *, manual: bool) -> Path:
         print("\nAfter approval, paste the complete redirected URL.")
         redirect_url = input("> ").strip()
     else:
-        server = _CallbackServer(("localhost", 0), _CallbackHandler)
-        server.timeout = 300
-        port = server.server_address[1]
-        redirect_uri = f"http://localhost:{port}/callback"
+        host, port, path = _callback_address(config.redirect_uri)
+        redirect_uri = config.redirect_uri
+        try:
+            server = _CallbackServer((host, port), _CallbackHandler)
+        except OSError as error:
+            raise AuthError(
+                f"Could not listen on port {port} for WordPress.com ({error}). "
+                "Close whatever is using it, or run `sop login --manual`."
+            ) from error
+        server.callback_path = path
         authorize_url = build_authorize_url(
             config, redirect_uri=redirect_uri, state=state
         )
-        print(f"Opening {authorize_url}")
-        if not webbrowser.open(authorize_url):
-            print("The browser did not open; copy the URL above into a browser.")
-        server.handle_request()
-        server.server_close()
-        if not server.redirect_url:
-            raise AuthError("Timed out waiting for the OAuth callback.")
-        redirect_url = server.redirect_url
+        print("Opening WordPress.com in your browser. Approve access there.")
+        # Flushed, so whoever reads this through a pipe, such as an agent
+        # running it in the background, sees the address before the wait.
+        print(
+            f"If no browser opens, visit this address:\n\n{authorize_url}\n",
+            flush=True,
+        )
+        webbrowser.open(authorize_url)
+        try:
+            redirect_url = _wait_for_callback(server)
+        finally:
+            server.server_close()
 
     code = _code_from_redirect(redirect_url, state)
     payload = exchange_code(config, code=code, redirect_uri=redirect_uri)

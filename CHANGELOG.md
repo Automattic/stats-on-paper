@@ -8,6 +8,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `sop check` lists each step of a TRMNL setup as done or missing, with what
+  to do next, and never prints a secret.
+- `AGENTS.md`, a runbook for an AI agent setting up a TRMNL with someone, and
+  a prompt for it in the README.
 - `sop push` renders the screen for your TRMNL model and uploads it to TRMNL's
   Webhook Image plugin (`SOP_TRMNL_WEBHOOK_URL`), so a TRMNL shows the same
   design and branding as every other panel without any server being reachable
@@ -18,6 +22,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- `sop login` waits for WordPress.com at `WPCOM_REDIRECT_URI` and finishes as
+  soon as you approve in the browser, with nothing to paste. The default
+  redirect URL is now `http://localhost:7670/callback`; an app registered with
+  `http://localhost/callback` needs that URL added, or `sop login --manual`.
+- `sop login` saves each site's token in its own file,
+  `~/.config/sop/token-<site>.json`, so two installs on one computer no longer
+  overwrite each other's login. A site with no file of its own still reads
+  `~/.config/sop/token.json`; a global token keeps using that file.
 - The TRMNL Liquid templates, for polling a public `sop serve`, print when the
   numbers were fetched, switch to "Refresh delayed" after two hours (red on
   colour screens), and size the chart to the space each layout leaves, so
@@ -27,6 +39,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- `sop login` shows the address to open by hand as soon as it starts, even
+  when its output goes through a pipe, such as an agent running it in the
+  background.
 - Each site or source URL has its own snapshot cache, so after changing
   `WPCOM_SITE` or `SOP_SOURCE_URL` a failed fetch can no longer show, or push,
   the previous site's numbers. When older numbers are used, the reason is

@@ -42,7 +42,7 @@ remote server.
 | `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401 and 403 fail at once. Timeouts, connection errors, and 5xx retry three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, so a site never answers with another's numbers. Written to a temp file, fsynced, then atomically replaced. The cache holds the snapshot, not a rendered frame. |
-| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token.json` | Directory `0700`, file `0600`, only allow-listed fields persisted. A token is saved only if it can read the configured site. |
+| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site, so two installs never overwrite each other's login; a global token keeps `token.json`. Directory `0700`, file `0600`, only allow-listed fields persisted. A token is saved only if it can read the configured site. `sop login` listens at the registered `WPCOM_REDIRECT_URI`, so approving in the browser finishes it with nothing to paste. |
 | `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. |
 | `src/sop/render/layout.py` | The compact and large layouts for every view | `render(snapshot, profile, view=, now=)` is pure. `VIEWS` maps a name to its two bodies. |
 | `src/sop/render/chart.py` | Shared chart frame, paired and single-series bars, legend, sparkline | Zero baseline, one pixel minimum for any positive count, series windowed rather than overdrawn. |
@@ -53,7 +53,9 @@ remote server.
 | `src/sop/panels/` | Optional device adapters | Importing `sop` never needs GPIO or a vendor library. A failed refresh leaves the previous frame on the panel. |
 | `src/sop/http_service.py` | `/v1/stats.json` and `/v1/screen.png` | A non-loopback bind without `SOP_SERVE_TOKEN` is refused by the CLI. |
 | `src/sop/trmnl.py` | Uploading a frame to a TRMNL Webhook Image plugin | Only a profile in `TRMNL_PANELS` is uploaded. Only a 2xx without an error body counts as delivered, and redirects are never followed. The webhook URL is a credential: `https` only, never in a message, a chained exception, or a urllib3 log line. |
-| `src/sop/cli.py` | `login`, `fetch`, `push`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
+| `src/sop/check.py` | `sop check`: what a TRMNL setup still needs | Reports each step as done or missing with the next action, and never prints a credential, so a person or an AI agent can verify a setup without reading `.env`. |
+| `src/sop/cli.py` | `login`, `check`, `fetch`, `push`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
+| `AGENTS.md` | The runbook an AI agent follows to set up a TRMNL with someone | The person does every account step; secrets go into `.env` by their hand, and progress is read from `sop check`. |
 | `trmnl/` | Liquid layouts for a TRMNL private plugin | Every variable a template reads is proved to exist in `to_public_json()` by `tests/test_trmnl_templates.py`, which also holds the markup to two of TRMNL's recipe lint rules. |
 | `tests/fixtures/render-hashes.json` | One hash per view and profile | The guard for refactors. Re-record only for an intended visual change, in its own commit. |
 

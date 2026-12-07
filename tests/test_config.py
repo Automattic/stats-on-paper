@@ -43,6 +43,23 @@ def test_token_path_is_overridable(monkeypatch: pytest.MonkeyPatch) -> None:
     assert load_config().token_path == Path.home() / "tokens" / "example.com.json"
 
 
+def test_each_site_keeps_its_own_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two Stats on Paper folders on one computer, for two sites, must not
+    overwrite each other's login. A global token covers every site, so it
+    keeps the one shared file."""
+    monkeypatch.delenv("SOP_TOKEN_PATH", raising=False)
+    monkeypatch.delenv("WPCOM_SCOPE", raising=False)
+    tokens = Path.home() / ".config" / "sop"
+
+    monkeypatch.setenv("WPCOM_SITE", "Example.com")
+    assert load_config().token_path == tokens / "token-example.com.json"
+    monkeypatch.setenv("WPCOM_SITE", "data.blog")
+    assert load_config().token_path == tokens / "token-data.blog.json"
+
+    monkeypatch.setenv("WPCOM_SCOPE", "global")
+    assert load_config().token_path == tokens / "token.json"
+
+
 def test_invalid_values_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value, message in (
         ("WPCOM_SCOPE", "everything", "WPCOM_SCOPE must be 'stats' or 'global'"),
@@ -58,7 +75,14 @@ def test_invalid_values_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """`.env.example` ships optional settings as blank lines. Copied verbatim,
     a blank must mean "use the default", not the current directory."""
-    for name in ("SOP_TOKEN_PATH", "SOP_CACHE_DIR", "SOP_TZ", "WPCOM_SCOPE"):
+    monkeypatch.delenv("WPCOM_SITE", raising=False)
+    for name in (
+        "SOP_TOKEN_PATH",
+        "SOP_CACHE_DIR",
+        "SOP_TZ",
+        "WPCOM_SCOPE",
+        "WPCOM_REDIRECT_URI",
+    ):
         monkeypatch.setenv(name, "")
 
     config = load_config()
@@ -67,3 +91,4 @@ def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> 
     assert config.cache_dir == Path.home() / ".cache" / "sop"
     assert config.timezone == "UTC"
     assert config.oauth_scope == "stats"
+    assert config.redirect_uri == "http://localhost:7670/callback"

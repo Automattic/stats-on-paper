@@ -1,16 +1,37 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import socket
 import stat
+import sys
+import threading
+import urllib.error
+import urllib.request
+from dataclasses import replace
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
+import pytest
+
+import sop.auth
 from sop.auth import (
+    AuthError,
     build_authorize_url,
     load_access_token,
+    login,
     save_token,
+    saved_token_path,
     token_matches_site,
 )
-from sop.config import Config
+from sop.check import push_setup
+from sop.config import Config, load_config
+from sop.service import build_service
+
+# Captured before the suite's network blocker patches it, so one test can
+# reach its own loopback callback server.
+_REAL_CONNECT = socket.socket.connect
 
 
 def _config(scope: str) -> Config:
@@ -75,3 +96,143 @@ def test_token_matches_site_by_domain_or_id_only() -> None:
     assert token_matches_site(payload, "granted.example.com")
     assert token_matches_site(payload, "9288856")
     assert not token_matches_site(payload, "requested.example.com")
+
+
+def _loopback_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let a test reach its own local server, and still nothing else."""
+    blocked = socket.socket.connect
+
+    def connect(self: socket.socket, address: object) -> None:
+        host = address[0] if isinstance(address, tuple) else address
+        if host in {"127.0.0.1", "::1", "localhost"}:
+            return _REAL_CONNECT(self, address)
+        return blocked(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def test_login_finishes_on_its_own_at_the_registered_address(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """After the person approves in the browser, WordPress.com sends them to
+    the address registered for the app, and `sop login` takes it from there:
+    nothing to copy and paste, which also lets an AI agent run it. A stray
+    request first, such as a browser fetching its icon, must not end the wait."""
+    _loopback_only(monkeypatch)
+    port = _free_port()
+    config = replace(
+        _config("stats"),
+        redirect_uri=f"http://localhost:{port}/callback",
+        token_path=tmp_path / "token.json",
+    )
+    exchanged: dict[str, str] = {}
+
+    def fake_exchange(_: Config, *, code: str, redirect_uri: str) -> dict[str, object]:
+        exchanged.update(code=code, redirect_uri=redirect_uri)
+        return {"access_token": "t", "blog_id": 1, "blog_url": "https://example.com"}
+
+    def approving_browser(url: str) -> bool:
+        state = parse_qs(urlparse(url).query)["state"][0]
+
+        def approve() -> None:
+            for path in ("/favicon.ico", f"/callback?state={state}&code=abc"):
+                with contextlib.suppress(urllib.error.HTTPError):
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5)
+
+        threading.Thread(target=approve, daemon=True).start()
+        return True
+
+    monkeypatch.setattr(sop.auth, "exchange_code", fake_exchange)
+    monkeypatch.setattr(sop.auth.webbrowser, "open", approving_browser)
+    # A regression must fail in seconds, not wait the real five minutes.
+    monkeypatch.setattr(sop.auth, "CALLBACK_WAIT_SECONDS", 10)
+
+    assert login(config, manual=False) == config.token_path
+    assert exchanged == {
+        "code": "abc",
+        "redirect_uri": f"http://localhost:{port}/callback",
+    }
+    assert load_access_token(config.token_path) == "t"
+
+
+def test_login_shows_its_address_before_it_waits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An agent running `sop login` in the background reads its output
+    through a pipe, which Python buffers. The address to open by hand must
+    reach the pipe before the wait starts, not when login ends."""
+    port = _free_port()
+    config = replace(
+        _config("stats"),
+        redirect_uri=f"http://localhost:{port}/callback",
+        token_path=tmp_path / "token.json",
+    )
+    pipe = io.BytesIO()
+    buffered = io.TextIOWrapper(io.BufferedWriter(pipe, buffer_size=1 << 16))  # type: ignore[arg-type]
+    monkeypatch.setattr(sys, "stdout", buffered)
+
+    class BrowserOpened(Exception):
+        pass
+
+    seen: dict[str, str] = {}
+
+    def browser(url: str) -> bool:
+        seen.update(url=url, pipe=pipe.getvalue().decode("utf-8"))
+        raise BrowserOpened
+
+    monkeypatch.setattr(sop.auth.webbrowser, "open", browser)
+
+    with pytest.raises(BrowserOpened):
+        login(config, manual=False)
+
+    assert seen["url"] in seen["pipe"]
+
+
+def test_a_token_in_the_shared_file_keeps_working(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A site with no token file of its own reads the shared one, where a
+    login without a per-site file went. Its next login goes to the site's own
+    file and leaves the shared one for whichever site it belongs to."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in ("SOP_TOKEN_PATH", "WPCOM_SCOPE", "SOP_SOURCE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    shared = tmp_path / ".config" / "sop" / "token.json"
+    save_token({"access_token": "old", "verified_site": "example.com"}, shared)
+    config = load_config()
+
+    assert saved_token_path(config) == shared
+    login_step = next(
+        s for s in push_setup(config, schedule="") if s.name == "WordPress.com login"
+    )
+    assert login_step.done
+    build_service(config)  # reads the same file `sop check` did
+
+    save_token({"access_token": "new"}, config.token_path)
+    assert saved_token_path(config) == config.token_path
+    assert load_access_token(shared) == "old"
+
+    monkeypatch.setenv("SOP_TOKEN_PATH", str(tmp_path / "mine.json"))
+    chosen = load_config()
+    assert saved_token_path(chosen) == tmp_path / "mine.json", "no fallback"
+
+
+def test_login_explains_an_address_it_cannot_listen_on() -> None:
+    for redirect_uri in (
+        "http://localhost/callback",
+        "https://example.com/callback",
+    ):
+        config = replace(_config("stats"), redirect_uri=redirect_uri)
+
+        with pytest.raises(AuthError) as caught:
+            login(config, manual=False)
+
+        assert "WPCOM_REDIRECT_URI" in str(caught.value)
+        assert "--manual" in str(caught.value)
