@@ -176,7 +176,10 @@ def run(argv: Sequence[str] | None = None) -> int:
             cache_max_age=config.poll_interval_seconds,
             default_view=config.view,
         )
-        app.run(host=args.host, port=args.port)
+        # Flask would otherwise switch on its interactive debugger and reloader
+        # when FLASK_DEBUG is set, and read a second .env from the current
+        # directory to find it. Settings come from `load_config` alone.
+        app.run(host=args.host, port=args.port, debug=False, load_dotenv=False)
         return 0
 
     raise AssertionError(f"Unhandled command {args.command}")

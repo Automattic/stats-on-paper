@@ -285,3 +285,33 @@ def test_push_end_to_end_says_why_numbers_are_old_and_never_leaks_the_url(
     streams = capsys.readouterr()
     assert "redirect" in streams.err
     assert "0123abcd" not in streams.err + streams.out + caplog.text
+
+
+def test_serve_never_starts_flasks_debugger(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    """FLASK_DEBUG in the environment, or in a .env Flask would find on its
+    own, must not turn the stats server into an interactive debugger."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.setenv("SOP_SERVE_TOKEN", "serve-secret")
+    monkeypatch.setenv("FLASK_DEBUG", "1")
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=lambda max_age: snapshot),
+    )
+    started: dict[str, object] = {}
+
+    def recording_run_simple(
+        host: str, port: int, app: object, **options: object
+    ) -> None:
+        started.update(options, host=host, port=port)
+
+    monkeypatch.setattr("werkzeug.serving.run_simple", recording_run_simple)
+
+    assert run(["serve", "--host", "0.0.0.0", "--port", "5050"]) == 0
+
+    assert (started["host"], started["port"]) == ("0.0.0.0", 5050)
+    assert started["use_debugger"] is False
+    assert started["use_reloader"] is False
