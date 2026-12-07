@@ -167,15 +167,14 @@ def test_commerce_parser_enforces_its_contract() -> None:
         parse_commerce(repeated, expected_date=date(2026, 7, 27))
 
 
-def test_orders_that_fail_only_for_now_hold_back_the_whole_fetch(
-    fixture_dir: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+def test_a_fetch_without_the_orders_it_was_asked_for_fails(
+    fixture_dir: Path, tmp_path: Path
 ) -> None:
-    """A store-less site's refusal, or an orders reply of an unknown shape,
-    leaves the daily stats fresh and says so in the log. So does a login
-    refused for orders alone: the stats calls just worked with it, so `sop
-    login` would not help. A timeout or server error fails the fetch instead,
-    so the last snapshot is shown, orders included and with its own age,
-    rather than a fresh one without them."""
+    """SOP_COMMERCE=true asks for orders, so a fetch that cannot read them
+    fails as a whole, and the last snapshot, orders included, is shown with
+    its own age. A login refused for orders alone is not a dead login: the
+    stats calls just worked with it, so the error names SOP_COMMERCE rather
+    than `sop login`, and the cache may still answer."""
 
     class OrdersFail:
         def __init__(self, error: Exception) -> None:
@@ -192,43 +191,32 @@ def test_orders_that_fail_only_for_now_hold_back_the_whole_fetch(
 
     site = SiteRef(id=1, name="example.com", url="https://example.com")
     now = datetime(2026, 7, 27, 12, 0, tzinfo=UTC)
-    for contained in (
+    for failure in (
         ResponseError("WordPress.com returned 404."),
         ApiShapeError("stats/orders response is missing data."),
+        TransientClientError("WordPress.com returned 503"),
     ):
-        caplog.clear()
-        with caplog.at_level(logging.WARNING):
-            snapshot = snapshot_from_client(
-                OrdersFail(contained),  # type: ignore[arg-type]
+        with pytest.raises(type(failure)):
+            snapshot_from_client(
+                OrdersFail(failure),  # type: ignore[arg-type]
                 config=_config(tmp_path),
                 site=site,
                 now=now,
             )
-        assert snapshot.commerce is None
-        assert str(contained) in caplog.text
 
-    caplog.clear()
     refused = AuthenticationError(
         "WordPress.com rejected the token (403). Run `sop login` again."
     )
-    with caplog.at_level(logging.WARNING):
-        snapshot = snapshot_from_client(
+    with pytest.raises(ResponseError, match="SOP_COMMERCE=false") as raised:
+        snapshot_from_client(
             OrdersFail(refused),  # type: ignore[arg-type]
             config=_config(tmp_path),
             site=site,
             now=now,
         )
-    assert snapshot.commerce is None
-    assert "orders" in caplog.text
-    assert "sop login" not in caplog.text, "the login works; it cannot read orders"
-
-    with pytest.raises(TransientClientError):
-        snapshot_from_client(
-            OrdersFail(TransientClientError("WordPress.com returned 503")),  # type: ignore[arg-type]
-            config=_config(tmp_path),
-            site=site,
-            now=now,
-        )
+    assert "sop login" not in str(raised.value), (
+        "the login works; it cannot read orders"
+    )
 
 
 def test_the_sites_own_utc_offset_decides_which_day_is_today(

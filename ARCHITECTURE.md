@@ -109,12 +109,11 @@ Things learned against the live API that the code depends on:
 - The all-time endpoint (`GET /rest/v1.1/sites/{site}/stats`) is not called.
   Its response has no `likes` key in practice, nothing draws an all-time
   total, and an outage there would have held back the daily numbers.
-- The orders endpoint fails for sites without a store. That failure, and an
-  orders reply of an unexpected shape, is contained and logged: the snapshot
-  is still fresh, with `commerce` absent. So is a 401 or 403 on this call
-  alone: the stats calls just worked with the same login, so it is not dead.
-  A timeout or server error there is not contained: the fetch fails, and the
-  last snapshot is used with its own age.
+- With `SOP_COMMERCE=true`, any orders failure fails the whole fetch, and the
+  last snapshot is used with its own age: a fresh snapshot never silently
+  lacks the orders it was asked for. A 401 or 403 on this call alone is not
+  a dead login, since the stats calls just worked with it, so it is reported
+  as a response error naming `SOP_COMMERCE` and may fall back to the cache.
 
 "Today" starts from `SOP_TZ`, while `fetched_at` stays UTC. Every summary
 reply states `utc_offset`, the offset at which WordPress.com splits the site's

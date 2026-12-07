@@ -251,30 +251,17 @@ def snapshot_from_client(
     commerce: Commerce | None = None
     if config.commerce:
         try:
-            commerce = parse_commerce(
-                client.commerce_orders(
-                    date=site_today.isoformat(), quantity=config.series_days
-                ),
-                expected_date=site_today,
+            orders = client.commerce_orders(
+                date=site_today.isoformat(), quantity=config.series_days
             )
-        except (ResponseError, ApiShapeError) as error:
-            # A site without a store answers with an error status, and this
-            # endpoint has never been captured live, so its shape may differ.
-            # Neither will change by trying again, and the daily stats are
-            # still good, so they are kept without orders. A timeout or server
-            # error propagates instead: the last snapshot, orders included, is
-            # better than a fresh one that silently lacks them.
-            LOGGER.warning("Fetched the stats without orders: %s", error)
-            commerce = None
-        except AuthenticationError:
+        except AuthenticationError as error:
             # The stats calls just worked with this login, so it is not dead;
             # it may only read stats. Asking for `sop login` would not help.
-            LOGGER.warning(
-                "Fetched the stats without orders: WordPress.com accepted this "
-                "login for stats but refused it for orders. If the site has no "
-                "store, set SOP_COMMERCE=false."
-            )
-            commerce = None
+            raise ResponseError(
+                "WordPress.com accepted this login for stats but refused it for "
+                "orders. If the site has no store, set SOP_COMMERCE=false."
+            ) from error
+        commerce = parse_commerce(orders, expected_date=site_today)
 
     return StatsSnapshot(
         schema=1,

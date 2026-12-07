@@ -70,10 +70,10 @@ All notable changes to this project are recorded here. The format follows
 - When `SOP_TZ` is not the timezone WordPress.com counts the site's stats
   in, TODAY is still the site's own day, and the log names the `SOP_TZ` to
   set.
-- With `SOP_COMMERCE=true`, a timeout on the orders endpoint no longer
-  replaces the cached orders with none, and every orders failure left out
-  of a snapshot is logged. A store-less site, an unexpected reply, or a
-  login refused for orders alone keeps the day's stats.
+- With `SOP_COMMERCE=true`, a fetch that cannot read the orders fails, so
+  the cached snapshot, orders included, is shown with its age instead of a
+  fresh one that silently has none. A login refused for orders alone names
+  `SOP_COMMERCE` instead of asking for `sop login`.
 - When WordPress.com rejects the login of the machine running `sop serve`,
   it answers 502 with `{"error": "wordpress_login_rejected"}`, and a `sop`
   reading from it stops with a login error instead of showing its cache.
