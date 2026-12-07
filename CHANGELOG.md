@@ -36,6 +36,17 @@ All notable changes to this project are recorded here. The format follows
   they fit every TRMNL model in both orientations. They no longer add TRMNL's
   own `view` wrapper and use framework classes instead of inline styles, as
   TRMNL's recipe linter asks.
+- `sop display` always fetches before it redraws, as `sop push` does. Run
+  hourly, it found the previous run's snapshot fresh to within a second
+  about every other time and redrew the last hour's numbers.
+- `SOP_POLL_INTERVAL_SECONDS` must be at most 7200. The panel marks numbers
+  older than two hours "Refresh delayed", so a longer interval showed that
+  warning on schedule.
+- The 250×122 footer carries the date with the time, "27 Jul 12:34 UTC", so
+  a frame left from days ago no longer looks like today's.
+- Snapshots no longer carry `all_time`, which was always `null`, and each
+  fetch makes one request fewer; `sop` still reads snapshots that have it.
+  The empty `waveshare` extra is gone.
 
 ### Fixed
 
@@ -54,12 +65,50 @@ All notable changes to this project are recorded here. The format follows
   palette needs, the same bytes `sop push` uploads.
 - A mistyped `SOP_VIEW` is reported before fetching, without the commerce
   hint.
+- A snapshot fetched late in the evening is no longer reused after the
+  site's midnight, where it showed the day that had ended under TODAY.
+- When `SOP_TZ` is not the timezone WordPress.com counts the site's stats
+  in, TODAY is still the site's own day, and the log names the `SOP_TZ` to
+  set.
+- With `SOP_COMMERCE=true`, a timeout on the orders endpoint no longer
+  replaces the cached orders with none, and every orders failure left out
+  of a snapshot is logged. A store-less site, an unexpected reply, or a
+  login refused for orders alone keeps the day's stats.
+- When WordPress.com rejects the login of the machine running `sop serve`,
+  it answers 502 with `{"error": "wordpress_login_rejected"}`, and a `sop`
+  reading from it stops with a login error instead of showing its cache.
+- `sop serve` lets a client keep an answer only for what is left of its
+  snapshot's freshness, never past the site's midnight, not a whole poll
+  interval.
+- `sop push` reports a push as sent only when TRMNL acknowledges it; a
+  proxy's 200 page no longer counts as delivered.
+- Two sites whose names differ only in accents, such as café.example and
+  cafè.example, no longer share a snapshot cache or a token file.
+- A snapshot cache that is not valid UTF-8 is replaced like any other
+  damaged cache, instead of stopping every command.
+- Numbers fetched onto a full or read-only disk are still shown; the log
+  says they were not cached.
+- Text on one-bit panels keeps every stroke. At 9 px, anti-aliased text cut
+  to one bit lost some: TODAY lost the T's stem, and 12:34 read 12.34.
+- `sop serve` answers a non-ASCII `Authorization` header with 401, not 500,
+  and will not start with a non-ASCII `SOP_SERVE_TOKEN`, which no HTTP
+  client could send.
+- The 1872×1404 detail rail shows "—" instead of a period high and a daily
+  average of 0 when there are no days to chart.
 
 ### Security
 
 - Allow Pillow 13 and lock it, with urllib3 2.8.0, Werkzeug 3.1.9, and
   certifi 2026.10.23, so a locked install gets the patched releases. Pillow 13
   renders every view and profile byte for byte the same as Pillow 12.
+- `sop serve` never starts Flask's interactive debugger or reloader, even
+  with `FLASK_DEBUG` set in the environment or a `.flaskenv`.
+- Saving a token no longer changes the permissions of a folder that already
+  exists, such as your home folder when `SOP_TOKEN_PATH` points into it.
+- Errors from WordPress.com give its short error code instead of quoting
+  the response body, which could reach cron logs or an agent's chat.
+- The install steps create `.env` readable only by you. On an existing
+  install, run `chmod 600 .env`.
 
 ## [0.1.0] - 2026-09-10
 
