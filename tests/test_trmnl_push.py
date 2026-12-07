@@ -183,3 +183,27 @@ def test_a_failed_request_keeps_the_url_out_of_every_trace(
     assert "0123abcd" not in str(caught.value)
     assert caught.value.__cause__ is None
     assert caught.value.__suppress_context__
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<html><body>Down for maintenance</body></html>",
+        "",
+        "[]",
+        '{"ok": true}',
+    ],
+)
+@responses.activate
+def test_a_2xx_without_trmnls_acknowledgement_is_not_reported_as_sent(
+    body: str,
+) -> None:
+    """TRMNL answers an accepted upload with a JSON `data` object. A proxy's
+    maintenance page or an empty 200 must not let cron log "Sent"."""
+    responses.post(WEBHOOK, status=200, body=body)
+
+    with pytest.raises(PushError) as caught:
+        push_png(b"png", WEBHOOK)
+
+    assert "may not have arrived" in str(caught.value)
+    assert "maintenance" not in str(caught.value), "TRMNL's text is not repeated"
