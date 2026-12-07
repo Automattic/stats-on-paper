@@ -88,8 +88,9 @@ def save_token(payload: Mapping[str, Any], path: Path) -> None:
     }
     safe_payload = {key: payload[key] for key in allowed if key in payload}
 
+    # A folder that already exists keeps its permissions: it may be shared,
+    # such as the home folder, and the file's own 0600 is what protects it.
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(path.parent, 0o700)
     temporary_name: str | None = None
     try:
         with tempfile.NamedTemporaryFile(

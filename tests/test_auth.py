@@ -90,6 +90,22 @@ def test_token_file_is_private(tmp_path: object) -> None:
     assert load_access_token(path) == "test-token"
 
 
+def test_saving_a_token_leaves_an_existing_folder_as_it_was(tmp_path: Path) -> None:
+    """The file is what keeps the token private. A folder `sop` creates is
+    private too, but one that already exists may be shared, such as the home
+    folder, and its permissions are not `sop`'s to change."""
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o755)
+
+    save_token({"access_token": "test-token"}, shared / "token.json")
+    save_token({"access_token": "test-token"}, tmp_path / "new" / "token.json")
+
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o755
+    assert stat.S_IMODE((shared / "token.json").stat().st_mode) == 0o600
+    assert stat.S_IMODE((tmp_path / "new").stat().st_mode) == 0o700
+
+
 def test_token_matches_site_by_domain_or_id_only() -> None:
     payload = {"blog_id": "9288856", "blog_url": "https://granted.example.com"}
 
