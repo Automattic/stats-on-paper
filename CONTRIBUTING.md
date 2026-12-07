@@ -55,7 +55,7 @@ request is merged.
 ## Adding things
 
 **A panel profile.** Add it to `PROFILES` in `src/sop/render/palette.py` with
-its native size, physical palette, dither setting, and output mode, then
+its native size, physical palette, and output mode, then
 re-record the render reference. A profile only proves the image is right for
 that panel. A driver is separate work under `src/sop/panels/` and must be
 imported lazily, so `import sop` never needs GPIO.

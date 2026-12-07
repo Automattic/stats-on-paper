@@ -32,7 +32,6 @@ class PanelProfile:
     name: str
     size: tuple[int, int]
     colors: tuple[tuple[int, int, int], ...]
-    dither: Literal["none", "floyd-steinberg"]
     output_mode: Literal["1", "P"]
 
     @property
@@ -54,7 +53,6 @@ PROFILES: dict[str, PanelProfile] = {
         name="waveshare-2in13",
         size=COMPACT_SIZE,
         colors=((255, 255, 255), (0, 0, 0)),
-        dither="none",
         output_mode="1",
     ),
     "waveshare-2in13-four-color": PanelProfile(
@@ -66,7 +64,6 @@ PROFILES: dict[str, PanelProfile] = {
             (220, 38, 38),
             (245, 196, 0),
         ),
-        dither="none",
         output_mode="P",
     ),
     "impression-4in0": PanelProfile(
@@ -80,14 +77,12 @@ PROFILES: dict[str, PanelProfile] = {
             (35, 82, 170),
             (48, 135, 74),
         ),
-        dither="none",
         output_mode="P",
     ),
     "waveshare-4in26": PanelProfile(
         name="waveshare-4in26",
         size=LANDSCAPE_SIZE,
         colors=((255, 255, 255), (0, 0, 0)),
-        dither="none",
         output_mode="1",
     ),
     "waveshare-4in26-four-color": PanelProfile(
@@ -99,7 +94,6 @@ PROFILES: dict[str, PanelProfile] = {
             (220, 38, 38),
             (245, 196, 0),
         ),
-        dither="none",
         output_mode="P",
     ),
     "impression-7in3": PanelProfile(
@@ -113,7 +107,6 @@ PROFILES: dict[str, PanelProfile] = {
             (35, 82, 170),
             (48, 135, 74),
         ),
-        dither="none",
         output_mode="P",
     ),
     "waveshare-10in3": PanelProfile(
@@ -125,14 +118,12 @@ PROFILES: dict[str, PanelProfile] = {
             (170, 170, 170),
             (255, 255, 255),
         ),
-        dither="none",
         output_mode="P",
     ),
     "trmnl": PanelProfile(
         name="trmnl",
         size=LANDSCAPE_SIZE,
         colors=((255, 255, 255), (0, 0, 0)),
-        dither="none",
         output_mode="1",
     ),
     # The firmware of the four-colour OG maps each pixel's colour to an ink
@@ -146,7 +137,6 @@ PROFILES: dict[str, PanelProfile] = {
             (220, 38, 38),
             (245, 196, 0),
         ),
-        dither="none",
         output_mode="P",
     ),
     # The X draws sixteen greys, so anti-aliased text keeps its smooth edges.
@@ -154,7 +144,6 @@ PROFILES: dict[str, PanelProfile] = {
         name="trmnl-x",
         size=LARGE_SIZE,
         colors=tuple((level, level, level) for level in range(0, 256, 17)),
-        dither="none",
         output_mode="P",
     ),
 }
