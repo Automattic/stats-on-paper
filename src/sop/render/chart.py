@@ -34,18 +34,6 @@ class ChartFrame:
     columns: list[tuple[int, int]]
 
 
-def _orders_bar_width(span: int) -> int:
-    """Bar width inside a column, leaving a pixel between days where there is one.
-
-    Without the separator, two equal neighbouring days merge into a single
-    rectangle and the chart reads as one long bar. A one-pixel column has
-    nothing to spare; `visible_days` keeps columns at `MIN_SPARK_COLUMN` or
-    wider, so that case does not arise in a real chart.
-    """
-
-    return max(1, span - 1)
-
-
 def chart_frame(
     draw: ImageDraw.ImageDraw,
     day_values: list[list[int]],
@@ -183,6 +171,9 @@ def orders_bar_chart(
         return (frame.plot_left, [])
     drawn = rows[-frame.days :]
     for (column_left, column_right), row in zip(frame.columns, drawn, strict=True):
+        # Leave a pixel between days where the column has one to spare.
+        # Without it, two equal neighbouring days merge into a single
+        # rectangle and the chart reads as one long bar.
         width = max(
             1,
             column_right - column_left - (1 if column_right - column_left >= 4 else 0),
