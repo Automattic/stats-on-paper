@@ -8,6 +8,7 @@ import requests
 from sop.client import (
     API_V1_BASE_URL,
     AuthenticationError,
+    ResponseError,
     StatsClient,
     TransientClientError,
 )
@@ -79,3 +80,37 @@ def test_client_retries_server_errors(monkeypatch: pytest.MonkeyPatch) -> None:
         client.visits(quantity=30)
 
     assert session.get.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("payload", "named"),
+    [
+        (
+            {"error": "unknown_blog", "message": "No blog at https://x.test/?k=s3"},
+            "unknown_blog",
+        ),
+        (None, None),
+    ],
+)
+def test_a_refused_request_names_its_error_code_but_never_echoes_the_body(
+    payload: dict[str, object] | None, named: str | None
+) -> None:
+    """The message reaches stderr and cron logs, so only WordPress.com's own
+    error code travels with it, never free text a server or proxy wrote."""
+    session = Mock(spec=requests.Session)
+    session.headers = {}
+    refused = response(404, payload or {})
+    if payload is None:
+        refused.json.side_effect = ValueError("not JSON")
+        refused.text = "<html>proxy 10.0.0.7 says no</html>"
+    session.get.return_value = refused
+    client = StatsClient(token="token", site="example.com", session=session)
+
+    with pytest.raises(ResponseError) as caught:
+        client.summary(date="2026-07-27")
+
+    message = str(caught.value)
+    assert "404" in message
+    if named:
+        assert named in message
+    assert "s3" not in message and "10.0.0.7" not in message

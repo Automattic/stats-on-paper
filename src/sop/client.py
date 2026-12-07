@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 from urllib.parse import quote
@@ -119,9 +120,13 @@ class StatsClient:
                 raise TransientClientError(str(last_error))
 
             if response.status_code >= 400:
+                # This message reaches stderr and cron logs, and the body may
+                # be a proxy's page or echo the request, so only WordPress.com's
+                # own error code travels with it.
+                code = error_code(response)
                 raise ResponseError(
-                    f"WordPress.com returned {response.status_code}: "
-                    f"{response.text[:200]}",
+                    f"WordPress.com returned {response.status_code}"
+                    + (f" ({code})." if code else "."),
                     status_code=response.status_code,
                 )
 
@@ -139,3 +144,23 @@ class StatsClient:
             return payload
 
         raise TransientClientError(f"WordPress.com request failed: {last_error}")
+
+
+_ERROR_CODE = re.compile(r"[a-z0-9_]{1,64}")
+
+
+def error_code(response: requests.Response) -> str | None:
+    """The machine-readable `error` of a JSON error body, and nothing else.
+
+    WordPress.com names its errors with short codes such as `unknown_blog`;
+    free text from a server or a proxy is never passed on.
+    """
+
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    code = body.get("error") if isinstance(body, dict) else None
+    if isinstance(code, str) and _ERROR_CODE.fullmatch(code):
+        return code
+    return None

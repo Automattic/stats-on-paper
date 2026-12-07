@@ -26,6 +26,7 @@ from sop.client import (
     ResponseError,
     StatsClient,
     TransientClientError,
+    error_code,
 )
 from sop.config import Config, site_key
 from sop.models import (
@@ -413,21 +414,13 @@ def _fetch_from_url(url: str, *, token: str | None) -> StatsSnapshot:
         raise AuthenticationError(
             f"The snapshot server rejected SOP_SERVE_TOKEN ({response.status_code})."
         )
-    if response.status_code == 502 and _error_code(response) == UPSTREAM_LOGIN_REJECTED:
+    if response.status_code == 502 and error_code(response) == UPSTREAM_LOGIN_REJECTED:
         raise AuthenticationError(
             f"The snapshot server at {url} can no longer read stats: WordPress.com "
             "rejected its login. Run `sop login` on that machine."
         )
     response.raise_for_status()
     return snapshot_from_public_json(response.json())
-
-
-def _error_code(response: requests.Response) -> object:
-    try:
-        body = response.json()
-    except ValueError:
-        return None
-    return body.get("error") if isinstance(body, dict) else None
 
 
 def _integer(payload: dict[str, Any], key: str, *, endpoint: str) -> int:

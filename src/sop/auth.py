@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 import requests
 
+from sop.client import error_code
 from sop.config import Config
 
 AUTHORIZE_URL = "https://public-api.wordpress.com/oauth2/authorize"
@@ -209,9 +210,13 @@ def exchange_code(config: Config, *, code: str, redirect_uri: str) -> dict[str, 
         )
         response.raise_for_status()
     except requests.RequestException as error:
+        # Only WordPress.com's error code is shown: the body is free text, and
+        # this message can land in a terminal log or an agent's chat.
         detail = ""
         if error.response is not None:
-            detail = f" ({error.response.status_code}: {error.response.text[:200]})"
+            reason = error_code(error.response)
+            status = error.response.status_code
+            detail = f" ({status} {reason})" if reason else f" ({status})"
         raise AuthError(f"Token exchange failed{detail}") from error
 
     payload = response.json()

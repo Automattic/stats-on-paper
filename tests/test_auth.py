@@ -14,11 +14,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+import responses
 
 import sop.auth
 from sop.auth import (
     AuthError,
     build_authorize_url,
+    exchange_code,
     load_access_token,
     login,
     save_token,
@@ -252,3 +254,20 @@ def test_login_explains_an_address_it_cannot_listen_on() -> None:
 
         assert "WPCOM_REDIRECT_URI" in str(caught.value)
         assert "--manual" in str(caught.value)
+
+
+@responses.activate
+def test_a_refused_token_exchange_names_the_error_code_but_never_the_body() -> None:
+    """`sop login` output can land in a terminal log or an agent's chat, so
+    only WordPress.com's error code is shown, never the text it sent."""
+    responses.post(
+        sop.auth.TOKEN_URL,
+        status=400,
+        json={"error": "invalid_grant", "error_description": "code abc123 used"},
+    )
+
+    with pytest.raises(AuthError) as caught:
+        exchange_code(_config("stats"), code="abc123", redirect_uri="http://x/cb")
+
+    assert "400" in str(caught.value) and "invalid_grant" in str(caught.value)
+    assert "abc123" not in str(caught.value)
