@@ -200,7 +200,9 @@ because it may quote the URL.
 
 When pushes stop, TRMNL keeps showing the last picture, so the footer names
 the fetch time even when it says "Refresh delayed": a relative "3 hr old"
-would still say so days later. When a fetch fails and an older snapshot is
+would still say so days later. Every footer carries the date as well as the
+time, the 250x122 one too, or a frame from days ago would look like today's.
+When a fetch fails and an older snapshot is
 pushed instead, the reason is logged, so the schedule's log says why.
 
 The `trmnl/` Liquid templates are a separate, simpler design for TRMNL to draw

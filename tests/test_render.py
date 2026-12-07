@@ -648,7 +648,9 @@ def test_a_delayed_footer_still_says_when_the_numbers_were_fetched(
     snapshot: StatsSnapshot,
 ) -> None:
     """A TRMNL keeps showing the last picture it received, so a relative "3 hr
-    old" would read "3 hr old" for days. A delayed footer names the fetch time."""
+    old" would read "3 hr old" for days. A delayed footer names the fetch time.
+    So does a fresh one, with its date: e-ink keeps the last frame when the
+    schedule stops, and a bare "12:34 UTC" would look like today's for days."""
     late = AGED_AFTER_SECONDS + 3600
 
     assert (
@@ -656,7 +658,7 @@ def test_a_delayed_footer_still_says_when_the_numbers_were_fetched(
         == "Refresh delayed · 12:34 UTC · 27 Jul"
     )
     assert updated_label(snapshot, late, compact=True) == "27 Jul 12:34"
-    assert updated_label(snapshot, 0, compact=True) == "12:34 UTC"
+    assert updated_label(snapshot, 0, compact=True) == "27 Jul 12:34 UTC"
 
 
 def test_greyscale_panels_draw_ink_in_true_black(snapshot: StatsSnapshot) -> None:

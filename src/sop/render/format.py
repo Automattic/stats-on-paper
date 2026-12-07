@@ -55,7 +55,9 @@ def updated_label(snapshot: StatsSnapshot, age_seconds: int, *, compact: bool) -
             f"Refresh delayed · {timestamp:%H:%M} UTC · {timestamp.day} {timestamp:%b}"
         )
     if compact:
-        return f"{timestamp:%H:%M} UTC"
+        # Dated like the delayed label: e-ink keeps the last frame when the
+        # schedule stops, and a bare time would look like today's for days.
+        return f"{timestamp.day} {timestamp:%b %H:%M} UTC"
     return f"Updated {timestamp:%H:%M} UTC · {timestamp.day} {timestamp:%b}"
 
 
