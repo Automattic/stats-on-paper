@@ -10,7 +10,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sop.auth import AuthError, granted_blog, load_token_payload, token_matches_site
+from sop.auth import (
+    AuthError,
+    granted_blog,
+    load_token_payload,
+    saved_token_path,
+    token_matches_site,
+)
 from sop.config import Config
 from sop.trmnl import TRMNL_PANELS
 
@@ -77,7 +83,7 @@ def _app(config: Config) -> Step:
 def _login(config: Config) -> Step:
     todo = "Run `uv run sop login` and approve access in the browser."
     try:
-        payload = load_token_payload(config.token_path)
+        payload = load_token_payload(saved_token_path(config))
     except AuthError:
         return Step("WordPress.com login", False, todo)
     site = config.site or ""

@@ -7,6 +7,7 @@ The renderer never imports this module. Configuration belongs above the
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -40,6 +41,9 @@ class Config:
     view: str
     panel: str | None
     trmnl_webhook_url: str | None
+    # The one token file every site shares when it has no file of its own.
+    # Read only while `token_path` does not exist; `sop login` never writes it.
+    shared_token_path: Path | None = None
 
 
 _ENV_FOR_FIELD = {
@@ -90,6 +94,32 @@ def _boolean(name: str, default: bool = False) -> bool:
     raise ConfigError(f"{name} must be true or false; got {raw!r}. See .env.example.")
 
 
+def site_key(site: str) -> str:
+    """A site name made safe to use in a file name."""
+
+    return re.sub(r"[^a-z0-9.-]", "_", site.strip().lower())
+
+
+def _token_paths(
+    site: str | None, scope: Literal["stats", "global"]
+) -> tuple[Path, Path | None]:
+    """Where `sop login` saves the token, and the shared file to fall back on.
+
+    A stats token grants one site, so each site gets its own file and two
+    installs on one computer never overwrite each other's login. A global
+    token grants every site, so it keeps the one shared file.
+    """
+
+    chosen = _setting("SOP_TOKEN_PATH", "")
+    if chosen:
+        return Path(chosen).expanduser(), None
+    directory = Path.home() / ".config" / "sop"
+    shared = directory / "token.json"
+    if scope == "global" or not site:
+        return shared, None
+    return directory / f"token-{site_key(site)}.json", shared
+
+
 def load_config(*, required: tuple[str, ...] = ()) -> Config:
     """Load configuration and validate only the values a command needs."""
 
@@ -115,18 +145,17 @@ def load_config(*, required: tuple[str, ...] = ()) -> Config:
             f"SOP_TZ names an unknown timezone: {timezone!r}. See .env.example."
         ) from error
 
+    site = _optional("WPCOM_SITE")
+    token_path, shared_token_path = _token_paths(site, oauth_scope)
+
     config = Config(
         client_id=_optional("WPCOM_CLIENT_ID"),
         client_secret=_optional("WPCOM_CLIENT_SECRET"),
-        site=_optional("WPCOM_SITE"),
+        site=site,
         oauth_scope=oauth_scope,
         # `sop login` listens here for WordPress.com's answer, so it has a port.
         redirect_uri=_setting("WPCOM_REDIRECT_URI", "http://localhost:7670/callback"),
-        token_path=Path(
-            _setting(
-                "SOP_TOKEN_PATH", str(Path.home() / ".config" / "sop" / "token.json")
-            )
-        ).expanduser(),
+        token_path=token_path,
         cache_dir=Path(
             _setting("SOP_CACHE_DIR", str(Path.home() / ".cache" / "sop"))
         ).expanduser(),
@@ -144,6 +173,7 @@ def load_config(*, required: tuple[str, ...] = ()) -> Config:
         # Checked by `sop push`, the only command that uses it, so a typo here
         # never stops `fetch`, `render`, or a wired panel.
         trmnl_webhook_url=_optional("SOP_TRMNL_WEBHOOK_URL"),
+        shared_token_path=shared_token_path,
     )
 
     required_fields = list(required)

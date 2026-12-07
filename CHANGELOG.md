@@ -26,6 +26,10 @@ All notable changes to this project are recorded here. The format follows
   soon as you approve in the browser, with nothing to paste. The default
   redirect URL is now `http://localhost:7670/callback`; an app registered with
   `http://localhost/callback` needs that URL added, or `sop login --manual`.
+- `sop login` saves each site's token in its own file,
+  `~/.config/sop/token-<site>.json`, so two installs on one computer no longer
+  overwrite each other's login. A site with no file of its own still reads
+  `~/.config/sop/token.json`; a global token keeps using that file.
 - The TRMNL Liquid templates, for polling a public `sop serve`, print when the
   numbers were fetched, switch to "Refresh delayed" after two hours (red on
   colour screens), and size the chart to the space each layout leaves, so
@@ -35,6 +39,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- `sop login` shows the address to open by hand as soon as it starts, even
+  when its output goes through a pipe, such as an agent running it in the
+  background.
 - Each site or source URL has its own snapshot cache, so after changing
   `WPCOM_SITE` or `SOP_SOURCE_URL` a failed fetch can no longer show, or push,
   the previous site's numbers. When older numbers are used, the reason is

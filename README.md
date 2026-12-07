@@ -73,8 +73,9 @@ Stats come from the WordPress.com REST API, which needs a free OAuth app.
    asks you to paste the address the browser ends up on, which will not load.
 
 When it works, the command prints `Token saved to` and the file's path (by
-default `~/.config/sop/token.json`). The token is stored with private file
-permissions and grants stats access to that one site only.
+default `~/.config/sop/token-<your site>.json`, so each site keeps its own).
+The token is stored with private file permissions and grants stats access to
+that one site only.
 
 For one login that covers several sites, set `WPCOM_SCOPE=global` before
 logging in. You can then change `WPCOM_SITE` without logging in again.
@@ -180,7 +181,7 @@ The ones you are most likely to touch:
 | `SOP_SERIES_DAYS` | How many daily points to fetch | `30` |
 | `SOP_POLL_INTERVAL_SECONDS` | How long a fetched snapshot is reused | `3600` |
 | `SOP_COMMERCE` | Also fetch WooCommerce orders | `false` |
-| `SOP_TOKEN_PATH` | Where the login token lives, for one token per site | `~/.config/sop/token.json` |
+| `SOP_TOKEN_PATH` | Where the login token lives | `~/.config/sop/token-<site>.json`, or `token.json` with `WPCOM_SCOPE=global` |
 
 ## If something goes wrong
 

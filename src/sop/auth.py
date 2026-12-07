@@ -45,6 +45,20 @@ def load_token_payload(path: Path) -> dict[str, Any]:
     return payload
 
 
+def saved_token_path(config: Config) -> Path:
+    """The token file to read: the site's own, else the shared file.
+
+    A site that has never logged in with its own file reads the shared one.
+    If that token is for another site, the usual mismatch error asks for
+    `sop login`, which then writes the site's own file.
+    """
+
+    shared = config.shared_token_path
+    if config.token_path.exists() or shared is None or not shared.exists():
+        return config.token_path
+    return shared
+
+
 def load_access_token(path: Path) -> str:
     """Read the access token from the private token file."""
 
@@ -319,7 +333,12 @@ def login(config: Config, *, manual: bool) -> Path:
             config, redirect_uri=redirect_uri, state=state
         )
         print("Opening WordPress.com in your browser. Approve access there.")
-        print(f"If no browser opens, visit this address:\n\n{authorize_url}\n")
+        # Flushed, so whoever reads this through a pipe, such as an agent
+        # running it in the background, sees the address before the wait.
+        print(
+            f"If no browser opens, visit this address:\n\n{authorize_url}\n",
+            flush=True,
+        )
         webbrowser.open(authorize_url)
         try:
             redirect_url = _wait_for_callback(server)

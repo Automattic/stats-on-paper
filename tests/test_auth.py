@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import socket
 import stat
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -20,9 +22,12 @@ from sop.auth import (
     load_access_token,
     login,
     save_token,
+    saved_token_path,
     token_matches_site,
 )
-from sop.config import Config
+from sop.check import push_setup
+from sop.config import Config, load_config
+from sop.service import build_service
 
 # Captured before the suite's network blocker patches it, so one test can
 # reach its own loopback callback server.
@@ -154,6 +159,69 @@ def test_login_finishes_on_its_own_at_the_registered_address(
         "redirect_uri": f"http://localhost:{port}/callback",
     }
     assert load_access_token(config.token_path) == "t"
+
+
+def test_login_shows_its_address_before_it_waits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An agent running `sop login` in the background reads its output
+    through a pipe, which Python buffers. The address to open by hand must
+    reach the pipe before the wait starts, not when login ends."""
+    port = _free_port()
+    config = replace(
+        _config("stats"),
+        redirect_uri=f"http://localhost:{port}/callback",
+        token_path=tmp_path / "token.json",
+    )
+    pipe = io.BytesIO()
+    buffered = io.TextIOWrapper(io.BufferedWriter(pipe, buffer_size=1 << 16))  # type: ignore[arg-type]
+    monkeypatch.setattr(sys, "stdout", buffered)
+
+    class BrowserOpened(Exception):
+        pass
+
+    seen: dict[str, str] = {}
+
+    def browser(url: str) -> bool:
+        seen.update(url=url, pipe=pipe.getvalue().decode("utf-8"))
+        raise BrowserOpened
+
+    monkeypatch.setattr(sop.auth.webbrowser, "open", browser)
+
+    with pytest.raises(BrowserOpened):
+        login(config, manual=False)
+
+    assert seen["url"] in seen["pipe"]
+
+
+def test_a_token_in_the_shared_file_keeps_working(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A site with no token file of its own reads the shared one, where a
+    login without a per-site file went. Its next login goes to the site's own
+    file and leaves the shared one for whichever site it belongs to."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in ("SOP_TOKEN_PATH", "WPCOM_SCOPE", "SOP_SOURCE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    shared = tmp_path / ".config" / "sop" / "token.json"
+    save_token({"access_token": "old", "verified_site": "example.com"}, shared)
+    config = load_config()
+
+    assert saved_token_path(config) == shared
+    login_step = next(
+        s for s in push_setup(config, schedule="") if s.name == "WordPress.com login"
+    )
+    assert login_step.done
+    build_service(config)  # reads the same file `sop check` did
+
+    save_token({"access_token": "new"}, config.token_path)
+    assert saved_token_path(config) == config.token_path
+    assert load_access_token(shared) == "old"
+
+    monkeypatch.setenv("SOP_TOKEN_PATH", str(tmp_path / "mine.json"))
+    chosen = load_config()
+    assert saved_token_path(chosen) == tmp_path / "mine.json", "no fallback"
 
 
 def test_login_explains_an_address_it_cannot_listen_on() -> None:
