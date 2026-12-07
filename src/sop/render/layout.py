@@ -70,8 +70,9 @@ def render(
     if _crisp(profile):
         # A sparse colour palette has no safe home for anti-aliased grey: a
         # mid-grey pixel sits nearer red than black, so blended text edges
-        # come out as red fringes. Draw text aliased instead of blending it
-        # and then repairing every pixel afterwards.
+        # come out as red fringes. On one bit, blended edges are cut at half
+        # ink instead, and at 9 px whole strokes go with them. Draw text
+        # aliased instead of blending it and then repairing every pixel.
         draw.fontmode = "1"
     colors = layout_colors(profile, snapshot.source)
     body = draw_compact if profile.size[1] <= 160 else draw_large
@@ -95,7 +96,7 @@ def _require_commerce(snapshot: StatsSnapshot) -> Commerce:
 def _crisp(profile: PanelProfile) -> bool:
     """Whether every drawn pixel must already be a palette colour."""
 
-    return profile.kind in {"four-color", "spectra"}
+    return profile.kind in {"mono", "four-color", "spectra"}
 
 
 def _draw_compact(

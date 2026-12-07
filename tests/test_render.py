@@ -666,3 +666,34 @@ def test_greyscale_panels_draw_ink_in_true_black(snapshot: StatsSnapshot) -> Non
         image = render(snapshot, PROFILES[name], now=snapshot.fetched_at)
 
         assert (0, 0, 0) in set(pixel_values(image.convert("RGB"))), name
+
+
+@pytest.mark.parametrize("view", VIEWS)
+@pytest.mark.parametrize(
+    ("one_bit", "four_color"),
+    [
+        ("waveshare-2in13", "waveshare-2in13-four-color"),
+        ("waveshare-4in26", "waveshare-4in26-four-color"),
+    ],
+)
+def test_a_one_bit_panel_draws_the_black_ink_of_its_four_colour_twin(
+    snapshot: StatsSnapshot, view: str, one_bit: str, four_color: str
+) -> None:
+    """Text drawn anti-aliased and then cut to one bit loses whole strokes at
+    9 px: TODAY lost the T's stem, and 12:34 read 12.34. Wherever the
+    four-colour panel of the same size draws black or white, the one-bit
+    panel must draw the same."""
+    black, white = (0, 0, 0), (255, 255, 255)
+    mono = render(snapshot, PROFILES[one_bit], view=view, now=snapshot.fetched_at)
+    colour = render(snapshot, PROFILES[four_color], view=view, now=snapshot.fetched_at)
+
+    differing = sum(
+        (m == black) != (c == black)
+        for m, c in zip(
+            pixel_values(mono.convert("RGB")),
+            pixel_values(colour.convert("RGB")),
+            strict=True,
+        )
+        if c in (black, white)
+    )
+    assert differing == 0

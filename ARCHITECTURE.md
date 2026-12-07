@@ -245,7 +245,8 @@ black: on a sixteen-grey palette the layout's near-black would otherwise land
 one step above it.
 
 On the sparse palettes, anti-aliasing is a correctness problem: a grey pixel
-sits nearer red than black. Text there is drawn aliased and the logo's edge
+sits nearer red than black, and on one bit a blended edge is cut at half ink,
+which at 9 px takes whole strokes with it. Text there is drawn aliased and the logo's edge
 alpha is snapped, so quantisation is a single nearest-colour pass with no
 repair loop. Text is laid out with Pillow's basic engine rather than libraqm,
 which not every Pillow wheel bundles, so a frame is byte-identical on every
