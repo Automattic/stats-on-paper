@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from hashlib import sha256
 from typing import Any
 from urllib.parse import urlparse
@@ -59,9 +59,13 @@ class SnapshotService:
         *,
         cache: SnapshotCache,
         fetch: Callable[[], StatsSnapshot],
+        timezone: tzinfo = UTC,
     ) -> None:
         self.cache = cache
         self.fetch = fetch
+        # Where the site's day starts and ends, so a cached snapshot is never
+        # reused across the site's midnight.
+        self.timezone = timezone
 
     def get_snapshot(self, *, max_age: float = 0) -> StatsSnapshot:
         try:
@@ -71,7 +75,9 @@ class SnapshotService:
             # every command; the next successful fetch replaces it.
             LOGGER.warning("Ignoring unreadable snapshot cache: %s", error)
             cached = None
-        if cached is not None and self.cache.is_fresh(cached, max_age=max_age):
+        if cached is not None and self.cache.is_fresh(
+            cached, max_age=max_age, timezone=self.timezone
+        ):
             return cached
 
         try:
@@ -126,6 +132,7 @@ def build_service(config: Config) -> SnapshotService:
         return SnapshotService(
             cache=cache,
             fetch=lambda: _fetch_from_url(source_url, token=config.serve_token),
+            timezone=ZoneInfo(config.timezone),
         )
 
     if not config.site:
@@ -149,6 +156,7 @@ def build_service(config: Config) -> SnapshotService:
     return SnapshotService(
         cache=cache,
         fetch=lambda: snapshot_from_client(client, config=config, site=site),
+        timezone=ZoneInfo(config.timezone),
     )
 
 

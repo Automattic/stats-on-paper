@@ -4,6 +4,7 @@ import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -43,6 +44,23 @@ def test_fresh_cache_is_reused_and_stale_cache_is_replaced(
     assert calls == 1
     assert fresh.fetched_at > current - timedelta(hours=1)
     assert cache.load() == fresh
+
+
+def test_a_snapshot_from_before_the_sites_midnight_is_not_reused_after_it(
+    snapshot: object,
+) -> None:
+    """Fetched at 23:50 in Madrid, a snapshot holds the day that just ended.
+    At 00:10 it must not be drawn under TODAY, however young it is."""
+    madrid = ZoneInfo("Europe/Madrid")
+    cached = replace(snapshot, fetched_at=datetime(2026, 12, 7, 23, 50, tzinfo=madrid))
+    before = datetime(2026, 12, 7, 23, 59, tzinfo=madrid)
+    after = datetime(2026, 12, 8, 0, 10, tzinfo=madrid)
+
+    assert SnapshotCache.is_fresh(cached, max_age=3600, timezone=madrid, now=before)
+    assert not SnapshotCache.is_fresh(cached, max_age=3600, timezone=madrid, now=after)
+    assert SnapshotCache.is_fresh(cached, max_age=3600, timezone=UTC, now=after), (
+        "in UTC both times are still 7 December"
+    )
 
 
 def test_fetch_failures_return_stale_without_changing_timestamp(
@@ -145,9 +163,12 @@ def test_the_cache_is_named_after_where_the_numbers_come_from(
     assert direct == "example.com", "readable, so a person can find the file"
 
     monkeypatch.setenv("SOP_SOURCE", "url")
+    monkeypatch.setenv("SOP_TZ", "Europe/Madrid")
     paths = set()
     for url in ("https://a.example", "https://b.example"):
         monkeypatch.setenv("SOP_SOURCE_URL", url)
-        paths.add(build_service(load_config()).cache.path)
+        service = build_service(load_config())
+        assert service.timezone == ZoneInfo("Europe/Madrid"), "the site's day"
+        paths.add(service.cache.path)
     assert len(paths) == 2
     assert all(path.parent == tmp_path for path in paths)

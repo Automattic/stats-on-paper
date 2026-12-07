@@ -116,7 +116,9 @@ site's day does, while `fetched_at` stays UTC.
 ## Refresh and caching
 
 `SnapshotService.get_snapshot(max_age)` returns the cached snapshot if it is
-younger than `max_age`, otherwise fetches. `fetch` asks for zero age; `render`,
+younger than `max_age` and was fetched on the site's current day in `SOP_TZ`,
+otherwise fetches; ten minutes after midnight, a snapshot from 23:50 holds
+the day that just ended. `fetch` asks for zero age; `render`,
 `display`, and the HTTP routes use `SOP_POLL_INTERVAL_SECONDS`, an hour by
 default. The figures are daily totals, so there is nothing to gain from
 polling faster. The twenty-odd seconds an e-ink panel takes to redraw is a

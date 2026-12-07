@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
 from sop.models import SnapshotFormatError, StatsSnapshot, snapshot_from_public_json
@@ -69,10 +69,20 @@ class SnapshotCache:
         snapshot: StatsSnapshot,
         *,
         max_age: float,
+        timezone: tzinfo,
         now: datetime | None = None,
     ) -> bool:
-        current = now or datetime.now(UTC)
-        age = (
-            current.astimezone(UTC) - snapshot.fetched_at.astimezone(UTC)
-        ).total_seconds()
-        return 0 <= age <= max_age
+        """Whether a cached snapshot may still be shown as today's numbers.
+
+        It must be young enough and fetched on the site's current day. A
+        snapshot fetched at 23:50 holds the day that just ended; ten minutes
+        later it would be drawn under TODAY.
+        """
+
+        current = (now or datetime.now(UTC)).astimezone(UTC)
+        fetched = snapshot.fetched_at.astimezone(UTC)
+        age = (current - fetched).total_seconds()
+        same_day = (
+            current.astimezone(timezone).date() == fetched.astimezone(timezone).date()
+        )
+        return 0 <= age <= max_age and same_day
