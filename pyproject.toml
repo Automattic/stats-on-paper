@@ -42,7 +42,6 @@ Changelog = "https://github.com/Automattic/stats-on-paper/blob/main/CHANGELOG.md
 dev = [
   "mypy>=1.15",
   "pytest>=8.3",
-  "pytest-cov>=6",
   "python-liquid>=2.3.1",
   "responses>=0.25",
   "ruff>=0.11",
