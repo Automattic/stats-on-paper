@@ -229,8 +229,10 @@ the renderer's two-hour threshold.
 Layouts: panels 160 pixels tall or less get the compact layout (one hero
 number, a sparkline, one secondary number). Larger panels get three aligned
 headline numbers over a grouped bar chart of views and visitors, and the
-1872×1404 panel adds a detail rail computed only over the days the chart
-actually drew.
+1872×1404 panel adds a detail rail. Its high, average, and day count cover
+only the days the chart actually drew, and show "—" rather than a measured
+zero when it drew none; for WordPress.com, yesterday's views and today's
+likes and comments take three of its four cells.
 
 Charts tell the truth about counts. The axis starts at zero, because a
 floating baseline turns an ordinary week into a collapse and a recovery. A

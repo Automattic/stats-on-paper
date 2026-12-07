@@ -680,16 +680,18 @@ def _fit_count(
 
 def _rail_details(
     snapshot: StatsSnapshot, drawn: list[DayPoint]
-) -> list[tuple[str, int]]:
+) -> list[tuple[str, int | None]]:
     """Facts for the detail rail, computed over the days the chart shows.
 
     A long series is windowed before drawing, so a period high or a day count
     taken from the full series would describe days the reader cannot see.
+    With no days drawn, a high or an average has no value: None, not a zero
+    that would read as measured.
     """
 
     views = [point.views for point in drawn]
-    average = round(sum(views) / len(views)) if views else 0
-    high = max(views, default=0)
+    average = round(sum(views) / len(views)) if views else None
+    high = max(views, default=None)
     if snapshot.source.lower() == "wpcom":
         fourth = (
             ("ORDERS TODAY", snapshot.commerce.orders)
@@ -712,7 +714,7 @@ def _rail_details(
 
 def _draw_detail_rail(
     draw: ImageDraw.ImageDraw,
-    details: list[tuple[str, int]],
+    details: list[tuple[str, int | None]],
     colors: LayoutColors,
     left: int,
     right: int,
@@ -733,15 +735,18 @@ def _draw_detail_rail(
     for index, (label, value) in enumerate(details):
         x = round(left + index * column)
         draw.text((x, rail_y), label, fill=colors.muted, font=label_font)
-        # Fitted like every other figure: at a fixed size a seven-digit count
-        # prints into the next column and the two numbers merge.
-        text, value_font = _fit_count(
-            draw,
-            value,
-            start_size=value_size,
-            min_size=max(18, round(value_size * 0.55)),
-            max_width=round(column) - gap,
-        )
+        if value is None:
+            text, value_font = "—", load_font("bold", value_size)
+        else:
+            # Fitted like every other figure: at a fixed size a seven-digit
+            # count prints into the next column and the two numbers merge.
+            text, value_font = _fit_count(
+                draw,
+                value,
+                start_size=value_size,
+                min_size=max(18, round(value_size * 0.55)),
+                max_width=round(column) - gap,
+            )
         draw.text(
             (x, rail_y + round(30 * scale)), text, fill=colors.ink, font=value_font
         )

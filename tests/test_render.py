@@ -699,3 +699,20 @@ def test_a_one_bit_panel_draws_the_black_ink_of_its_four_colour_twin(
         if c in (black, white)
     )
     assert differing == 0
+
+
+def test_an_empty_chart_never_claims_a_measured_high_or_average(
+    snapshot: StatsSnapshot,
+) -> None:
+    """With no days drawn, "PERIOD HIGH 0" would read as a measured zero. The
+    rail says there is no value instead; "DAYS SHOWN 0" stays, as it is true."""
+    empty = replace(snapshot, series=[], commerce=None)
+
+    neutral = dict(_rail_details(replace(empty, source="custom"), []))
+    assert neutral["PERIOD HIGH"] is None
+    assert neutral["DAILY AVERAGE"] is None
+    assert neutral["DAYS SHOWN"] == 0
+    assert dict(_rail_details(empty, []))["PERIOD HIGH"] is None
+
+    for source in ("custom", "wpcom"):
+        render(replace(empty, source=source), PROFILES["trmnl-x"])
