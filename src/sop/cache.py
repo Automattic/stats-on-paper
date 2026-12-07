@@ -27,7 +27,7 @@ class SnapshotCache:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             raise CacheError(
                 f"Could not read snapshot cache {self.path}: {error}"
             ) from error

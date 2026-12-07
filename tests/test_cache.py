@@ -107,20 +107,23 @@ def test_authentication_failure_never_hides_behind_cache(
 def test_corrupt_cache_does_not_block_a_fresh_fetch(
     tmp_path: object, snapshot: object, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A cache written by an older build must never brick every command."""
+    """A cache written by an older build, or damaged on disk, must never
+    brick every command."""
     cache = SnapshotCache(tmp_path, key="example.com")
     stale = snapshot.to_public_json()
     stale["today"]["views"] = -1
-    cache.path.write_text(json.dumps(stale), encoding="utf-8")
 
-    with caplog.at_level(logging.WARNING):
-        result = SnapshotService(cache=cache, fetch=lambda: snapshot).get_snapshot(
-            max_age=0
-        )
+    for damaged in (json.dumps(stale).encode("utf-8"), b'{"schema": 1, "\xff"}'):
+        cache.path.write_bytes(damaged)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            result = SnapshotService(cache=cache, fetch=lambda: snapshot).get_snapshot(
+                max_age=0
+            )
 
-    assert result == snapshot
-    assert cache.load() == snapshot, "the bad file is replaced, not kept"
-    assert "cache" in caplog.text.lower()
+        assert result == snapshot
+        assert cache.load() == snapshot, "the bad file is replaced, not kept"
+        assert "cache" in caplog.text.lower()
 
 
 def test_corrupt_cache_with_failed_fetch_is_unavailable(
