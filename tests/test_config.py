@@ -92,3 +92,16 @@ def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> 
     assert config.timezone == "UTC"
     assert config.oauth_scope == "stats"
     assert config.redirect_uri == "http://localhost:7670/callback"
+
+
+def test_a_poll_interval_the_panel_would_call_delayed_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The panel marks numbers older than two hours "Refresh delayed". A longer
+    interval would show that warning on every on-schedule frame."""
+    monkeypatch.setenv("SOP_POLL_INTERVAL_SECONDS", "7201")
+    with pytest.raises(ConfigError, match="at most 7200"):
+        load_config()
+
+    monkeypatch.setenv("SOP_POLL_INTERVAL_SECONDS", "7200")
+    assert load_config().poll_interval_seconds == 7200

@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 
+from sop.render.format import AGED_AFTER_SECONDS
+
 
 class ConfigError(ValueError):
     """A configuration value is missing or invalid."""
@@ -73,7 +75,7 @@ def _setting(name: str, default: str) -> str:
     return os.getenv(name, "").strip() or default
 
 
-def _positive_int(name: str, default: int) -> int:
+def _positive_int(name: str, default: int, *, maximum: int | None = None) -> int:
     raw = _setting(name, str(default))
     try:
         value = int(raw)
@@ -83,6 +85,8 @@ def _positive_int(name: str, default: int) -> int:
         ) from error
     if value < 1:
         raise ConfigError(f"{name} must be at least 1. See .env.example.")
+    if maximum is not None and value > maximum:
+        raise ConfigError(f"{name} must be at most {maximum}. See .env.example.")
     return value
 
 
@@ -170,7 +174,11 @@ def load_config(*, required: tuple[str, ...] = ()) -> Config:
             _setting("SOP_CACHE_DIR", str(Path.home() / ".cache" / "sop"))
         ).expanduser(),
         series_days=_positive_int("SOP_SERIES_DAYS", 30),
-        poll_interval_seconds=_positive_int("SOP_POLL_INTERVAL_SECONDS", 3600),
+        # The panel marks numbers older than this "Refresh delayed", so a
+        # longer interval would raise that warning on every on-schedule frame.
+        poll_interval_seconds=_positive_int(
+            "SOP_POLL_INTERVAL_SECONDS", 3600, maximum=AGED_AFTER_SECONDS
+        ),
         timezone=timezone,
         source=source,
         source_url=_optional("SOP_SOURCE_URL"),
