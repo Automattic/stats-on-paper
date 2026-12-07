@@ -1173,7 +1173,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0,<2" },
     { name = "requests", specifier = ">=2.32,<3" },
 ]
-provides-extras = ["inky", "waveshare"]
+provides-extras = ["inky"]
 
 [package.metadata.requires-dev]
 dev = [
