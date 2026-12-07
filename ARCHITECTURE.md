@@ -228,9 +228,9 @@ which not every Pillow wheel bundles, so a frame is byte-identical on every
 interpreter and platform. `output.pixel_values` bridges Pillow 11's
 `getdata()` and Pillow 12.1's `get_flattened_data()`; keep both paths.
 
-Palette index order on the Inky panels is unverified. The code emits P-mode
-indices in black, white, red, yellow, blue, green order and assumes the driver
-consumes them as such.
+The Inky driver does not read palette indices. pimoroni/inky's `set_image`
+converts a P-mode frame back to RGB and maps each pixel to the nearest of the
+panel's own inks, so the order of a profile's `colors` does not matter there.
 
 ## Hardware status
 
