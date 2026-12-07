@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -122,7 +123,7 @@ def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) ->
 
 
 def test_parsers_reject_negative_counts(fixture_dir: Path) -> None:
-    """A count WordPress.com reports as negative fails loudly."""
+    """A negative count, or a day reported twice, fails loudly."""
     summary = load_fixture(fixture_dir, "summary-today.json")
     summary["visitors"] = -1
     with pytest.raises(ApiShapeError, match="visitors must not be negative"):
@@ -131,6 +132,11 @@ def test_parsers_reject_negative_counts(fixture_dir: Path) -> None:
     visits = load_fixture(fixture_dir, "visits.json")
     visits["data"][0][visits["fields"].index("views")] = -3
     with pytest.raises(ApiShapeError, match="row 0 field views must not be negative"):
+        parse_visits(visits)
+
+    visits = load_fixture(fixture_dir, "visits.json")
+    visits["data"].append(list(visits["data"][-1]))
+    with pytest.raises(ApiShapeError, match="more than one 2026-07-27"):
         parse_visits(visits)
 
 
@@ -206,3 +212,64 @@ def test_orders_that_fail_only_for_now_hold_back_the_whole_fetch(
             site=site,
             now=now,
         )
+
+
+def test_the_sites_own_utc_offset_decides_which_day_is_today(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """WordPress.com counts a site's stats by the site's UTC offset and states
+    it in every summary. With SOP_TZ left at UTC for a site at UTC+3, 22:30
+    UTC is already 01:30 on the 28th there: the panel shows the 28th rather
+    than all of the 27th under TODAY, and the log names the setting to fix."""
+    asked: list[str] = []
+    views = {"2026-07-28": 12, "2026-07-27": 1842}
+
+    class SiteAtPlusThree:
+        def summary(self, *, date: str) -> dict[str, Any]:
+            asked.append(date)
+            return {
+                "date": date,
+                "period": "day",
+                "utc_offset": 3,
+                "views": views[date],
+                "visitors": 5,
+                "likes": 0,
+                "comments": 0,
+            }
+
+        def visits(self, *, quantity: int) -> dict[str, Any]:
+            return {
+                "fields": ["period", "views", "visitors"],
+                "data": [["2026-07-27", 1842, 1206], ["2026-07-28", 12, 5]],
+            }
+
+        def commerce_orders(self, *, date: str, quantity: int) -> dict[str, Any]:
+            asked.append(f"orders {date}")
+            return {"fields": ["period", "orders"], "data": [[date, 1]]}
+
+    site = SiteRef(id=1, name="example.com", url="https://example.com")
+    now = datetime(2026, 7, 27, 22, 30, tzinfo=UTC)
+
+    with caplog.at_level(logging.WARNING):
+        snapshot = snapshot_from_client(
+            SiteAtPlusThree(),  # type: ignore[arg-type]
+            config=replace(_config(tmp_path), timezone="UTC"),
+            site=site,
+            now=now,
+        )
+    assert (snapshot.today.views, snapshot.yesterday.views) == (12, 1842)
+    assert "orders 2026-07-28" in asked
+    assert "SOP_TZ" in caplog.text
+    assert "UTC+3" in caplog.text
+
+    asked.clear()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        snapshot_from_client(
+            SiteAtPlusThree(),  # type: ignore[arg-type]
+            config=replace(_config(tmp_path), timezone="Europe/Istanbul"),
+            site=site,
+            now=now,
+        )
+    assert asked == ["2026-07-28", "2026-07-27", "orders 2026-07-28"]
+    assert caplog.text == "", "a matching SOP_TZ costs no request and no warning"

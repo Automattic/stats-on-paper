@@ -200,10 +200,33 @@ def snapshot_from_client(
     """Turn thin endpoint responses into the stable model."""
 
     current = now or datetime.now(UTC)
-    site_today = current.astimezone(ZoneInfo(config.timezone)).date()
+    local = current.astimezone(ZoneInfo(config.timezone))
+    site_today = local.date()
+    today_payload = client.summary(date=site_today.isoformat())
+
+    # WordPress.com counts the site's stats in days at the site's own UTC
+    # offset and says which with every summary. Where SOP_TZ disagrees, the
+    # site's offset decides which day is today, so a wrong or unset SOP_TZ
+    # cannot put yesterday's totals, or an empty tomorrow, under TODAY.
+    offset = _utc_offset(today_payload)
+    local_offset = local.utcoffset()
+    assert local_offset is not None
+    if offset is not None and offset != local_offset.total_seconds() / 3600:
+        actual = (current.astimezone(UTC) + timedelta(hours=offset)).date()
+        LOGGER.warning(
+            "SOP_TZ is %s, but WordPress.com counts this site's stats at "
+            "UTC%+g, where it is %s. Using the site's day; set SOP_TZ to the "
+            "site's timezone.",
+            config.timezone,
+            offset,
+            actual.isoformat(),
+        )
+        if actual != site_today:
+            site_today = actual
+            today_payload = client.summary(date=site_today.isoformat())
     site_yesterday = site_today - timedelta(days=1)
 
-    today = parse_summary(client.summary(date=site_today.isoformat()))
+    today = parse_summary(today_payload)
     yesterday = parse_summary(client.summary(date=site_yesterday.isoformat()))
     series = parse_visits(client.visits(quantity=config.series_days))
 
@@ -236,6 +259,18 @@ def snapshot_from_client(
         commerce=commerce,
         source="wpcom",
     )
+
+
+def _utc_offset(payload: dict[str, Any]) -> float | None:
+    """The site's UTC offset in hours, as a summary states it, if it does.
+
+    A value that is not a plausible offset is ignored rather than trusted.
+    """
+
+    value = payload.get("utc_offset")
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if -12 <= value <= 14 else None
 
 
 def parse_summary(payload: dict[str, Any]) -> Totals:
@@ -278,7 +313,7 @@ def parse_visits(payload: dict[str, Any]) -> list[DayPoint]:
         if not isinstance(raw_period, str):
             raise ApiShapeError(f"stats/visits row {row_index} period is not a string.")
         try:
-            period = date.fromisoformat(raw_period.replace("W", ""))
+            period = date.fromisoformat(raw_period)
         except ValueError as error:
             raise ApiShapeError(
                 f"stats/visits row {row_index} has unknown day {raw_period!r}."
@@ -290,6 +325,7 @@ def parse_visits(payload: dict[str, Any]) -> list[DayPoint]:
                 visitors=_row_integer(raw_visitors, "visitors", row_index),
             )
         )
+    _one_row_per_day([point.date for point in points], endpoint="stats/visits")
     return points
 
 
@@ -333,13 +369,7 @@ def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
                 orders=_row_integer(row[orders_index], "orders", row_index),
             )
         )
-    seen: set[date] = set()
-    for row in rows:
-        if row.date in seen:
-            raise ApiShapeError(
-                f"stats/orders returned more than one {row.date.isoformat()}."
-            )
-        seen.add(row.date)
+    _one_row_per_day([row.date for row in rows], endpoint="stats/orders")
     rows.sort(key=lambda row: row.date)
     if rows[-1].date != expected_date:
         raise ApiShapeError(
@@ -347,6 +377,20 @@ def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
             f"its latest day is {rows[-1].date.isoformat()}."
         )
     return Commerce(orders=rows[-1].orders, series=rows)
+
+
+def _one_row_per_day(days: list[date], *, endpoint: str) -> None:
+    """Reject a day reported twice.
+
+    The chart would draw it twice, and the snapshot reader refuses it, so a
+    cached copy could never be read back.
+    """
+
+    seen: set[date] = set()
+    for day in days:
+        if day in seen:
+            raise ApiShapeError(f"{endpoint} returned more than one {day.isoformat()}.")
+        seen.add(day)
 
 
 def _fetch_from_url(url: str, *, token: str | None) -> StatsSnapshot:

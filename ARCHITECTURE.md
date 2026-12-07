@@ -93,7 +93,9 @@ unknown source renders with neutral branding.
 Things learned against the live API that the code depends on:
 
 - The visits endpoint must stay on API v1. Version 1.1 rejects tokens that
-  carry only the `stats` scope.
+  carry only the `stats` scope. Its periods are plain `YYYY-MM-DD`.
+- The summary reply carries a root-level `utc_offset` beside `date` and the
+  counts.
 - `GET /sites/{site}` needs the `sites` scope, which a `stats` token does not
   have. Site identity comes from the token response instead (`blog_id`,
   `blog_url`), falling back to the configured domain for mapped domains.
@@ -112,8 +114,14 @@ Things learned against the live API that the code depends on:
   is still fresh, with `commerce` absent. A timeout or server error there is
   not: the fetch fails, and the last snapshot is used with its own age.
 
-"Today" is computed in `SOP_TZ`, because a site's day rolls over when the
-site's day does, while `fetched_at` stays UTC.
+"Today" starts from `SOP_TZ`, while `fetched_at` stays UTC. Every summary
+reply states `utc_offset`, the offset at which WordPress.com splits the site's
+stats into days. Where it disagrees with `SOP_TZ`, the site's offset decides
+which day is today, a warning names `SOP_TZ`, and the summary is fetched
+again for the right day when the two put the site on different dates. A
+wrong or unset `SOP_TZ` therefore cannot draw yesterday's totals, or an empty
+tomorrow, under TODAY. `SOP_TZ` still marks the midnight after which a cached
+snapshot is not reused.
 
 ## Refresh and caching
 
