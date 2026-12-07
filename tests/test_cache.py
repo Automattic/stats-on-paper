@@ -175,3 +175,29 @@ def test_the_cache_is_named_after_where_the_numbers_come_from(
         paths.add(service.cache.path)
     assert len(paths) == 2
     assert all(path.parent == tmp_path for path in paths)
+
+
+def test_a_client_may_keep_a_snapshot_only_for_what_is_left_of_its_life(
+    snapshot: object,
+) -> None:
+    """What `sop serve` tells a client to cache: the rest of the snapshot's
+    life, never a fresh interval, and never past the site's midnight."""
+    madrid = ZoneInfo("Europe/Madrid")
+    cached = replace(snapshot, fetched_at=datetime(2026, 12, 7, 12, 0, tzinfo=madrid))
+
+    def left(now: datetime) -> float:
+        return SnapshotCache.seconds_fresh(
+            cached, max_age=3600, timezone=madrid, now=now
+        )
+
+    assert left(datetime(2026, 12, 7, 12, 59, 59, tzinfo=madrid)) == 1
+    assert left(datetime(2026, 12, 7, 13, 0, 1, tzinfo=madrid)) == 0
+
+    late = replace(cached, fetched_at=datetime(2026, 12, 7, 23, 50, tzinfo=madrid))
+    seconds = SnapshotCache.seconds_fresh(
+        late,
+        max_age=3600,
+        timezone=madrid,
+        now=datetime(2026, 12, 7, 23, 55, tzinfo=madrid),
+    )
+    assert seconds == 5 * 60, "five minutes to the site's midnight, not 55 to the hour"

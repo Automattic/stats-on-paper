@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, time, timedelta, tzinfo
 from pathlib import Path
 
 from sop.models import SnapshotFormatError, StatsSnapshot, snapshot_from_public_json
@@ -86,3 +86,27 @@ class SnapshotCache:
             current.astimezone(timezone).date() == fetched.astimezone(timezone).date()
         )
         return 0 <= age <= max_age and same_day
+
+    @staticmethod
+    def seconds_fresh(
+        snapshot: StatsSnapshot,
+        *,
+        max_age: float,
+        timezone: tzinfo,
+        now: datetime | None = None,
+    ) -> float:
+        """How much longer a snapshot may be shown as today's numbers.
+
+        Zero once `is_fresh` says no; otherwise whichever comes first, the end
+        of `max_age` or the site's midnight.
+        """
+
+        current = (now or datetime.now(UTC)).astimezone(UTC)
+        if not SnapshotCache.is_fresh(
+            snapshot, max_age=max_age, timezone=timezone, now=current
+        ):
+            return 0
+        age = (current - snapshot.fetched_at.astimezone(UTC)).total_seconds()
+        tomorrow = current.astimezone(timezone).date() + timedelta(days=1)
+        midnight = datetime.combine(tomorrow, time(), tzinfo=timezone)
+        return min(max_age - age, (midnight - current).total_seconds())

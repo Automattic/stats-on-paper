@@ -14,6 +14,7 @@ from flask import Flask, Response, jsonify, request, send_file
 from flask.json.provider import DefaultJSONProvider
 
 from sop.client import AuthenticationError
+from sop.models import StatsSnapshot
 from sop.render import render
 from sop.render.layout import VIEWS, UnsupportedView
 from sop.render.output import encode_png
@@ -64,7 +65,7 @@ def create_app(
 
         return cast(_F, wrapped)
 
-    def conditional(response: Response) -> Response:
+    def conditional(response: Response, snapshot: StatsSnapshot) -> Response:
         response.direct_passthrough = False
         etag = sha256(response.get_data()).hexdigest()
         if request.if_none_match.contains(etag):
@@ -72,14 +73,19 @@ def create_app(
         response.set_etag(etag)
         response.cache_control.no_cache = None
         response.cache_control.private = True
-        response.cache_control.max_age = round(cache_max_age)
+        # Only what is left of the snapshot's life: a full interval would let
+        # a client keep hour-old numbers for another hour, or keep an outage's
+        # fallback after the outage ends.
+        response.cache_control.max_age = int(
+            service.seconds_fresh(snapshot, max_age=cache_max_age)
+        )
         return response
 
     @app.get("/v1/stats.json")
     @require_token
     def stats_json() -> Response:
         snapshot = service.get_snapshot(max_age=cache_max_age)
-        return conditional(jsonify(snapshot.to_public_json()))
+        return conditional(jsonify(snapshot.to_public_json()), snapshot)
 
     @app.get("/v1/screen.png")
     @require_token
@@ -102,6 +108,6 @@ def create_app(
             mimetype="image/png",
             download_name="screen.png",
         )
-        return conditional(response)
+        return conditional(response, snapshot)
 
     return app

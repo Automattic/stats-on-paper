@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
 import pytest
 import responses
 
@@ -7,6 +11,7 @@ from sop.cache import SnapshotCache
 from sop.client import AuthenticationError
 from sop.config import load_config
 from sop.http_service import create_app
+from sop.models import StatsSnapshot
 from sop.render.layout import UnsupportedView
 from sop.service import SnapshotService, build_service
 
@@ -42,7 +47,7 @@ def test_screen_route_returns_png(tmp_path: object, snapshot: object) -> None:
     assert response.status_code == 200
     assert response.mimetype == "image/png"
     assert response.data.startswith(b"\x89PNG")
-    assert response.headers["Cache-Control"] == "private, max-age=600"
+    assert response.headers["Cache-Control"] == "private, max-age=0"
     etag = response.headers["ETag"]
 
     unchanged = client.get(
@@ -133,3 +138,33 @@ def test_a_dead_login_upstream_is_never_hidden_downstream(
 
     with pytest.raises(AuthenticationError, match="sop login"):
         downstream.get_snapshot(max_age=0)
+
+
+def test_a_client_keeps_an_answer_only_while_its_snapshot_is_fresh(
+    tmp_path: Path, snapshot: StatsSnapshot
+) -> None:
+    """A snapshot ten seconds from its refresh must not buy a client another
+    full interval, and an outage's fallback must be asked for again at once."""
+    now = datetime.now(UTC)
+    # Noon on the site's clock, so the test never straddles the site's midnight.
+    site_noon = timezone(timedelta(hours=12 - now.hour))
+    cache = SnapshotCache(tmp_path / "fresh", key="example.com")
+    cache.save(replace(snapshot, fetched_at=now - timedelta(seconds=590)))
+
+    def no_fetch() -> StatsSnapshot:
+        raise AssertionError("the cached snapshot is still fresh")
+
+    service = SnapshotService(cache=cache, fetch=no_fetch, timezone=site_noon)
+    client = create_app(service, bearer_token=None, cache_max_age=600).test_client()
+    fresh = client.get("/v1/stats.json")
+    assert fresh.cache_control.max_age is not None
+    assert 0 < fresh.cache_control.max_age <= 10
+
+    # The fixture's numbers are months old: what a failed refresh falls back on.
+    old = SnapshotService(
+        cache=SnapshotCache(tmp_path / "old", key="example.com"),
+        fetch=lambda: snapshot,
+    )
+    client = create_app(old, bearer_token=None, cache_max_age=600).test_client()
+    for path in ("/v1/stats.json", "/v1/screen.png?panel=trmnl"):
+        assert client.get(path).headers["Cache-Control"] == "private, max-age=0"

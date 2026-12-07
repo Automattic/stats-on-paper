@@ -71,6 +71,13 @@ class SnapshotService:
         # reused across the site's midnight.
         self.timezone = timezone
 
+    def seconds_fresh(self, snapshot: StatsSnapshot, *, max_age: float) -> float:
+        """How much longer `get_snapshot(max_age=...)` would reuse a snapshot."""
+
+        return self.cache.seconds_fresh(
+            snapshot, max_age=max_age, timezone=self.timezone
+        )
+
     def get_snapshot(self, *, max_age: float = 0) -> StatsSnapshot:
         try:
             cached = self.cache.load()
