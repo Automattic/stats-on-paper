@@ -236,3 +236,12 @@ def test_numbers_fetched_are_shown_even_when_the_cache_cannot_be_written(
         assert service.get_snapshot(max_age=0) == snapshot
 
     assert "not-a-folder" in caplog.text
+
+
+def test_a_snapshot_dated_in_the_future_is_never_fresh(snapshot: StatsSnapshot) -> None:
+    """A clock that was ahead when the snapshot was saved, such as a Pi's
+    before its time is set, must not keep that snapshot fresh for hours."""
+    now = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+    ahead = replace(snapshot, fetched_at=now + timedelta(minutes=30))
+
+    assert not SnapshotCache.is_fresh(ahead, max_age=3600, timezone=UTC, now=now)

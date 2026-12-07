@@ -271,3 +271,79 @@ def test_a_refused_token_exchange_names_the_error_code_but_never_the_body() -> N
 
     assert "400" in str(caught.value) and "invalid_grant" in str(caught.value)
     assert "abc123" not in str(caught.value)
+
+
+def _manual_login(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, returned_state: str
+) -> Config:
+    """A `sop login --manual` whose pasted address carries `returned_state`."""
+    monkeypatch.setattr(sop.auth.secrets, "token_urlsafe", lambda size: "ours")
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: f"http://localhost/callback?state={returned_state}&code=abc",
+    )
+    return replace(_config("stats"), token_path=tmp_path / "token.json")
+
+
+def test_login_refuses_a_callback_it_did_not_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The state check is what stops someone else's authorization code from
+    being slipped into this login."""
+    config = _manual_login(monkeypatch, tmp_path, returned_state="theirs")
+    exchanged: list[str] = []
+    monkeypatch.setattr(
+        sop.auth,
+        "exchange_code",
+        lambda _config, *, code, redirect_uri: exchanged.append(code) or {},
+    )
+
+    with pytest.raises(AuthError, match="state"):
+        login(config, manual=True)
+    assert exchanged == []
+    assert not config.token_path.exists()
+
+
+def test_login_never_saves_a_token_that_cannot_read_the_site(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The authorization screen lets the person pick another blog than the one
+    asked for; such a token would fail every fetch, so it is not saved."""
+    config = _manual_login(monkeypatch, tmp_path, returned_state="ours")
+    monkeypatch.setattr(
+        sop.auth,
+        "exchange_code",
+        lambda _config, *, code, redirect_uri: {
+            "access_token": "t",
+            "blog_id": 2,
+            "blog_url": "https://other.example",
+        },
+    )
+    monkeypatch.setattr(sop.auth, "can_read_stats", lambda payload, site: False)
+
+    with pytest.raises(AuthError, match=r"other\.example"):
+        login(config, manual=True)
+    assert not config.token_path.exists()
+
+
+def test_a_saved_token_for_another_site_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Changing WPCOM_SITE must not read the new site's numbers with the old
+    site's login, or show them under the new site's name."""
+    token = tmp_path / "token.json"
+    save_token(
+        {
+            "access_token": "t",
+            "blog_url": "https://other.example",
+            "verified_site": "other.example",
+        },
+        token,
+    )
+    monkeypatch.setenv("SOP_TOKEN_PATH", str(token))
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("WPCOM_SCOPE", raising=False)
+
+    with pytest.raises(AuthError, match=r"other\.example"):
+        build_service(load_config())

@@ -197,3 +197,35 @@ def test_a_serve_token_no_client_could_send_is_refused_at_start(
 
     with pytest.raises(ValueError, match="SOP_SERVE_TOKEN"):
         create_app(service, bearer_token="contraseña", cache_max_age=600)
+
+
+def test_every_route_needs_the_token(tmp_path: Path, snapshot: StatsSnapshot) -> None:
+    """The screen shows the same numbers as the JSON, so it is no less private."""
+    service = SnapshotService(
+        cache=SnapshotCache(tmp_path, key="example.com"), fetch=lambda: snapshot
+    )
+    client = create_app(service, bearer_token="serve-secret", cache_max_age=600)
+    client = client.test_client()
+
+    for path in ("/v1/stats.json", "/v1/screen.png"):
+        assert client.get(path).status_code == 401, path
+        authorized = client.get(path, headers={"Authorization": "Bearer serve-secret"})
+        assert authorized.status_code == 200, path
+
+
+@responses.activate
+def test_a_reader_the_server_refuses_never_falls_back_to_its_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, snapshot: StatsSnapshot
+) -> None:
+    """A wrong or revoked SOP_SERVE_TOKEN is a login problem, not an outage:
+    the cache would hide it until someone noticed the numbers had stopped."""
+    monkeypatch.setenv("SOP_SOURCE", "url")
+    monkeypatch.setenv("SOP_SOURCE_URL", "http://stats.lan:5000")
+    monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
+    downstream = build_service(load_config())
+    downstream.cache.save(snapshot)
+
+    for status in (401, 403):
+        responses.get("http://stats.lan:5000/v1/stats.json", status=status)
+        with pytest.raises(AuthenticationError, match="SOP_SERVE_TOKEN"):
+            downstream.get_snapshot(max_age=0)

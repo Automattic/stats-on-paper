@@ -114,3 +114,33 @@ def test_a_refused_request_names_its_error_code_but_never_echoes_the_body(
     if named:
         assert named in message
     assert "s3" not in message and "10.0.0.7" not in message
+
+
+def test_client_retries_a_timeout_before_giving_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = Mock(spec=requests.Session)
+    session.headers = {}
+    session.get.side_effect = [
+        requests.Timeout("read timed out"),
+        response(200, {"views": 1}),
+    ]
+    monkeypatch.setattr("sop.client.time.sleep", Mock())
+    client = StatsClient(token="token", site="example.com", session=session)
+
+    assert client.summary(date="2026-07-27") == {"views": 1}
+    assert session.get.call_count == 2
+
+
+def test_a_200_that_is_not_json_is_a_response_error() -> None:
+    """A proxy's page answered with 200 is not stats; the service then shows
+    the last good snapshot with its own age."""
+    session = Mock(spec=requests.Session)
+    session.headers = {}
+    page = response(200, {})
+    page.json.side_effect = requests.JSONDecodeError("Expecting value", "<html>", 0)
+    session.get.return_value = page
+    client = StatsClient(token="token", site="example.com", session=session)
+
+    with pytest.raises(ResponseError, match="invalid JSON"):
+        client.summary(date="2026-07-27")

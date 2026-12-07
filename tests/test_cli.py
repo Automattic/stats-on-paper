@@ -353,3 +353,56 @@ def test_display_always_asks_for_the_latest_numbers(
 
     assert ages == [0]
     assert len(shown) == 1
+
+
+def test_serve_refuses_a_network_address_without_a_token(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    """Without SOP_SERVE_TOKEN anyone who can reach the address can read the
+    stats, so only localhost is allowed."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("SOP_SERVE_TOKEN", raising=False)
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=lambda max_age: snapshot),
+    )
+    started: list[str] = []
+    monkeypatch.setattr(
+        "werkzeug.serving.run_simple",
+        lambda host, port, app, **options: started.append(host),
+    )
+
+    with pytest.raises(ConfigError, match="SOP_SERVE_TOKEN"):
+        run(["serve", "--host", "0.0.0.0"])
+    assert started == []
+
+    assert run(["serve"]) == 0
+    assert started == ["127.0.0.1"], "localhost needs no token"
+
+
+def test_a_failed_panel_refresh_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """cron and systemd notice only a non-zero exit, and the panel still
+    shows its previous frame."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=lambda max_age: snapshot),
+    )
+
+    def broken(image: object) -> None:
+        raise OSError("SPI bus busy")
+
+    panel = SimpleNamespace(show=broken, sleep=lambda: None)
+    monkeypatch.setattr(sop.cli, "open_panel", lambda name: panel)
+
+    with caplog.at_level(logging.ERROR):
+        assert run(["display", "--panel", "impression-7in3"]) == 1
+    assert "Panel refresh failed" in caplog.text
