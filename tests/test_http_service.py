@@ -168,3 +168,32 @@ def test_a_client_keeps_an_answer_only_while_its_snapshot_is_fresh(
     client = create_app(old, bearer_token=None, cache_max_age=600).test_client()
     for path in ("/v1/stats.json", "/v1/screen.png?panel=trmnl"):
         assert client.get(path).headers["Cache-Control"] == "private, max-age=0"
+
+
+def test_an_odd_authorization_header_is_refused_not_crashed_on(
+    tmp_path: Path, snapshot: StatsSnapshot
+) -> None:
+    """Any caller can send any header; a non-ASCII one must be a 401, not a
+    500 and a traceback in the server's log."""
+    service = SnapshotService(
+        cache=SnapshotCache(tmp_path, key="example.com"), fetch=lambda: snapshot
+    )
+    client = create_app(service, bearer_token="serve-secret", cache_max_age=600)
+    response = client.test_client().get(
+        "/v1/stats.json", headers={"Authorization": "Bearer café"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_a_serve_token_no_client_could_send_is_refused_at_start(
+    tmp_path: Path, snapshot: StatsSnapshot
+) -> None:
+    """HTTP clients, `sop` among them, send header text as Latin-1, so a token
+    beyond ASCII would never match and lock every reader out."""
+    service = SnapshotService(
+        cache=SnapshotCache(tmp_path, key="example.com"), fetch=lambda: snapshot
+    )
+
+    with pytest.raises(ValueError, match="SOP_SERVE_TOKEN"):
+        create_app(service, bearer_token="contraseña", cache_max_age=600)

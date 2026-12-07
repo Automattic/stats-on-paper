@@ -43,6 +43,13 @@ def create_app(
         raise UnsupportedView(
             f"Unknown view {default_view!r}. Choose one of: {', '.join(VIEWS)}."
         )
+    if bearer_token and not bearer_token.isascii():
+        # HTTP clients, `sop` among them, send header text as Latin-1, so such
+        # a token would never match and every reader would be locked out.
+        raise ValueError(
+            "SOP_SERVE_TOKEN must use only ASCII letters, digits, and "
+            "punctuation, so that every HTTP client can send it."
+        )
     app = Flask(__name__)
     cast(DefaultJSONProvider, app.json).sort_keys = False
 
@@ -57,8 +64,12 @@ def create_app(
         @wraps(function)
         def wrapped(*args: object, **kwargs: object) -> Any:
             if bearer_token:
-                supplied = request.headers.get("Authorization", "")
-                expected = f"Bearer {bearer_token}"
+                # Compared as bytes: compare_digest raises on non-ASCII text,
+                # and any caller can send any header.
+                supplied = request.headers.get("Authorization", "").encode(
+                    "latin-1", "replace"
+                )
+                expected = f"Bearer {bearer_token}".encode("ascii")
                 if not hmac.compare_digest(supplied, expected):
                     return jsonify({"error": "unauthorized"}), 401
             return function(*args, **kwargs)

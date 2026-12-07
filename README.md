@@ -169,7 +169,8 @@ at `http://127.0.0.1:5000`. Leave `panel` off to get `trmnl`, and add
 address. Set `SOP_SERVE_TOKEN` to require a bearer token. Without one the
 server refuses to listen on anything but localhost. It is Flask's development
 server, so put an HTTPS proxy in front of it before pointing anything on the
-internet at it.
+internet at it, and set `SOP_SERVE_TOKEN` then too: a proxy on the same
+machine reaches the server on localhost, where no token is otherwise needed.
 
 ## Settings
 
