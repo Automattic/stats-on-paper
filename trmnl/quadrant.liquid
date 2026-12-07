@@ -1,5 +1,5 @@
 <div class="layout layout--col">
-  <span class="label">Views today</span>
+  <span class="label">Views {{ date | date: "%-d %b" }}</span>
   <span class="value value--large">{{ today.views | number_with_delimiter }}</span>
   <span class="description">{{ today.visitors | number_with_delimiter }} visitors</span>
 </div>

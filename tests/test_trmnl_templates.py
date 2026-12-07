@@ -93,6 +93,10 @@ def test_every_layout_renders_against_the_wire_contract(fixture_dir: Path) -> No
 
             # Rendered through TRMNL's own delimiter filter, as the device would.
             assert f"{payload['today']['views']:,}" in output, (layout, has_commerce)
+            # Named by the site's day, never "today": TRMNL may show a frame
+            # after the day it describes has ended.
+            assert "Views 27 Jul" in output, (layout, has_commerce)
+            assert "today" not in output.lower(), (layout, has_commerce)
 
 
 def test_a_template_that_drifts_from_the_contract_fails(fixture_dir: Path) -> None:

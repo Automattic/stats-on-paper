@@ -5,7 +5,7 @@
       250,
       122
     ],
-    "sha256": "5a957c3fd7cf703dd1cc5800246876494b3074c36cbd43bcf5c27d1afb2644b4"
+    "sha256": "fc2457b560b9b871320d1448ebe577501ca122b96080bc5de11f75981106b6e0"
   },
   "stats/waveshare-2in13-four-color": {
     "mode": "P",
@@ -13,7 +13,7 @@
       250,
       122
     ],
-    "sha256": "0a471818187394b9e49f3e69bd7843c15a65628a406598b9d19ed0b64f44d3a1"
+    "sha256": "dc8bef456c3379c9c986ef92ea19835a085c0212dd15f877ffa8983026b99f4f"
   },
   "stats/impression-4in0": {
     "mode": "P",
@@ -21,7 +21,7 @@
       600,
       400
     ],
-    "sha256": "cd810d0cceed45c06eda211437a641509e3df60246416425b05d4bee0e180537"
+    "sha256": "24e882c8404627c72ba0c47f1d0e5a66e058dc7532c1d2cbbb90be626aa1b65d"
   },
   "stats/waveshare-4in26": {
     "mode": "1",
@@ -29,7 +29,7 @@
       800,
       480
     ],
-    "sha256": "3588355c348ab6cc29383e58cfba83c8257d88cf73d13f36f122376c4a371f84"
+    "sha256": "2ed78684ad9d021bd136fe57eb621033534cf64272b2661dacc733cfe6178f1c"
   },
   "stats/waveshare-4in26-four-color": {
     "mode": "P",
@@ -37,7 +37,7 @@
       800,
       480
     ],
-    "sha256": "15f0b2c43902630655db0c061b6f0e6666bbeb5e2188ffbc590165fe37348388"
+    "sha256": "d063738238ca55b28e5ce5e8dee40b2f87cbae11d7e3490bb0ed8a8173cf9629"
   },
   "stats/impression-7in3": {
     "mode": "P",
@@ -45,7 +45,7 @@
       800,
       480
     ],
-    "sha256": "57fb647f55fea91dadfe93287f66ed6ca7449c28be4a4aa38d94b6e71cce1e7a"
+    "sha256": "fceafa8c1a204b17c3e0cc8d379a7ea1635b3e16653964833f88dd8cf5602015"
   },
   "stats/waveshare-10in3": {
     "mode": "P",
@@ -53,7 +53,7 @@
       1872,
       1404
     ],
-    "sha256": "23f22fdc8717ae3f5462888efcf3432403617f5d36654344d0ab4683c15766d0"
+    "sha256": "f6c20202f97045cb2e9e8eee10c8920809f3b6d28a5659adbc930f8a43165795"
   },
   "stats/trmnl": {
     "mode": "1",
@@ -61,7 +61,7 @@
       800,
       480
     ],
-    "sha256": "3588355c348ab6cc29383e58cfba83c8257d88cf73d13f36f122376c4a371f84"
+    "sha256": "2ed78684ad9d021bd136fe57eb621033534cf64272b2661dacc733cfe6178f1c"
   },
   "stats/trmnl-bwry": {
     "mode": "P",
@@ -69,7 +69,7 @@
       800,
       480
     ],
-    "sha256": "15f0b2c43902630655db0c061b6f0e6666bbeb5e2188ffbc590165fe37348388"
+    "sha256": "d063738238ca55b28e5ce5e8dee40b2f87cbae11d7e3490bb0ed8a8173cf9629"
   },
   "stats/trmnl-x": {
     "mode": "P",
@@ -77,7 +77,7 @@
       1872,
       1404
     ],
-    "sha256": "3cc7850fc122e6ff9abbfec158db0a93145281dcaba271f7156d7b1f0b3dfa50"
+    "sha256": "49772c8a0b1c60ab579a008543eb02cf4d97dab568d58ce6a31926296cccceba"
   },
   "commerce/waveshare-2in13": {
     "mode": "1",
@@ -85,7 +85,7 @@
       250,
       122
     ],
-    "sha256": "bf1644d8c22729b8162dff147257f181165fcc11e714b6d049df2e35007bd76a"
+    "sha256": "60761ea2cfa1f495c1a6e6c5485f8430d9142c805ed86deaf50bc4c3739c658b"
   },
   "commerce/waveshare-2in13-four-color": {
     "mode": "P",
@@ -93,7 +93,7 @@
       250,
       122
     ],
-    "sha256": "e9da4bdc92b5787b02a43fff5d2dbee85de18fefc766212f78204a2936baf47f"
+    "sha256": "ab1592277fa95bc09b2b23d6447579b5797f01127c80bd3a20c201eb31ed2840"
   },
   "commerce/impression-4in0": {
     "mode": "P",
@@ -101,7 +101,7 @@
       600,
       400
     ],
-    "sha256": "98f68845537a5612de92481c3bc9b3d6dc618a104945870d7b7ba6716bde2861"
+    "sha256": "80b5bf4681965fe2af736ae7ad6e8f3d59541f7693c7cd367d49b92a0c4b6dfa"
   },
   "commerce/waveshare-4in26": {
     "mode": "1",
@@ -109,7 +109,7 @@
       800,
       480
     ],
-    "sha256": "4c3efeaa11712b0314c9dba76e8306c2b05620efaa4ec7655629992964ca79ae"
+    "sha256": "0ce41e38035efce98a0ce8d558950837b559f8bab06989c6df603aec8d9f58bb"
   },
   "commerce/waveshare-4in26-four-color": {
     "mode": "P",
@@ -117,7 +117,7 @@
       800,
       480
     ],
-    "sha256": "7ec899ecd830cf52a3b69f54e64e83948d4a60f0029ce51c1efb66fe27e60bd8"
+    "sha256": "b17e9c072b1258b44b573d6af27885859cf99071fc54be8291a18af1741c7f6e"
   },
   "commerce/impression-7in3": {
     "mode": "P",
@@ -125,7 +125,7 @@
       800,
       480
     ],
-    "sha256": "55358e0631c78f4480112367036d9686074c4974d6cda1bcefeca65a82468441"
+    "sha256": "e8d47ef03c6bc0a0094520bd7270ff2d4a92cfc2f7265771846506449f6edf70"
   },
   "commerce/waveshare-10in3": {
     "mode": "P",
@@ -133,7 +133,7 @@
       1872,
       1404
     ],
-    "sha256": "d72ae68c0f0a3b760fcdb06fc690daa1b44f6d5c26585cc8f5833228e18d3c3b"
+    "sha256": "d7defc9572ba2da7c79271c9b142e8366b50f878854be5b0cb0f4cef86468833"
   },
   "commerce/trmnl": {
     "mode": "1",
@@ -141,7 +141,7 @@
       800,
       480
     ],
-    "sha256": "4c3efeaa11712b0314c9dba76e8306c2b05620efaa4ec7655629992964ca79ae"
+    "sha256": "0ce41e38035efce98a0ce8d558950837b559f8bab06989c6df603aec8d9f58bb"
   },
   "commerce/trmnl-bwry": {
     "mode": "P",
@@ -149,7 +149,7 @@
       800,
       480
     ],
-    "sha256": "7ec899ecd830cf52a3b69f54e64e83948d4a60f0029ce51c1efb66fe27e60bd8"
+    "sha256": "b17e9c072b1258b44b573d6af27885859cf99071fc54be8291a18af1741c7f6e"
   },
   "commerce/trmnl-x": {
     "mode": "P",
@@ -157,6 +157,6 @@
       1872,
       1404
     ],
-    "sha256": "a413b3b507bd6f4175447982c84479927e168e228578c526a754b5b8af718400"
+    "sha256": "949d7ddd1f6ee2858d6a5d59844c17faa0903230e652510caac6ca5589c147c9"
   }
 }

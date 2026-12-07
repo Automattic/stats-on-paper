@@ -1,11 +1,11 @@
 <div class="layout layout--col">
   <div class="columns">
     <div class="column">
-      <span class="label">Views today</span>
+      <span class="label">Views {{ date | date: "%-d %b" }}</span>
       <span class="value value--large">{{ today.views | number_with_delimiter }}</span>
     </div>
     <div class="column">
-      <span class="label">Visitors today</span>
+      <span class="label">Visitors {{ date | date: "%-d %b" }}</span>
       <span class="value value--large">{{ today.visitors | number_with_delimiter }}</span>
     </div>
   </div>

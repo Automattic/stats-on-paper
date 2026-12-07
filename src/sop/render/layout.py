@@ -19,6 +19,7 @@ from sop.render.chart import (
 from sop.render.format import (
     AGED_AFTER_SECONDS,
     compact_count,
+    day_label,
     safe_ratio,
     site_domain,
     trend_period_label,
@@ -122,7 +123,8 @@ def _draw_compact(
         min_size=24,
         max_width=chart_left - margin - 8,
     )
-    draw.text((margin, 20), "VIEWS TODAY", fill=colors.muted, font=label_font)
+    today = day_label(snapshot.date)
+    draw.text((margin, 20), f"VIEWS {today}", fill=colors.muted, font=label_font)
     draw.text((margin - 2, 28), views, fill=colors.ink, font=hero_font)
 
     drawn = bar_sparkline(
@@ -140,7 +142,7 @@ def _draw_compact(
         font=label_font,
     )
 
-    draw.text((margin, 76), "VISITORS TODAY", fill=colors.muted, font=label_font)
+    draw.text((margin, 76), f"VISITORS {today}", fill=colors.muted, font=label_font)
     _draw_secondary_count(
         draw, right, snapshot.today.visitors, secondary_font, colors.ink
     )
@@ -238,7 +240,8 @@ def _draw_commerce_compact(
         min_size=24,
         max_width=chart_left - margin - 8,
     )
-    draw.text((margin, 20), "ORDERS TODAY", fill=colors.muted, font=label_font)
+    today = day_label(snapshot.date)
+    draw.text((margin, 20), f"ORDERS {today}", fill=colors.muted, font=label_font)
     draw.text((margin - 2, 28), orders, fill=colors.ink, font=hero_font)
 
     drawn = bar_sparkline(
@@ -256,7 +259,7 @@ def _draw_commerce_compact(
         font=label_font,
     )
 
-    draw.text((margin, 76), "VIEWS TODAY", fill=colors.muted, font=label_font)
+    draw.text((margin, 76), f"VIEWS {today}", fill=colors.muted, font=label_font)
     _draw_secondary_count(draw, right, snapshot.today.views, secondary_font, colors.ink)
 
 
@@ -402,7 +405,14 @@ def _draw_large_chrome(
         fill=colors.ink,
         font=domain_font,
     )
-    draw_right_text(draw, right, header_y, "TODAY", font=period_font, fill=colors.muted)
+    draw_right_text(
+        draw,
+        right,
+        header_y,
+        day_label(snapshot.date),
+        font=period_font,
+        fill=colors.muted,
+    )
 
     footer_top = round(height * (0.925 if height >= 900 else 0.90))
     _draw_footer_rule(
@@ -457,14 +467,18 @@ def _draw_commerce_large(
 
     _draw_large_chrome(image, draw, snapshot, age_seconds, colors, profile)
 
-    for column, (label, value) in zip(
-        _metric_columns(margin, right, scale),
-        (
-            ("ORDERS TODAY", commerce.orders),
-            ("ORDERS YESTERDAY", _orders_yesterday(commerce)),
-            ("VIEWS TODAY", snapshot.today.views),
-        ),
-        strict=True,
+    today = day_label(snapshot.date)
+    yesterday = day_label(snapshot.date - timedelta(days=1))
+    for index, (column, (label, value)) in enumerate(
+        zip(
+            _metric_columns(margin, right, scale),
+            (
+                (f"ORDERS {today}", commerce.orders),
+                (f"ORDERS {yesterday}", _orders_yesterday(snapshot, commerce)),
+                (f"VIEWS {today}", snapshot.today.views),
+            ),
+            strict=True,
+        )
     ):
         _draw_metric(
             draw,
@@ -478,7 +492,7 @@ def _draw_commerce_large(
             color=colors.ink,
             marker_color=colors.views if label.startswith("ORDERS") else colors.divider,
             marker_style="solid" if label.startswith("ORDERS") else "thin",
-            align="left" if label == "ORDERS TODAY" else "right",
+            align="left" if index == 0 else "right",
             scale=scale,
         )
 
@@ -513,10 +527,10 @@ def _draw_commerce_large(
         _draw_detail_rail(
             draw,
             [
-                ("VIEWS TODAY", snapshot.today.views),
-                ("VISITORS TODAY", snapshot.today.visitors),
-                ("LIKES TODAY", snapshot.today.likes),
-                ("COMMENTS TODAY", snapshot.today.comments),
+                (f"VIEWS {today}", snapshot.today.views),
+                (f"VISITORS {today}", snapshot.today.visitors),
+                (f"LIKES {today}", snapshot.today.likes),
+                (f"COMMENTS {today}", snapshot.today.comments),
             ],
             colors,
             margin,
@@ -526,16 +540,15 @@ def _draw_commerce_large(
         )
 
 
-def _orders_yesterday(commerce: Commerce) -> int | str:
-    """Yesterday's orders, or an em dash when the series has no such row.
+def _orders_yesterday(snapshot: StatsSnapshot, commerce: Commerce) -> int | str:
+    """The orders of the day before the site's day, or an em dash when the
+    series has no such row.
 
     Found by date rather than by position, so a series that skips a day shows
-    no figure instead of relabelling an older day as yesterday.
+    no figure instead of relabelling an older day as the one before.
     """
 
-    if not commerce.series:
-        return "—"
-    wanted = commerce.series[-1].date - timedelta(days=1)
+    wanted = snapshot.date - timedelta(days=1)
     return next((row.orders for row in commerce.series if row.date == wanted), "—")
 
 
@@ -692,20 +705,25 @@ def _rail_details(
     views = [point.views for point in drawn]
     average = round(sum(views) / len(views)) if views else None
     high = max(views, default=None)
+    today = day_label(snapshot.date)
+    yesterday = (
+        f"VIEWS {day_label(snapshot.date - timedelta(days=1))}",
+        snapshot.yesterday.views,
+    )
     if snapshot.source.lower() == "wpcom":
         fourth = (
-            ("ORDERS TODAY", snapshot.commerce.orders)
+            (f"ORDERS {today}", snapshot.commerce.orders)
             if snapshot.commerce
             else ("PERIOD HIGH", high)
         )
         return [
-            ("YESTERDAY VIEWS", snapshot.yesterday.views),
-            ("LIKES TODAY", snapshot.today.likes),
-            ("COMMENTS TODAY", snapshot.today.comments),
+            yesterday,
+            (f"LIKES {today}", snapshot.today.likes),
+            (f"COMMENTS {today}", snapshot.today.comments),
             fourth,
         ]
     return [
-        ("YESTERDAY VIEWS", snapshot.yesterday.views),
+        yesterday,
         ("PERIOD HIGH", high),
         ("DAILY AVERAGE", average),
         ("DAYS SHOWN", len(drawn)),

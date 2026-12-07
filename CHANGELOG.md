@@ -46,6 +46,9 @@ All notable changes to this project are recorded here. The format follows
   a frame left from days ago no longer looks like today's.
 - Snapshots no longer carry `all_time`, which was always `null`, and each
   fetch makes one request fewer. The empty `waveshare` extra is gone.
+- Every panel and TRMNL template names the site's day, such as 27 JUL, where
+  it said TODAY, and the day before where it said YESTERDAY. A frame still
+  on e-ink after its day has ended no longer calls itself today's.
 - The snapshot is schema 2. It adds the site's `date` that `today` covers
   and the `utc_offset` WordPress.com counts the site's days in, such as
   `+02:00`. A `sop` reading from another `sop serve` needs the same version
@@ -76,9 +79,9 @@ All notable changes to this project are recorded here. The format follows
   hint.
 - A snapshot fetched late in the evening is no longer reused after the
   site's midnight, where it showed the day that had ended under TODAY.
-- TODAY is the site's own day, as WordPress.com names it. With `SOP_TZ`
-  unset or set to another timezone, it could show a day that had ended, or
-  one that had not begun.
+- Today's numbers are for the site's own day, as WordPress.com names it.
+  With `SOP_TZ` unset or set to another timezone, they could be for a day
+  that had ended, or one that had not begun.
 - With `SOP_COMMERCE=true`, a fetch that cannot read the orders fails, so
   the cached snapshot, orders included, is shown with its age instead of a
   fresh one that silently has none. A login refused for orders alone names

@@ -8,6 +8,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import pytest
+from PIL import ImageDraw
 from record_render_hashes import frame_key, render_frames
 
 from sop.models import Commerce, DayOrders, DayPoint, StatsSnapshot
@@ -716,3 +717,44 @@ def test_an_empty_chart_never_claims_a_measured_high_or_average(
 
     for source in ("custom", "wpcom"):
         render(replace(empty, source=source), PROFILES["trmnl-x"])
+
+
+def test_frames_name_the_sites_day_instead_of_today(
+    snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """E-ink keeps the last frame when the schedule stops, and a frame that
+    says TODAY keeps saying it about a day that has ended. Each frame names
+    the site's day instead: the one WordPress.com named, here the 28th at
+    UTC+12, not the 27th of the UTC fetch time."""
+    on_the_28th = replace(
+        snapshot, date=date(2026, 7, 28), utc_offset=timedelta(hours=12)
+    )
+    drawn: list[str] = []
+    real_text = ImageDraw.ImageDraw.text
+
+    def recording(
+        self: ImageDraw.ImageDraw,
+        xy: object,
+        text: str,
+        *args: object,
+        **kwargs: object,
+    ) -> None:
+        drawn.append(text)
+        real_text(self, xy, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
+    for panel in ("waveshare-2in13", "trmnl", "waveshare-10in3"):
+        for view in ("stats", "commerce"):
+            render(on_the_28th, PROFILES[panel], view=view)
+
+    assert not [text for text in drawn if "TODAY" in text or "YESTERDAY" in text]
+    assert {
+        "VIEWS 28 JUL",
+        "VISITORS 28 JUL",
+        "ORDERS 28 JUL",
+        "28 JUL",
+        "ORDERS 27 JUL",
+        "VIEWS 27 JUL",
+        "LIKES 28 JUL",
+        "COMMENTS 28 JUL",
+    } <= set(drawn)

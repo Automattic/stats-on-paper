@@ -1,16 +1,16 @@
 <div class="layout layout--col layout--left">
   <div class="columns">
     <div class="column">
-      <span class="label">Views today</span>
+      <span class="label">Views {{ date | date: "%-d %b" }}</span>
       <span class="value value--xlarge portrait:value--large">{{ today.views | number_with_delimiter }}</span>
     </div>
     <div class="column">
-      <span class="label">Visitors today</span>
+      <span class="label">Visitors {{ date | date: "%-d %b" }}</span>
       <span class="value value--xlarge portrait:value--large">{{ today.visitors | number_with_delimiter }}</span>
     </div>
     {%- if commerce %}
     <div class="column">
-      <span class="label">Orders today</span>
+      <span class="label">Orders {{ date | date: "%-d %b" }}</span>
       <span class="value value--xlarge portrait:value--large">{{ commerce.orders | number_with_delimiter }}</span>
     </div>
     {%- endif %}

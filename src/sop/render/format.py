@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sized
-from datetime import UTC
+from datetime import UTC, date
 from urllib.parse import urlsplit
 
 from sop.models import StatsSnapshot
@@ -41,6 +41,12 @@ def trend_period_label(points: Sized, *, compact: bool) -> str:
     days = len(points)
     unit = "DAY" if days == 1 else "DAYS"
     return f"{days} {unit}" if compact else f"LAST {days} {unit}"
+
+
+def day_label(day: date) -> str:
+    """A day as the panel names it, such as 27 JUL."""
+
+    return f"{day.day} {day:%b}".upper()
 
 
 def updated_label(snapshot: StatsSnapshot, age_seconds: int, *, compact: bool) -> str:

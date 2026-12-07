@@ -235,6 +235,12 @@ only the days the chart actually drew, and show "—" rather than a measured
 zero when it drew none; for WordPress.com, yesterday's views and today's
 likes and comments take three of its four cells.
 
+No frame says TODAY or YESTERDAY. E-ink keeps the last frame when the
+schedule stops, so each label names the day instead: the snapshot's `date`
+("27 JUL" in the large header and beside each figure on compact panels),
+or the day before it. The TRMNL templates do the same with Liquid's `date`
+filter.
+
 Charts tell the truth about counts. The axis starts at zero, because a
 floating baseline turns an ordinary week into a collapse and a recovery. A
 positive count always draws at least one pixel. A series longer than the plot
