@@ -42,7 +42,7 @@ remote server.
 | `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401 and 403 fail at once. Timeouts, connection errors, and 5xx retry three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, so a site never answers with another's numbers. Written to a temp file, fsynced, then atomically replaced. The cache holds the snapshot, not a rendered frame. |
-| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site, so two installs never overwrite each other's login; a global token keeps `token.json`. Directory `0700`, file `0600`, only allow-listed fields persisted. A token is saved only if it can read the configured site. `sop login` listens at the registered `WPCOM_REDIRECT_URI`, so approving in the browser finishes it with nothing to paste. |
+| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site, so two installs never overwrite each other's login; a global token keeps `token.json`. A folder it creates is `0700` and an existing one keeps its permissions; the file is `0600`, with only allow-listed fields persisted. A token is saved only if it can read the configured site. `sop login` listens at the registered `WPCOM_REDIRECT_URI`, so approving in the browser finishes it with nothing to paste. |
 | `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. |
 | `src/sop/render/layout.py` | The compact and large layouts for every view | `render(snapshot, profile, view=, now=)` is pure. `VIEWS` maps a name to its two bodies. |
 | `src/sop/render/chart.py` | Shared chart frame, paired and single-series bars, legend, sparkline | Zero baseline, one pixel minimum for any positive count, series windowed rather than overdrawn. |
@@ -150,8 +150,9 @@ polling the server supplies the cadence.
 
 `sop serve` exposes the JSON and a PNG for any profile and view. With
 `SOP_SERVE_TOKEN` set, both routes require an exact `Authorization: Bearer`
-header, compared in constant time. Responses are `private`, carry `max-age`,
-and send a SHA-256 ETag, so a client can skip an identical frame with
+header, compared in constant time. Responses are `private`, with a `max-age`
+of what is left of the snapshot's freshness (never past the site's midnight,
+and 0 once it is stale), and send a SHA-256 ETag, so a client can skip an identical frame with
 `If-None-Match`. The JSON ETag changes as `age_seconds` ticks, so it is not a
 snapshot-content tag.
 

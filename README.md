@@ -47,8 +47,12 @@ both of you what is left.
 git clone https://github.com/Automattic/stats-on-paper.git
 cd stats-on-paper
 uv sync --locked
-cp .env.example .env
+install -m 600 .env.example .env
 ```
+
+`.env` will hold your app's secret and your TRMNL webhook URL, so it is
+created readable only by you. An install that copied it with `cp` can run
+`chmod 600 .env`.
 
 ## Connect your site
 

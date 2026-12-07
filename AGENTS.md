@@ -62,7 +62,7 @@ a failure.
    git clone https://github.com/Automattic/stats-on-paper.git ~/stats-on-paper
    cd ~/stats-on-paper
    uv sync --locked
-   [ -f .env ] || cp .env.example .env
+   [ -f .env ] || install -m 600 .env.example .env
    ```
 
    The last line keeps an existing `.env`, which may already hold secrets.
