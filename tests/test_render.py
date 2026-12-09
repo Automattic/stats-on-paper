@@ -857,6 +857,48 @@ def test_the_store_view_leads_with_sales_in_the_stores_currency(
     assert "—" in drawn, "no visitors leaves no rate to show, not a zero"
 
 
+def test_the_store_views_lower_row_keeps_the_traffic_beside_the_store(
+    snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On the 1872x1404 panel the store view's lower row carries the traffic
+    the store screen otherwise leaves out, then the average order today and
+    the sales over the days the chart drew. Likes and comments say nothing
+    about a store."""
+    drawn: list[str] = []
+    real_text = ImageDraw.ImageDraw.text
+
+    def recording(
+        self: ImageDraw.ImageDraw,
+        xy: object,
+        text: str,
+        *args: object,
+        **kwargs: object,
+    ) -> None:
+        drawn.append(text)
+        real_text(self, xy, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
+    render(snapshot, PROFILES["trmnl-x"], view="commerce")
+    # $546 from 14 orders; $429 + $371.50 + $546 over the three days drawn.
+    assert {"VISITORS", "1,206", "VIEWS", "1,842"} <= set(drawn), drawn
+    assert {"AVG ORDER", "$39", "PERIOD SALES", "$1,347"} <= set(drawn), drawn
+    assert not {"LIKES", "COMMENTS"} & set(drawn)
+
+    assert snapshot.commerce is not None
+    quiet = replace(
+        snapshot.commerce,
+        orders=0,
+        sales=0.0,
+        series=[
+            *snapshot.commerce.series[:-1],
+            replace(snapshot.commerce.series[-1], orders=0, sales=0.0),
+        ],
+    )
+    drawn.clear()
+    render(replace(snapshot, commerce=quiet), PROFILES["trmnl-x"], view="commerce")
+    assert "—" in drawn, "no orders leaves no average to show, not a zero"
+
+
 def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) -> None:
     """Branding, colours, and the detail rail read the provider from one list,
     so a source the logo calls Jetpack never gets another provider's rail."""

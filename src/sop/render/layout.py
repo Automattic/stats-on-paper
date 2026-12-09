@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -448,10 +448,20 @@ def _draw_commerce_large(
         _draw_detail_rail(
             draw,
             [
-                ("VIEWS", snapshot.today.views),
                 ("VISITORS", snapshot.today.visitors),
-                ("LIKES", snapshot.today.likes),
-                ("COMMENTS", snapshot.today.comments),
+                ("VIEWS", snapshot.today.views),
+                (
+                    "AVG ORDER",
+                    _money(commerce.sales / commerce.orders, commerce.currency)
+                    if commerce.orders
+                    else None,
+                ),
+                (
+                    "PERIOD SALES",
+                    _money(sum(row.sales for row in drawn), commerce.currency)
+                    if drawn
+                    else None,
+                ),
             ],
             colors,
             margin,
@@ -689,7 +699,7 @@ def _rail_details(
 
 def _draw_detail_rail(
     draw: ImageDraw.ImageDraw,
-    details: list[tuple[str, int | None]],
+    details: Sequence[tuple[str, _Figure | None]],
     colors: LayoutColors,
     left: int,
     right: int,
@@ -715,7 +725,7 @@ def _draw_detail_rail(
         else:
             # Fitted like every other figure: at a fixed size a seven-digit
             # count prints into the next column and the two numbers merge.
-            text, value_font = _fit_count(
+            text, value_font = _fit_figure(
                 draw,
                 value,
                 start_size=value_size,
