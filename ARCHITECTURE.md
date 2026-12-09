@@ -39,14 +39,14 @@ remote server.
 | Path | Responsibility | Invariant |
 | --- | --- | --- |
 | `src/sop/models.py` | Frozen snapshot dataclasses; schema-2 serialisation and parsing | Counts and sales are never negative, a day appears once per series, and `commerce.orders` and `commerce.sales` equal the last day of `commerce.series`. |
-| `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401 and 403 fail at once. Timeouts, connection errors, and 5xx retry three times. |
-| `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error never hides behind cached data. |
+| `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401 and 403 fail at once, as do WooCommerce's answers for a site without store data, a 503 among them. Timeouts, connection errors, and other 5xx retry three times. |
+| `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error, or an answer that holds until a setting changes, never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, so a site never answers with another's numbers. Written through `files.py`. The cache holds the snapshot, not a rendered frame. |
 | `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site, so two installs never overwrite each other's login; a global token keeps `token.json`. A folder it creates is `0700` and an existing one keeps its permissions; the file is `0600`, with only allow-listed fields persisted. A token is saved only if it can read the configured site. `sop login` listens at the registered `WPCOM_REDIRECT_URI`, so approving in the browser finishes it with nothing to paste. |
 | `src/sop/files.py` | Writing the cache and the token file | A file is replaced whole or not at all: written to a `0600` temp file beside it, fsynced, then atomically renamed over it. |
 | `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. |
 | `src/sop/render/layout.py` | The compact and large layouts for every view | `render(snapshot, profile, view=, now=)` is pure. `VIEWS` maps a name to its two bodies. |
-| `src/sop/render/chart.py` | Shared chart frame, paired and single-series bars, legend, sparkline | Zero baseline, one pixel minimum for any positive count, series windowed rather than overdrawn. |
+| `src/sop/render/chart.py` | Shared chart frame, paired and single-series bars, legend, sparkline | Zero baseline, one pixel minimum for any positive count, sales counted in whole units, series windowed rather than overdrawn. |
 | `src/sop/render/palette.py` | Panel sizes, physical palettes, output modes, layout inks | `PanelProfile.kind` is the single source of truth for ink policy and quantisation. A profile proves rendering, not a driver. |
 | `src/sop/render/output.py` | RGB canvas to panel palette, and the panel's PNG format | Output never contains a colour the panel cannot show. `render`, `serve`, and `push` write a panel's PNG through one encoder, at the bit depth its palette needs. |
 | `src/sop/render/assets.py` | Bundled fonts and provider marks | Loaded once and cached. Font files are the only disk I/O in a render. |
@@ -290,9 +290,10 @@ headline figures are a label over a value.
 
 Charts tell the truth about counts. The axis starts at zero, because a
 floating baseline turns an ordinary week into a collapse and a recovery. A
-positive count always draws at least one pixel. A series longer than the plot
-is windowed to the most recent days that fit, and the caption names exactly
-that window. Views are solid bars and visitors are striped bars, so a one-bit
+positive count always draws at least one pixel. Sales are drawn in whole
+units, as they are written, so a day under half a unit draws as none. A
+series longer than the plot is windowed to the most recent days that fit, and
+the caption names exactly that window. Views are solid bars and visitors are striped bars, so a one-bit
 panel can still tell them apart, and a legend names both.
 
 Colour is never the only cue. Mono uses black. Four-colour panels use yellow

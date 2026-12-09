@@ -41,7 +41,8 @@ request is merged.
   hardware calls to the suite.
 - `tests/fixtures/render-hashes.json` holds one hash per view and profile of
   the sample snapshot. Any change that alters a pixel fails that test, which
-  is the point. If the change is intended, re-record in its own commit:
+  is the point. If the change is intended, re-record in the same commit as
+  the change, so every commit passes on its own:
 
   ```console
   uv run python tests/record_render_hashes.py

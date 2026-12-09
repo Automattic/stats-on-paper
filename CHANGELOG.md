@@ -92,9 +92,10 @@ All notable changes to this project are recorded here. The format follows
   login that may not read it, `sop` stops and names the setting to change,
   instead of retrying a 503 as an outage and pushing old numbers under
   "Refresh delayed".
-- On the TRMNL X and other 1872×1404 panels, the headline figures sit under
-  the site name as on the 800×480 screens, instead of low enough to crowd the
-  chart's caption.
+- On panels taller for their width than the 800×480 screens, the TRMNL X
+  and the 600×400 Inky among them, the headline figures sit under the site
+  name as they do at 800×480, instead of lower down, near the chart's
+  caption.
 - `sop login` shows the address to open by hand as soon as it starts, even
   when its output goes through a pipe, such as an agent running it in the
   background.
