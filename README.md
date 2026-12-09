@@ -1,15 +1,22 @@
 # Stats on Paper
 
-Put your WordPress.com or Jetpack site's stats on an e-ink display.
+Put your WordPress.com or Jetpack site's stats on a TRMNL, or another e-ink
+display.
 
-![Sample dashboard rendered for an 800×480 Spectra 6 panel](assets/previews/impression-7in3.png)
+![Today's views and visitors over a 30-day chart, as a TRMNL OG with red and yellow inks shows them](assets/previews/trmnl-bwry.png)
 
-After a one-time `sop login`, five commands do the work. Each is
-useful on its own, so you can stop wherever you like:
+On a TRMNL, a setup has three parts: a login for your site, TRMNL's Webhook
+Image plugin, and an hourly schedule that has your Mac or Linux computer send
+a fresh picture every hour. TRMNL shows the last picture it was sent, so the
+schedule is what keeps the numbers current.
+
+After a one-time `sop login`, these commands do the work. Each is useful on
+its own, so you can stop wherever you like:
 
 - `sop fetch` prints your stats as JSON;
 - `sop render` turns that JSON into a PNG at the panel's exact size;
 - `sop push` sends that PNG to your TRMNL, with nothing exposed to the internet;
+- `sop schedule` has this computer run `sop push` every hour;
 - `sop display` pushes the PNG to a panel plugged into this machine;
 - `sop serve` publishes the JSON and the PNG over HTTP for another device to
   poll.
@@ -17,9 +24,11 @@ useful on its own, so you can stop wherever you like:
 Only `display` needs a panel wired to this machine. Everything else runs on a
 laptop.
 
-> **Status:** early release. Fetching, rendering, and serving are tested. The
-> Inky and Waveshare drivers exist but have not yet been run against a physical
-> panel from this repository.
+> **Status:** early release. Fetching, rendering, and serving are tested. A
+> TRMNL OG with red and yellow inks shows `sop push`'s picture as drawn; the
+> other TRMNL models have not been tried yet. The Inky and Waveshare drivers
+> exist but have not yet been run against a physical panel from this
+> repository.
 
 ## Set it up with an AI agent
 
@@ -30,16 +39,19 @@ you. Give it this prompt:
 > WordPress.com site's stats show on my TRMNL. Read the repository's AGENTS.md
 > first and follow it.
 
-The agent runs the commands. You sign in, approve access, and paste two
-secrets into a file, in your own browser and editor. `uv run sop check` shows
-both of you what is left.
+The agent runs the commands. You sign in, approve access, add the TRMNL
+plugin, and paste two secrets into a file, in your own browser and editor.
+With your OK, the agent then sets up the hourly schedule. `uv run sop check`
+shows both of you what is left, and ends with `All set` when it is done.
 
 ## What you need
 
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 - A WordPress.com account that can see the site's stats. Jetpack-connected
   sites count.
-- One of the panels in the table below, if you want to drive one.
+- A TRMNL, and a Mac or Linux computer that is on most of the day to send
+  it a fresh picture every hour. Or one of the other panels in the table
+  below.
 
 ## Install
 
@@ -92,6 +104,37 @@ An app registered with an older version of this guide uses
 `http://localhost/callback`. Add `http://localhost:7670/callback` to its
 redirect URLs, or keep the old one and use `sop login --manual`.
 
+## Show it on a TRMNL
+
+After logging in, two more steps finish the setup.
+[`trmnl/README.md`](trmnl/README.md) walks through both.
+
+1. **Connect the plugin.** In TRMNL, add the Webhook Image plugin. Put its
+   Webhook URL in `.env` as `SOP_TRMNL_WEBHOOK_URL`, and your model as
+   `SOP_PANEL` (`trmnl`, `trmnl-bwry`, or `trmnl-x`). Then send the first
+   picture:
+
+   ```console
+   uv run sop push
+   ```
+
+   This draws the screen for your model and uploads it to the plugin, which
+   shows it exactly as drawn. Nothing has to be reachable from the internet.
+
+2. **Schedule it.** Have this computer send a new picture every hour:
+
+   ```console
+   uv run sop schedule
+   ```
+
+   On a Mac this adds a launchd job, which also sends a picture as soon as
+   the Mac wakes if it slept through the hour. On Linux it adds a line to
+   your crontab. Each run adds a line to `push.log`, and
+   `uv run sop schedule --remove` stops it.
+
+`uv run sop check` lists what is still missing, without printing a secret,
+and ends with `All set` once all three parts are in place.
+
 ## Render a picture
 
 ```console
@@ -112,7 +155,7 @@ command is optional; `render` fetches on its own.
 | `impression-7in3` | 800×480 | Spectra 6 | Inky, untested on hardware |
 | `waveshare-10in3` | 1872×1404 | 4-level grayscale | render only |
 | `trmnl` | 800×480 | black/white | TRMNL OG via `sop push`, untested on a device |
-| `trmnl-bwry` | 800×480 | black/white/red/yellow | TRMNL OG (B/W/R/Y) via `sop push`, untested on a device |
+| `trmnl-bwry` | 800×480 | black/white/red/yellow | TRMNL OG (B/W/R/Y) via `sop push`, shown on a device |
 | `trmnl-x` | 1872×1404 | 16-level grayscale | TRMNL X via `sop push`, untested on a device |
 
 "Render only" means you get a correct image for that panel, but this
@@ -152,18 +195,6 @@ token over plain HTTP to anywhere else.
 
 Set `SOP_PANEL` in `.env` to skip the flag. Run it from cron or a systemd
 timer. The stats are daily totals, so once an hour is plenty.
-
-## Show it on a TRMNL
-
-```console
-uv run sop push
-```
-
-This draws the screen for your TRMNL model (`SOP_PANEL`: `trmnl`,
-`trmnl-bwry`, or `trmnl-x`) and uploads it to TRMNL's Webhook Image plugin,
-which shows it exactly as drawn. Nothing has to be reachable from the
-internet. [`trmnl/README.md`](trmnl/README.md) walks through adding the
-plugin and sending a new picture every hour.
 
 ## Serve it to another device
 

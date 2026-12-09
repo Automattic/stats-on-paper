@@ -3,8 +3,10 @@
 ## Setting up Stats on Paper for someone's TRMNL
 
 The goal: the person's WordPress.com or Jetpack site stats appear on their
-TRMNL and refresh every hour. You do the terminal work. The person does
-everything that needs their accounts, in their own browser.
+TRMNL and refresh every hour. That takes three things: a login for their
+site, the TRMNL plugin's Webhook URL, and the hourly schedule. Setup is done
+when `uv run sop check` ends with `All set`. You do the terminal work. The
+person does everything that needs their accounts, in their own browser.
 
 ### Ground rules
 
@@ -20,8 +22,9 @@ everything that needs their accounts, in their own browser.
   file; run `uv run sop check`, which reports every setting as done or missing
   and never prints a secret.
 - **Ask before** installing anything, which includes uv and the packages
-  `uv sync` downloads into the folder (one question can cover step 1), and
-  before changing their crontab.
+  `uv sync` downloads into the folder, and before adding the hourly schedule
+  (a launchd job on macOS, a crontab line on Linux). One question at the
+  start can cover both: say the schedule is what keeps the screen current.
 - **Use the commands below as written.** Every setting is documented in
   `.env.example`; do not invent others.
 
@@ -37,9 +40,10 @@ everything that needs their accounts, in their own browser.
    | TRMNL X | `trmnl-x` |
 
 3. Whether this computer stays on most of the day. It sends the picture each
-   hour, so while it sleeps or is off the TRMNL keeps the last one and missed
-   hours are not made up. Step 8 says what to tell them. The schedule works
-   on macOS and Linux; Windows is not covered.
+   hour. A Mac that slept through an hour sends one as soon as it wakes; a
+   Linux machine skips it; while the computer is off, the TRMNL keeps the
+   last picture. Step 8 says what to tell them. The schedule works on macOS
+   and Linux; Windows is not covered.
 4. Whether the site sells through WooCommerce. Only a store can show the
    store screen: today's sales, orders, and conversion (orders per
    visitor), over a chart of daily sales. If it is a store, ask which screen
@@ -48,9 +52,9 @@ everything that needs their accounts, in their own browser.
 
 ### Steps
 
-Run `uv run sop check` after each step. It ends with `Ready to push` when
-`sop push` can work. Until then it exits with status 1; that is expected, not
-a failure.
+Run `uv run sop check` after each step. It ends with `Ready to push` once
+`sop push` can work, and with `All set` once the hourly schedule is in too.
+Until `All set` it exits with status 1; that is expected, not a failure.
 
 1. **Get the code.** Check `git --version` and `uv --version`. If uv is
    missing, ask, then install it with
@@ -137,17 +141,21 @@ a failure.
    The TRMNL shows it when it next wakes and reaches the plugin in its
    playlist, which depends on the device's refresh rate in TRMNL.
 
-7. **Schedule it (ask first).** From the checkout folder, run the line in step
-   4 of `trmnl/README.md`. It replaces any earlier Stats on Paper line and
-   leaves other cron jobs alone. `crontab -l` then shows it, and `sop check`
-   shows `[x] Hourly schedule`. If they decline, go on to step 8.
+7. **Schedule it.** This is what keeps the screen current: without it the
+   TRMNL shows the step 6 picture for good. If your question at the start did
+   not cover it, ask now. From the checkout folder, run
+   `uv run sop schedule`. On macOS it adds a launchd job, on Linux a crontab
+   line; it replaces any earlier Stats on Paper schedule and leaves other jobs
+   alone. `sop check` then ends with `All set`. If they decline, go on to
+   step 8.
 
 8. **Hand over.** Tell the person the folder it lives in, then:
-   - With the schedule: it pushes at 17 minutes past each hour while the
-     computer is awake, `push.log` in that folder records every run, and
-     `trmnl/README.md` says how to stop it.
-   - Without it: `cd <folder> && uv run sop push` sends a fresh picture, and
-     the line in step 4 of `trmnl/README.md` adds the schedule later.
+   - With the schedule: it pushes at 17 minutes past each hour, and a Mac
+     that slept through one pushes as soon as it wakes. `push.log` in that
+     folder records every run, and `uv run sop schedule --remove` stops it.
+   - Without it: the screen keeps today's first picture.
+     `cd <folder> && uv run sop push` sends a fresh one, and
+     `uv run sop schedule` there adds the schedule later.
    - If the computer is often asleep or off (question 3): the TRMNL keeps the
      last picture until the next push, and the time in its footer shows how
      old the numbers are.

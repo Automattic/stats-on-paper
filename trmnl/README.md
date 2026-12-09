@@ -6,10 +6,20 @@ Jetpack or Parse.ly branding as every other panel this project supports.
 Nothing on your network has to be reachable from the internet, and the device
 needs no code from this repository.
 
-> **Status:** the pictures match each model's published size and inks, and
-> TRMNL's upload API has been followed to the letter, but no TRMNL has shown
-> one yet. Tell us how it goes in an
-> [issue](https://github.com/Automattic/stats-on-paper/issues).
+A working setup has three parts:
+
+1. **A login for your site**, so `sop` can read its stats.
+2. **The Webhook Image plugin's URL**, so `sop` can send the picture.
+3. **An hourly schedule**, so your computer sends a fresh picture every hour.
+   TRMNL shows the last picture it was sent, so without the schedule your
+   screen keeps the first one for good.
+
+`uv run sop check` shows which parts are done, and ends with `All set` once
+all three are.
+
+> **Status:** a TRMNL OG with red and yellow inks shows the picture as drawn.
+> The black-and-white OG and the TRMNL X have not been tried yet. Tell us how
+> it goes in an [issue](https://github.com/Automattic/stats-on-paper/issues).
 
 ![The stats screen as the four-colour TRMNL OG shows it](../assets/previews/trmnl-bwry.png)
 
@@ -19,13 +29,13 @@ needs no code from this repository.
    your site" in the [main README](../README.md). You are ready when
    `uv run sop fetch` prints your numbers.
 2. **A TRMNL**, any model in the table below.
-3. **A computer that is on most of the day.** The screen only changes when
-   that computer sends a new picture. A Mac, a Linux machine, or a Raspberry
-   Pi all work.
+3. **A Mac or Linux computer that is on most of the day.** It sends the
+   picture each hour. A Mac that slept through an hour sends one as soon as it
+   wakes. A Raspberry Pi works too.
 4. **On a Mac, the `stats-on-paper` folder outside Documents, Desktop, and
-   Downloads.** macOS does not let scheduled jobs read those folders, and step
-   4 would fail without telling you. If you cloned it there, move the folder
-   to your home folder, then run `uv sync --locked` inside it.
+   Downloads.** macOS does not let scheduled jobs read those folders, so step
+   4 refuses to set the schedule up there. If you cloned it there, move the
+   folder to your home folder, then run `uv sync --locked` inside it.
 
 | Your TRMNL | `SOP_PANEL` | Picture |
 | --- | --- | --- |
@@ -74,19 +84,21 @@ picture the next time it wakes and reaches this plugin, which depends on the
 refresh rate set for the device in TRMNL. Show it as a full-screen item, not
 inside a mashup, where TRMNL would have to shrink it.
 
-## 4. Keep it up to date
+## 4. Send a new picture every hour
 
-The numbers are daily totals, so a new picture once an hour is plenty. On a
-Mac or Linux machine, run this once, from the `stats-on-paper` folder:
+TRMNL keeps showing the picture from step 2 until it gets another one, while
+today's views and visitors keep growing. So the last step has your computer
+push every hour. From the `stats-on-paper` folder, run:
 
 ```console
-(crontab -l 2>/dev/null | grep -v '# stats-on-paper'; echo "17 * * * * '$PWD/.venv/bin/sop' push >> '$PWD/push.log' 2>&1 # stats-on-paper") | crontab -
+uv run sop schedule
 ```
 
-From then on, your computer sends a new picture at 17 minutes past every hour
-while it is awake. Running the line again replaces the schedule rather than
-adding a second one. If the folder's path contains an apostrophe (`'`) or a
-percent sign (`%`), move the folder first; the schedule cannot run from there.
+On a Mac this adds a launchd job, and on Linux a line in your crontab. Either
+way, your computer sends a new picture at 17 minutes past every hour. A Mac
+that was asleep then sends one as soon as it wakes, after waiting up to two
+minutes for its network. Running the command again replaces the schedule
+rather than adding a second one. `uv run sop check` now ends with `All set`.
 
 Check the first scheduled run: after 17 minutes past the hour, open
 `push.log` in the `stats-on-paper` folder. Its last line should begin with
@@ -96,7 +108,7 @@ file also shows when anything went wrong.
 To stop the schedule:
 
 ```console
-crontab -l | grep -v '# stats-on-paper' | crontab -
+uv run sop schedule --remove
 ```
 
 ## What the screen shows
