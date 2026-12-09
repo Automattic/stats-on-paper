@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import logging
 import sys
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -166,11 +168,13 @@ def _push_error(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> str:
 
 def test_push_uploads_the_frame_for_the_trmnl_model(
     monkeypatch: pytest.MonkeyPatch,
-    snapshot: object,
+    snapshot: StatsSnapshot,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """`sop push` renders the configured TRMNL model fresh and uploads it in
-    that model's own PNG format."""
+    that model's own PNG format, and dates the numbers on the site's clock,
+    as the frame's footer does."""
+    snapshot = replace(snapshot, utc_offset=timedelta(hours=2))
     webhook = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
     monkeypatch.setenv("WPCOM_SITE", "example.com")
     monkeypatch.delenv("SOP_SOURCE", raising=False)
@@ -208,7 +212,7 @@ def test_push_uploads_the_frame_for_the_trmnl_model(
     assert ages == [0, 0, 0], "a push always asks for the latest numbers"
     output = capsys.readouterr().out
     assert "trmnl-bwry" in output
-    assert "numbers from 2026-07-27 12:34 UTC" in output
+    assert "numbers from 2026-07-27 14:34 UTC+2" in output
     assert "0123abcd" not in output
 
 

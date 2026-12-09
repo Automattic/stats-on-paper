@@ -65,7 +65,7 @@ uv run sop push
 ```
 
 It prints something like
-`Sent the trmnl-bwry screen for example.com to TRMNL: numbers from 2026-11-20 13:59 UTC, 3,380 bytes.`
+`Sent the trmnl-bwry screen for example.com to TRMNL: numbers from 2026-11-20 14:59 UTC+1, 3,380 bytes.`
 
 ## 3. See it on the screen
 
@@ -104,14 +104,15 @@ crontab -l | grep -v '# stats-on-paper' | crontab -
 Today's views, visitors, and views per visitor over a chart of the last 30
 days. The TRMNL X adds a row with yesterday's views, today's likes and
 comments, and either today's orders (with `SOP_COMMERCE=true`) or the busiest
-day in the chart. The footer says `Updated 13:59 UTC · 20 Nov`, when `sop`
-fetched those numbers.
+day in the chart. The footer says `Updated 14:59 UTC+1 · 20 Nov`, when `sop`
+fetched those numbers, on your site's clock: the time zone set in its
+WordPress settings, which also decides when its day starts.
 
 If your computer is off or asleep, TRMNL keeps showing the last picture, and
 that time tells you how old it is.
 
 If `sop` cannot reach WordPress.com for more than two hours, it sends the last
-numbers it has and the footer says `Refresh delayed · 13:59 UTC · 20 Nov`
+numbers it has and the footer says `Refresh delayed · 14:59 UTC+1 · 20 Nov`
 instead, still with the time those numbers were fetched. On the four-colour OG
 that warning is red. `push.log` says why: each run that used older numbers
 adds a line starting `WARNING: Could not fetch fresh stats`.

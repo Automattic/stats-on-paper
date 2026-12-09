@@ -34,6 +34,8 @@ def test_the_site_day_and_its_offset_travel_with_the_numbers(
     )
     payload = kathmandu.to_public_json()
     assert (payload["date"], payload["utc_offset"]) == ("2026-07-28", "+05:45")
+    # On the site's clock, so a TRMNL template can print it as it is.
+    assert payload["fetched_at"] == "2026-07-27T18:19:56+05:45"
     assert snapshot_from_public_json(payload) == kathmandu
     assert kathmandu.day_ends_at == datetime(2026, 7, 28, 18, 15, tzinfo=UTC)
 

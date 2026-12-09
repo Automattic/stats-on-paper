@@ -8,7 +8,7 @@ import logging
 import subprocess
 import sys
 from collections.abc import Sequence
-from datetime import UTC
+from datetime import timezone
 from pathlib import Path
 
 from sop.auth import login
@@ -17,6 +17,7 @@ from sop.config import Config, ConfigError, load_config, require
 from sop.http_service import create_app
 from sop.panels.base import open_panel
 from sop.render import render
+from sop.render.format import zone_label
 from sop.render.layout import VIEWS, UnsupportedView
 from sop.render.output import encode_png
 from sop.render.palette import PROFILES, get_profile
@@ -145,10 +146,12 @@ def run(argv: Sequence[str] | None = None) -> int:
         assert image is not None and config.trmnl_webhook_url is not None
         png = encode_png(image, profile)
         push_png(png, config.trmnl_webhook_url)
-        fetched = snapshot.fetched_at.astimezone(UTC)
+        # On the site's clock, as the frame's footer tells it.
+        fetched = snapshot.fetched_at.astimezone(timezone(snapshot.utc_offset))
         print(
             f"Sent the {panel} screen for {snapshot.site.name} to TRMNL: numbers "
-            f"from {fetched:%Y-%m-%d %H:%M} UTC, {len(png):,} bytes."
+            f"from {fetched:%Y-%m-%d %H:%M} {zone_label(snapshot.utc_offset)}, "
+            f"{len(png):,} bytes."
         )
         return 0
 

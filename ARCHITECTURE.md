@@ -62,7 +62,7 @@ remote server.
 
 ## The snapshot
 
-Schema 2 carries: `schema`, `site` (`id`, `name`, `url`), a UTC `fetched_at`,
+Schema 2 carries: `schema`, `site` (`id`, `name`, `url`), `fetched_at`,
 the site's `date` that `today` covers and the `utc_offset` WordPress.com
 counts the site's days in (such as `+02:00`), `today` and `yesterday` totals
 (`views`, `visitors`, `likes`, `comments`), a sorted daily `series` of views
@@ -76,9 +76,10 @@ root keys as template variables, and a second `sop serve` reads the same
 document back with `snapshot_from_public_json()`.
 
 `fetched_at` is the time the fetch started, not a provider timestamp. It is
-what the "Updated 12:34 UTC" footer and the two-hour "Refresh delayed" warning
-are computed from, so a stale snapshot served after a failure must keep its
-original value.
+written on the site's clock, `utc_offset` from UTC, so a TRMNL template can
+print it as it is. It is what the "Updated 14:34 UTC+2" footer and the
+two-hour "Refresh delayed" warning are computed from, so a stale snapshot
+served after a failure must keep its original value.
 
 The parser is strict where a wrong value would draw a lie (negative counts,
 repeated dates, a schema it does not know, `commerce.orders` disagreeing with
@@ -118,14 +119,13 @@ Things learned against the live API that the code depends on:
   a dead login, since the stats calls just worked with it, so it is reported
   as a response error naming `SOP_COMMERCE` and may fall back to the cache.
 
-"Today" is the day WordPress.com names, while `fetched_at` stays UTC. The
-first summary is asked for with no `date`, so WordPress.com answers for the
-site's own today and returns that day in `date`, with `utc_offset` beside it
-(the endpoint's source has returned both since July 2026). Yesterday and the
-orders are then asked for by those dates. No setting on this side can pick
-the wrong day, and a reply without either field fails the fetch. The
-offset also marks the site's midnight, after which a cached snapshot is not
-reused.
+"Today" is the day WordPress.com names. The first summary is asked for with no
+`date`, so WordPress.com answers for the site's own today and returns that day
+in `date`, with `utc_offset` beside it (the endpoint's source has returned
+both since July 2026). Yesterday and the orders are then asked for by those
+dates. No setting on this side can pick the wrong day, and a reply without
+either field fails the fetch. The offset also marks the site's midnight, after
+which a cached snapshot is not reused.
 
 ## Refresh and caching
 
@@ -214,8 +214,9 @@ pushed instead, the reason is logged, so the schedule's log says why.
 The `trmnl/` Liquid templates are a separate, simpler design for TRMNL to draw
 from `/v1/stats.json` when someone polls a public `sop serve`. They print the
 fetch time cut from `fetched_at` with `slice`, so neither Liquid engine's date
-handling can shift it, and decide "Refresh delayed" from `age_seconds` against
-the renderer's two-hour threshold.
+handling can shift it off the site's clock, name that clock from `utc_offset`
+as the PNG footer does, and decide "Refresh delayed" from `age_seconds`
+against the renderer's two-hour threshold.
 
 ## Rendering
 

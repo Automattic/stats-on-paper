@@ -1,7 +1,7 @@
 {%- comment -%}
 Paste this into the plugin's Shared markup box. TRMNL prepends it to every
 view before rendering, so each layout can `{% render "chart", series: series %}`
-and `{% render "freshness", fetched_at: fetched_at, age_seconds: age_seconds %}`.
+and `{% render "freshness", fetched_at: fetched_at, utc_offset: utc_offset, age_seconds: age_seconds %}`.
 The bars use the framework's flex and size classes; only each bar's height is
 inline, because it comes from the data. Placed directly in a `layout--col`,
 `stretch-y` gives the chart whatever height the numbers leave, on every
@@ -29,9 +29,24 @@ it. 7200 seconds is the PNG renderer's AGED_AFTER_SECONDS. Red reaches only
 colour screens; the bit-depth classes keep the warning solid black on grey
 and black-and-white ones, where red would dither.
 {%- endcomment -%}
+{%- comment -%}
+`fetched_at` is on the site's clock, the one its days are counted in, and
+`utc_offset` names it: +10:00 prints as UTC+10, +05:45 as UTC+5:45.
+{%- endcomment -%}
+{%- capture zone -%}
+UTC
+{%- if utc_offset != "+00:00" -%}
+{{ utc_offset | slice: 0, 1 }}{{ utc_offset | slice: 1, 2 | plus: 0 }}
+{%- assign minutes = utc_offset | slice: 4, 2 -%}
+{%- if minutes != "00" -%}:{{ minutes }}{%- endif -%}
+{%- endif -%}
+{%- endcapture -%}
+{%- capture fetched -%}
+{{ fetched_at | slice: 11, 5 }} {{ zone }} · {{ fetched_at | slice: 0, 10 | date: "%-d %b" }}
+{%- endcapture -%}
 {%- if age_seconds > 7200 -%}
-<span class="instance text--red 1bit:text--black 2bit:text--black 4bit:text--black">Refresh delayed · {{ fetched_at | slice: 0, 10 }} {{ fetched_at | slice: 11, 5 }} UTC</span>
+<span class="instance text--red 1bit:text--black 2bit:text--black 4bit:text--black">Refresh delayed · {{ fetched }}</span>
 {%- else -%}
-<span class="instance">Updated {{ fetched_at | slice: 0, 10 }} {{ fetched_at | slice: 11, 5 }} UTC</span>
+<span class="instance">Updated {{ fetched }}</span>
 {%- endif -%}
 {% endtemplate %}

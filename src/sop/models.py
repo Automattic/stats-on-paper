@@ -97,7 +97,7 @@ class StatsSnapshot:
                 "name": self.site.name,
                 "url": self.site.url,
             },
-            "fetched_at": _format_datetime(fetched_at),
+            "fetched_at": _format_datetime(fetched_at, self.utc_offset),
             "age_seconds": age_seconds,
             "date": self.date.isoformat(),
             "utc_offset": _format_utc_offset(self.utc_offset),
@@ -324,5 +324,7 @@ def _datetime(value: object, name: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
-def _format_datetime(value: datetime) -> str:
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+def _format_datetime(value: datetime, offset: timedelta) -> str:
+    """An instant on the site's clock, so a template can print it as it is."""
+
+    return value.astimezone(timezone(offset)).isoformat().replace("+00:00", "Z")
