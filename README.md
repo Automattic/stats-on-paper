@@ -6,9 +6,9 @@ display.
 ![Today's views and visitors over a 30-day chart, as a TRMNL OG with red and yellow inks shows them](assets/previews/trmnl-bwry.png)
 
 On a TRMNL, a setup has three parts: a login for your site, TRMNL's Webhook
-Image plugin, and an hourly schedule that has your Mac or Linux computer send
-a fresh picture every hour. TRMNL shows the last picture it was sent, so the
-schedule is what keeps the numbers current.
+Image plugin, and a schedule that has your Mac or Linux computer send a
+fresh picture every few hours. TRMNL shows the last picture it was sent, so
+the schedule is what keeps the numbers current.
 
 After a one-time `sop login`, these commands do the work. Each is useful on
 its own, so you can stop wherever you like:
@@ -16,7 +16,7 @@ its own, so you can stop wherever you like:
 - `sop fetch` prints your stats as JSON;
 - `sop render` turns that JSON into a PNG at the panel's exact size;
 - `sop push` sends that PNG to your TRMNL, with nothing exposed to the internet;
-- `sop schedule` has this computer run `sop push` every hour;
+- `sop schedule` has this computer run `sop push` every few hours;
 - `sop display` pushes the PNG to a panel plugged into this machine;
 - `sop serve` publishes the JSON and the PNG over HTTP for another device to
   poll.
@@ -41,7 +41,7 @@ you. Give it this prompt:
 
 The agent runs the commands. You sign in, approve access, add the TRMNL
 plugin, and paste two secrets into a file, in your own browser and editor.
-With your OK, the agent then sets up the hourly schedule. `uv run sop check`
+With your OK, the agent then sets up the schedule. `uv run sop check`
 shows both of you what is left, and ends with `All set` when it is done.
 
 ## What you need
@@ -50,8 +50,8 @@ shows both of you what is left, and ends with `All set` when it is done.
 - A WordPress.com account that can see the site's stats. Jetpack-connected
   sites count.
 - A TRMNL, and a Mac or Linux computer that is on most of the day to send
-  it a fresh picture every hour. Or one of the other panels in the table
-  below.
+  it a fresh picture every few hours. Or one of the other panels in the
+  table below.
 
 ## Install
 
@@ -121,15 +121,18 @@ After logging in, two more steps finish the setup.
    This draws the screen for your model and uploads it to the plugin, which
    shows it exactly as drawn. Nothing has to be reachable from the internet.
 
-2. **Schedule it.** Have this computer send a new picture every hour:
+2. **Schedule it.** Have this computer send a new picture every three
+   hours, at 00:17, 03:17, 06:17, and so on:
 
    ```console
    uv run sop schedule
    ```
 
+   `--every` picks another interval, in hours: 1, 2, 3, 4, 6, or 12. The
+   stats are daily counts, so every three hours keeps today's numbers recent.
    On a Mac this adds a launchd job, which also sends a picture as soon as
-   the Mac wakes if it slept through the hour. On Linux it adds a line to
-   your crontab. Each run adds a line to `push.log`, and
+   the Mac wakes if it slept through a push. On Linux it adds a line to your
+   crontab. Each run adds a line to `push.log`, and
    `uv run sop schedule --remove` stops it.
 
 `uv run sop check` lists what is still missing, without printing a secret,

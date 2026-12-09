@@ -55,7 +55,7 @@ remote server.
 | `src/sop/http_service.py` | `/v1/stats.json` and `/v1/screen.png` | A non-loopback bind without `SOP_SERVE_TOKEN` is refused by the CLI. |
 | `src/sop/trmnl.py` | Uploading a frame to a TRMNL Webhook Image plugin | Only a profile in `TRMNL_PANELS` is uploaded. Only a 2xx without an error body counts as delivered, and redirects are never followed. The webhook URL is a credential: `https` only, never in a message, a chained exception, or a urllib3 log line. A scheduled push first waits up to two minutes for TRMNL to be reachable, because a Mac runs the hour it slept through before Wi-Fi is back. |
 | `src/sop/check.py` | `sop check`: what a TRMNL setup still needs | Reports each step as done or missing with the next action, and never prints a credential, so a person or an AI agent can verify a setup without reading `.env`. |
-| `src/sop/schedule.py` | `sop schedule`: the hourly `sop push` | One schedule per computer user: a launchd job on macOS, which runs an hour the Mac slept through once it wakes, or a crontab line on Linux. Other cron jobs are left alone. Folders a job cannot run from (macOS's Documents, Desktop, Downloads; a path cron cannot quote) are refused before anything is written. Tests never call the real `launchctl` or `crontab`. |
+| `src/sop/schedule.py` | `sop schedule`: `sop push` every 1, 2, 3, 4, 6, or 12 hours, 3 by default | One schedule per computer user: a launchd job on macOS, which runs a push the Mac slept through once it wakes, or a crontab line on Linux. The intervals divide the day, so pushes fall at the same times every day. Other cron jobs are left alone. Folders a job cannot run from (macOS's Documents, Desktop, Downloads; a path cron cannot quote) are refused before anything is written. Tests never call the real `launchctl` or `crontab`. |
 | `src/sop/cli.py` | `login`, `check`, `fetch`, `push`, `schedule`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
 | `AGENTS.md` | The runbook an AI agent follows to set up a TRMNL with someone | The person does every account step; secrets go into `.env` by their hand, and progress is read from `sop check`. |
 | `trmnl/` | Liquid layouts for a TRMNL private plugin | Every variable a template reads is proved to exist in `to_public_json()` by `tests/test_trmnl_templates.py`, which also holds the markup to two of TRMNL's recipe lint rules. |
@@ -193,7 +193,8 @@ A fetch whose snapshot cannot be written, on a full or read-only disk, fails
 the command and names the cache path.
 
 Nothing in the code runs on a timer. `sop schedule` asks launchd or cron to
-run `sop push` every hour; for `display` and `serve`, a cron job, systemd
+run `sop push` every few hours, three by default; for `display` and `serve`,
+a cron job, systemd
 timer, or a TRMNL polling the server supplies the cadence.
 
 ## Serving
