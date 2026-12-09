@@ -1,0 +1,20 @@
+name: Stats on Paper
+strategy: polling
+refresh_interval: 60
+polling_verb: get
+polling_url: |-
+  https://public-api.wordpress.com/rest/v1/sites/{{ site }}/stats/visits?unit=day&quantity=30&stat_fields=views,visitors
+  https://public-api.wordpress.com/rest/v1.1/sites/{{ site }}/stats/summary?period=day&num=1
+polling_headers: authorization=Bearer {{ wpcom_token | url_encode }}
+no_screen_padding: 'no'
+dark_mode: 'no'
+custom_fields:
+- keyname: site
+  field_type: string
+  name: Site address
+  description: Your site's address, such as example.com or example.wordpress.com.
+  placeholder: example.com
+- keyname: wpcom_token
+  field_type: password
+  name: WordPress.com access token
+  description: The access token from Stats on Paper's sop login.
