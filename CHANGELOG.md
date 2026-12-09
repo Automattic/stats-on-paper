@@ -42,13 +42,25 @@ All notable changes to this project are recorded here. The format follows
 - `SOP_POLL_INTERVAL_SECONDS` must be at most 7200. The panel marks numbers
   older than two hours "Refresh delayed", so a longer interval showed that
   warning on schedule.
-- The 250×122 footer carries the date with the time, "27 Jul 12:34 UTC", so
-  a frame left from days ago no longer looks like today's.
+- The 250×122 footer carries the date with the time, "27 Jul 14:34 UTC+2",
+  so a frame left from days ago no longer looks like today's.
 - Snapshots no longer carry `all_time`, which was always `null`, and each
   fetch makes one request fewer. The empty `waveshare` extra is gone.
-- Every panel and TRMNL template names the site's day, such as 27 JUL, where
-  it said TODAY, and the day before where it said YESTERDAY. A frame still
-  on e-ink after its day has ended no longer calls itself today's.
+- No panel or TRMNL template says TODAY or YESTERDAY. The footer names the
+  site's day, once, and a figure for the day before names that day beside
+  it, such as ORDERS 26 JUL. A frame still on e-ink after its day has ended
+  no longer calls itself today's.
+- Footers, the TRMNL templates, `sop push`, and the warning about older
+  numbers give the fetch time on the site's clock, such as
+  `Updated 14:34 UTC+2 · 27 Jul`, instead of in UTC, which named the day
+  before beside today's numbers for part of every day at a site east of UTC.
+  The JSON writes `fetched_at` with the site's offset. If you poll
+  `sop serve` with the TRMNL templates, paste them in again: the shared
+  markup now reads `utc_offset`.
+- The marks above the headline figures are gone, and the legend beside the
+  chart is the one key to its bars. Every chart names the series it counts,
+  the 250×122 sparkline ("30 DAYS · VIEWS") and the half-horizontal TRMNL
+  layout ("Daily views") included.
 - The snapshot is schema 2. It adds the site's `date` that `today` covers
   and the `utc_offset` WordPress.com counts the site's days in, such as
   `+02:00`. A `sop` reading from another `sop serve` needs the same version
