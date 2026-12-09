@@ -111,6 +111,10 @@ All notable changes to this project are recorded here. The format follows
   palette needs, the same bytes `sop push` uploads.
 - A mistyped `SOP_VIEW` is reported before fetching, without the commerce
   hint.
+- A `WPCOM_SITE` pasted as an address, such as `https://example.com`, is
+  refused with the form it takes. `sop check` called it done, but the
+  login's check of the granted site could not match it, and the frame's
+  header would read "https".
 - A snapshot fetched late in the evening is no longer reused after the
   site's midnight, where it showed the day that had ended under TODAY.
 - A fetch that crosses the site's midnight no longer charts the new day's

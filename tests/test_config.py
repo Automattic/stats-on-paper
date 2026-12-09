@@ -67,6 +67,10 @@ def test_invalid_values_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
             "WPCOM_SCOPE must be 'stats', 'site', or 'global'",
         ),
         ("SOP_SERIES_DAYS", "many", "SOP_SERIES_DAYS must be a whole number"),
+        # A pasted address would fail the login's site check and head every
+        # frame with "https".
+        ("WPCOM_SITE", "https://example.com", "WPCOM_SITE is the site's address"),
+        ("WPCOM_SITE", "example.com/", "WPCOM_SITE is the site's address"),
     ):
         monkeypatch.setenv(name, value)
         with pytest.raises(ConfigError, match=message):

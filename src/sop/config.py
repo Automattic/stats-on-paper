@@ -153,6 +153,13 @@ def load_config() -> Config:
     source: Literal["direct", "url"] = "url" if source_value == "url" else "direct"
 
     site = _optional("WPCOM_SITE")
+    if site and "/" in site:
+        # A pasted address fails the login's site check and heads every frame
+        # with "https".
+        raise ConfigError(
+            "WPCOM_SITE is the site's address alone, such as example.com or "
+            "example.wordpress.com, without https:// or a slash."
+        )
     token_path, shared_token_path = _token_paths(site, oauth_scope)
 
     config = Config(
