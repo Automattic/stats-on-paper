@@ -123,8 +123,7 @@ def _draw_compact(
         min_size=24,
         max_width=chart_left - margin - 8,
     )
-    today = day_label(snapshot.date)
-    draw.text((margin, 20), f"VIEWS {today}", fill=colors.muted, font=label_font)
+    draw.text((margin, 20), "VIEWS", fill=colors.muted, font=label_font)
     draw.text((margin - 2, 28), views, fill=colors.ink, font=hero_font)
 
     drawn = bar_sparkline(
@@ -142,7 +141,7 @@ def _draw_compact(
         font=label_font,
     )
 
-    draw.text((margin, 76), f"VISITORS {today}", fill=colors.muted, font=label_font)
+    draw.text((margin, 76), "VISITORS", fill=colors.muted, font=label_font)
     _draw_secondary_count(
         draw, right, snapshot.today.visitors, secondary_font, colors.ink
     )
@@ -240,8 +239,7 @@ def _draw_commerce_compact(
         min_size=24,
         max_width=chart_left - margin - 8,
     )
-    today = day_label(snapshot.date)
-    draw.text((margin, 20), f"ORDERS {today}", fill=colors.muted, font=label_font)
+    draw.text((margin, 20), "ORDERS", fill=colors.muted, font=label_font)
     draw.text((margin - 2, 28), orders, fill=colors.ink, font=hero_font)
 
     drawn = bar_sparkline(
@@ -259,7 +257,7 @@ def _draw_commerce_compact(
         font=label_font,
     )
 
-    draw.text((margin, 76), f"VIEWS {today}", fill=colors.muted, font=label_font)
+    draw.text((margin, 76), "VIEWS", fill=colors.muted, font=label_font)
     _draw_secondary_count(draw, right, snapshot.today.views, secondary_font, colors.ink)
 
 
@@ -373,14 +371,13 @@ def _draw_large_chrome(
     colors: LayoutColors,
     profile: PanelProfile,
 ) -> None:
-    """Site identity, the period marker, and the footer, for any large view."""
+    """Site identity and the footer, which names the day, for any large view."""
 
     width, height = profile.size
     scale = min(width / 800, height / 480)
     margin = round(32 * scale)
     right = width - margin
     domain_font = load_font("bold", max(14, round(20 * scale)))
-    period_font = load_font("regular", max(13, round(16 * scale)))
     footer_font = load_font("bold", max(12, round(16 * scale)))
     timestamp_font = load_font("regular", max(11, round(15 * scale)))
 
@@ -391,18 +388,10 @@ def _draw_large_chrome(
             draw,
             site_domain(snapshot.site.url, fallback=snapshot.site.name),
             domain_font,
-            round((right - margin) * 0.72),
+            right - margin,
         ),
         fill=colors.ink,
         font=domain_font,
-    )
-    draw_right_text(
-        draw,
-        right,
-        header_y,
-        day_label(snapshot.date),
-        font=period_font,
-        fill=colors.muted,
     )
 
     footer_top = round(height * (0.925 if height >= 900 else 0.90))
@@ -458,15 +447,14 @@ def _draw_commerce_large(
 
     _draw_large_chrome(image, draw, snapshot, age_seconds, colors, profile)
 
-    today = day_label(snapshot.date)
     yesterday = day_label(snapshot.date - timedelta(days=1))
     for index, (column, (label, value)) in enumerate(
         zip(
             _metric_columns(margin, right, scale),
             (
-                (f"ORDERS {today}", commerce.orders),
+                ("ORDERS", commerce.orders),
                 (f"ORDERS {yesterday}", _orders_yesterday(snapshot, commerce)),
-                (f"VIEWS {today}", snapshot.today.views),
+                ("VIEWS", snapshot.today.views),
             ),
             strict=True,
         )
@@ -515,10 +503,10 @@ def _draw_commerce_large(
         _draw_detail_rail(
             draw,
             [
-                (f"VIEWS {today}", snapshot.today.views),
-                (f"VISITORS {today}", snapshot.today.visitors),
-                (f"LIKES {today}", snapshot.today.likes),
-                (f"COMMENTS {today}", snapshot.today.comments),
+                ("VIEWS", snapshot.today.views),
+                ("VISITORS", snapshot.today.visitors),
+                ("LIKES", snapshot.today.likes),
+                ("COMMENTS", snapshot.today.comments),
             ],
             colors,
             margin,
@@ -668,21 +656,20 @@ def _rail_details(
     views = [point.views for point in drawn]
     average = round(sum(views) / len(views)) if views else None
     high = max(views, default=None)
-    today = day_label(snapshot.date)
     yesterday = (
         f"VIEWS {day_label(snapshot.date - timedelta(days=1))}",
         snapshot.yesterday.views,
     )
     if provider(snapshot.source) == "jetpack":
         fourth = (
-            (f"ORDERS {today}", snapshot.commerce.orders)
+            ("ORDERS", snapshot.commerce.orders)
             if snapshot.commerce
             else ("PERIOD HIGH", high)
         )
         return [
             yesterday,
-            (f"LIKES {today}", snapshot.today.likes),
-            (f"COMMENTS {today}", snapshot.today.comments),
+            ("LIKES", snapshot.today.likes),
+            ("COMMENTS", snapshot.today.comments),
             fourth,
         ]
     return [

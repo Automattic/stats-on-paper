@@ -207,7 +207,7 @@ because it may quote the URL.
 When pushes stop, TRMNL keeps showing the last picture, so the footer names
 the fetch time even when it says "Refresh delayed": a relative "3 hr old"
 would still say so days later. Every footer carries the date as well as the
-time, the 250x122 one too, or a frame from days ago would look like today's.
+time, the 250x122 one too: it is the frame's only date.
 When a fetch fails and an older snapshot is
 pushed instead, the reason is logged, so the schedule's log says why.
 
@@ -241,11 +241,12 @@ only the days the chart actually drew, and show "—" rather than a measured
 zero when it drew none; for WordPress.com, yesterday's views and today's
 likes and comments take three of its four cells.
 
-No frame says TODAY or YESTERDAY. E-ink keeps the last frame when the
-schedule stops, so each label names the day instead: the snapshot's `date`
-("27 JUL" in the large header and beside each figure on compact panels),
-or the day before it. The TRMNL templates do the same with Liquid's `date`
-filter.
+No frame says TODAY or YESTERDAY: e-ink keeps the last frame when the
+schedule stops. The site's day is named once, in the footer, which tells the
+fetch time on the site's clock, so its date is the day the figures cover. A
+figure for another day names that day beside it ("ORDERS 26 JUL", "VIEWS
+26 JUL"). The TRMNL templates follow the same rule. The chart's legend is
+the only key to its bars: the headline figures are a label over a value.
 
 Charts tell the truth about counts. The axis starts at zero, because a
 floating baseline turns an ordinary week into a collapse and a recovery. A
@@ -289,7 +290,7 @@ display` as experimental until this section changes.
   Failing loudly beats publishing a plausible lie.
 - Never rewrite `fetched_at` when serving cached data after a failure.
 - Never work out the site's day on this side, and never draw it as TODAY:
-  WordPress.com names it, and the snapshot's `date` carries it to the frame.
+  WordPress.com names it, and `utc_offset` puts the footer on its clock.
 - Never hide a 401 or 403 behind the cache.
 - Never let the renderer read configuration, the network, or hardware.
 - Never make importing `sop` require GPIO or a vendor driver.

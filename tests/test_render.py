@@ -749,13 +749,13 @@ def test_an_empty_chart_never_claims_a_measured_high_or_average(
         render(replace(empty, source=source), PROFILES["trmnl-x"])
 
 
-def test_frames_name_the_sites_day_instead_of_today(
+def test_a_frame_names_its_day_once_in_the_footer(
     snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """E-ink keeps the last frame when the schedule stops, and a frame that
-    says TODAY keeps saying it about a day that has ended. Each frame names
-    the site's day instead: the one WordPress.com named, here the 28th at
-    UTC+12, not the 27th of the UTC fetch time."""
+    """E-ink keeps the last frame when the schedule stops, so no frame says
+    TODAY or YESTERDAY. The site's day is named once, in the footer, on the
+    site's clock: here the 28th at UTC+12, not the 27th of the UTC fetch
+    time. A figure for any other day names that day beside it."""
     on_the_28th = replace(
         snapshot, date=date(2026, 7, 28), utc_offset=timedelta(hours=12)
     )
@@ -775,19 +775,17 @@ def test_frames_name_the_sites_day_instead_of_today(
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
     for panel in ("waveshare-2in13", "trmnl", "waveshare-10in3"):
         for view in ("stats", "commerce"):
-            render(on_the_28th, PROFILES[panel], view=view)
+            drawn.clear()
+            render(on_the_28th, PROFILES[panel], view=view, now=snapshot.fetched_at)
 
-    assert not [text for text in drawn if "TODAY" in text or "YESTERDAY" in text]
-    assert {
-        "VIEWS 28 JUL",
-        "VISITORS 28 JUL",
-        "ORDERS 28 JUL",
-        "28 JUL",
-        "ORDERS 27 JUL",
-        "VIEWS 27 JUL",
-        "LIKES 28 JUL",
-        "COMMENTS 28 JUL",
-    } <= set(drawn)
+            assert not [text for text in drawn if "TODAY" in text]
+            named = [text for text in drawn if "28 JUL" in text.upper()]
+            assert len(named) == 1, (panel, view, named)
+            assert named[0].startswith(("Updated 00:34 UTC+12 · 28 Jul", "28 Jul"))
+            if view == "commerce" and panel != "waveshare-2in13":
+                assert {"ORDERS", "ORDERS 27 JUL", "VIEWS"} <= set(drawn)
+            if view == "stats" and panel == "waveshare-10in3":
+                assert {"VIEWS 27 JUL", "LIKES", "COMMENTS", "ORDERS"} <= set(drawn)
 
 
 def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) -> None:
