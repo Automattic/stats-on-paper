@@ -37,7 +37,7 @@ def test_client_uses_bearer_and_endpoint_params() -> None:
     )
     client = StatsClient(token="secret", site="example.com", session=session)
 
-    client.visits(quantity=30)
+    client.visits(date="2026-07-27", quantity=30)
 
     assert session.headers["Authorization"] == "Bearer secret"
     session.get.assert_called_once_with(
@@ -45,6 +45,7 @@ def test_client_uses_bearer_and_endpoint_params() -> None:
         params={
             "unit": "day",
             "quantity": 30,
+            "date": "2026-07-27",
             "stat_fields": "views,visitors",
         },
         timeout=20,
@@ -121,7 +122,7 @@ def test_client_retries_server_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     client = StatsClient(token="token", site="example.com", session=session)
 
     with pytest.raises(TransientClientError):
-        client.visits(quantity=30)
+        client.visits(date="2026-07-27", quantity=30)
 
     assert session.get.call_count == 3
 

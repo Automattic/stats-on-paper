@@ -77,7 +77,14 @@ class StatsClient:
             f"{API_BASE_URL}/sites/{self.site}/stats/summary", params=params
         )
 
-    def visits(self, *, quantity: int) -> dict[str, Any]:
+    def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
+        """Daily views and visitors for `quantity` days ending on `date`.
+
+        WordPress.com's code includes `date` as the last row, whatever its
+        docs say of "visits earlier than" it. Without `date`, the series
+        would end on whichever day the site is on when this request lands,
+        which may be after the day the summary named.
+        """
         # The visits endpoint must stay on API v1: WordPress.com rejects the
         # v1.1 form for tokens that carry only the narrow `stats` scope.
         return self._get(
@@ -85,6 +92,7 @@ class StatsClient:
             params={
                 "unit": "day",
                 "quantity": quantity,
+                "date": date,
                 "stat_fields": "views,visitors",
             },
         )

@@ -97,7 +97,8 @@ def test_snapshot_assembly_uses_site_dates(fixture_dir: Path, tmp_path: Path) ->
             assert date == "2026-07-26"
             return load_fixture(fixture_dir, "summary-yesterday.json")
 
-        def visits(self, *, quantity: int) -> dict[str, Any]:
+        def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
+            assert date == "2026-07-27"
             assert quantity == 30
             return load_fixture(fixture_dir, "visits.json")
 
@@ -221,7 +222,7 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
         def summary(self, *, date: str | None = None) -> dict[str, Any]:
             return load_fixture(fixture_dir, "summary-today.json")
 
-        def visits(self, *, quantity: int) -> dict[str, Any]:
+        def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
             return load_fixture(fixture_dir, "visits.json")
 
         def commerce_orders(self, *, date: str, quantity: int) -> dict[str, Any]:
@@ -282,7 +283,9 @@ def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:
     """Asked for no day, WordPress.com answers for the site's own today and
     names it, with the offset it counts the site's days in. At 22:30 UTC a
     site at UTC+3 is already on the 28th: its numbers and orders are the
-    28th's, with no setting on this side to get wrong."""
+    28th's, with no setting on this side to get wrong. The chart is asked to
+    end on that day too, so a fetch that crosses the site's midnight cannot
+    draw the next day's bar under this day's figures."""
     asked: list[str | None] = []
     views = {"2026-07-28": 12, "2026-07-27": 1842}
 
@@ -300,7 +303,8 @@ def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:
                 "comments": 0,
             }
 
-        def visits(self, *, quantity: int) -> dict[str, Any]:
+        def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
+            asked.append(f"visits {date}")
             return {
                 "fields": ["period", "views", "visitors"],
                 "data": [["2026-07-27", 1842, 1206], ["2026-07-28", 12, 5]],
@@ -322,7 +326,7 @@ def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:
         site=site,
         now=now,
     )
-    assert asked == [None, "2026-07-27", "orders 2026-07-28"]
+    assert asked == [None, "2026-07-27", "visits 2026-07-28", "orders 2026-07-28"]
     assert (snapshot.today.views, snapshot.yesterday.views) == (12, 1842)
     assert (snapshot.date, snapshot.utc_offset) == (
         date(2026, 7, 28),

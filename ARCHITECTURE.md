@@ -93,13 +93,19 @@ unknown source renders with neutral branding.
 | Purpose | Request |
 | --- | --- |
 | Today and yesterday | `GET /rest/v1.1/sites/{site}/stats/summary?period=day&num=1&date=YYYY-MM-DD`, once per day |
-| Daily trend | `GET /rest/v1/sites/{site}/stats/visits?unit=day&quantity=N&stat_fields=views,visitors` |
+| Daily trend | `GET /rest/v1/sites/{site}/stats/visits?unit=day&quantity=N&date=YYYY-MM-DD&stat_fields=views,visitors` |
 | Orders (optional) | `GET /wpcom/v2/sites/{site}/stats/orders?unit=day&quantity=N&date=YYYY-MM-DD&stat_fields=orders,total_sales,currency` |
 
 Things learned against the live API that the code depends on:
 
 - The visits endpoint must stay on API v1. Version 1.1 rejects tokens that
   carry only the `stats` scope. Its periods are plain `YYYY-MM-DD`.
+- Every call after the first summary is pinned to the day that summary
+  returned: yesterday's summary asks for the day before it, and the visits and
+  orders series end on it. The visits series ends on its `date`, that day
+  included (read in `wp-content/mu-plugins/stats.php`, though the docs say
+  "earlier than"), so a fetch that crosses the site's midnight cannot chart
+  the next day under this day's figures.
 - The summary reply carries a root-level `utc_offset` beside `date` and the
   counts.
 - `GET /sites/{site}` needs the `sites` scope, which a `stats` token does not

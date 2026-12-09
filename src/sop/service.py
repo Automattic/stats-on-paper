@@ -250,7 +250,9 @@ def snapshot_from_client(
 
     today = parse_summary(today_payload)
     yesterday = parse_summary(client.summary(date=site_yesterday.isoformat()))
-    series = parse_visits(client.visits(quantity=config.series_days))
+    series = parse_visits(
+        client.visits(date=site_today.isoformat(), quantity=config.series_days)
+    )
 
     commerce: Commerce | None = None
     if config.commerce:
