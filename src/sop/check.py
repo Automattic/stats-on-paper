@@ -87,6 +87,13 @@ def _login(config: Config) -> Step:
     except AuthError:
         return Step("WordPress.com login", False, todo)
     site = config.site or ""
+    if payload.get("scope") == "stats" and config.oauth_scope != "stats":
+        return Step(
+            "WordPress.com login",
+            False,
+            "The saved token reads only stats, not the login "
+            f"WPCOM_SCOPE={config.oauth_scope} asks for. {todo}",
+        )
     if (
         payload.get("scope") == "global"
         or payload.get("verified_site") == site
@@ -124,36 +131,50 @@ def _model(config: Config) -> Step:
 
 def _screen(config: Config) -> Step:
     """Which screen a push draws. Only some sites are stores, so it is the
-    person's choice, and the store screen needs the store's data fetched."""
+    person's choice, and the store screen needs the store's data fetched.
+    Fetching it needs a login that may read it on either screen:
+    WordPress.com's orders endpoint refuses a login that reads only stats."""
 
+    # The sop serve a second sop reads from does the fetching, with its own
+    # settings.
+    fetching = (
+        "if the sop serve it reads from fetches with SOP_COMMERCE=true and "
+        "WPCOM_SCOPE=site"
+        if config.source == "url"
+        else "with SOP_COMMERCE=true and WPCOM_SCOPE=site"
+    )
+    if config.view not in {"stats", "commerce"}:
+        return Step(
+            "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
+        )
+    if config.source == "direct" and config.commerce and config.oauth_scope == "stats":
+        return Step(
+            "Screen",
+            False,
+            "SOP_COMMERCE=true fetches the store's orders, which a login that "
+            "reads only stats may not: set WPCOM_SCOPE=site in .env, then run "
+            "`uv run sop login` again. For a site without a WooCommerce store, "
+            "set SOP_COMMERCE=false and SOP_VIEW=stats.",
+        )
     if config.view == "stats":
         return Step(
             "Screen",
             True,
             "traffic: views and visitors. A WooCommerce store can show its "
-            "sales instead with SOP_VIEW=commerce and SOP_COMMERCE=true.",
-        )
-    if config.view != "commerce":
-        return Step(
-            "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
+            f"sales instead with SOP_VIEW=commerce, {fetching}.",
         )
     store = "store: sales, orders, and the share of visitors who ordered"
     if config.source == "url":
-        # The sop serve it reads from does the fetching, with its own settings.
+        return Step("Screen", True, f"{store}, {fetching}")
+    if not config.commerce:
         return Step(
             "Screen",
-            True,
-            f"{store}, if the sop serve at {config.source_url} fetches with "
-            "SOP_COMMERCE=true",
+            False,
+            "SOP_VIEW=commerce draws the store screen, which needs "
+            "SOP_COMMERCE=true in .env. For a site without a WooCommerce store, "
+            "set SOP_VIEW=stats.",
         )
-    if config.commerce:
-        return Step("Screen", True, store)
-    return Step(
-        "Screen",
-        False,
-        "SOP_VIEW=commerce draws the store screen, which needs SOP_COMMERCE=true "
-        "in .env. For a site without a WooCommerce store, set SOP_VIEW=stats.",
-    )
+    return Step("Screen", True, store)
 
 
 def _schedule(schedule: str | None) -> Step:

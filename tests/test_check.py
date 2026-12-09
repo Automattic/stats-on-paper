@@ -95,8 +95,18 @@ def test_check_says_which_screen_a_push_draws(tmp_path: Path) -> None:
     assert traffic.done and traffic.detail.startswith("traffic")
     assert "SOP_VIEW=commerce" in traffic.detail, "how a store shows its sales"
 
-    store = screen(replace(_complete(tmp_path), view="commerce", commerce=True))
+    store = screen(
+        replace(_complete(tmp_path), view="commerce", commerce=True, oauth_scope="site")
+    )
     assert store.done and store.detail.startswith("store")
+
+    # WordPress.com's orders endpoint refuses a login that may only read
+    # stats, and SOP_COMMERCE=true fetches orders on either screen.
+    for view in ("commerce", "stats"):
+        stats_only = screen(replace(_complete(tmp_path), view=view, commerce=True))
+        assert not stats_only.done, view
+        assert "WPCOM_SCOPE=site" in stats_only.detail
+        assert "sop login" in stats_only.detail
 
     unfetched = screen(replace(_complete(tmp_path), view="commerce"))
     assert not unfetched.done
@@ -112,10 +122,38 @@ def test_check_says_which_screen_a_push_draws(tmp_path: Path) -> None:
         )
     )
     assert upstream.done, "the sop serve it reads from does the fetching"
-    assert "https://stats.example" in upstream.detail
+    assert "sop serve" in upstream.detail
+    assert "stats.example" not in upstream.detail, "the Stats source step names it"
+
+    upstream_traffic = screen(
+        replace(_complete(tmp_path), source="url", source_url="https://stats.example")
+    )
+    assert "sop serve" in upstream_traffic.detail, "where a store's data is fetched"
 
     mistyped = screen(replace(_complete(tmp_path), view="orders"))
     assert not mistyped.done and "stats or commerce" in mistyped.detail
+
+
+def test_a_stats_login_is_not_the_wider_login_asked_for(tmp_path: Path) -> None:
+    """Changing WPCOM_SCOPE does not change the saved token: until `sop login`
+    runs again, the old one still reads only stats."""
+    config = replace(_complete(tmp_path), oauth_scope="site")
+    save_token(
+        {
+            "access_token": "t",
+            "blog_id": 1,
+            "verified_site": "example.com",
+            "scope": "stats",
+        },
+        config.token_path,
+    )
+
+    login = next(
+        s for s in push_setup(config, schedule="") if s.name == "WordPress.com login"
+    )
+
+    assert not login.done
+    assert "WPCOM_SCOPE=site" in login.detail and "sop login" in login.detail
 
 
 def test_a_token_for_another_site_is_not_a_login(tmp_path: Path) -> None:

@@ -52,13 +52,20 @@ def test_each_site_keeps_its_own_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WPCOM_SITE", "data.blog")
     assert load_config().token_path == tokens / "token-data.blog.json"
 
+    monkeypatch.setenv("WPCOM_SCOPE", "site")
+    assert load_config().token_path == tokens / "token-data.blog.json"
+
     monkeypatch.setenv("WPCOM_SCOPE", "global")
     assert load_config().token_path == tokens / "token.json"
 
 
 def test_invalid_values_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value, message in (
-        ("WPCOM_SCOPE", "everything", "WPCOM_SCOPE must be 'stats' or 'global'"),
+        (
+            "WPCOM_SCOPE",
+            "everything",
+            "WPCOM_SCOPE must be 'stats', 'site', or 'global'",
+        ),
         ("SOP_SERIES_DAYS", "many", "SOP_SERIES_DAYS must be a whole number"),
     ):
         monkeypatch.setenv(name, value)

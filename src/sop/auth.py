@@ -126,9 +126,11 @@ def granted_blog(payload: Mapping[str, Any]) -> str:
 def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str:
     """Build the authorization URL for the configured scope.
 
-    `stats` requests a least-privilege single-site token and names the blog;
-    `global` requests one token covering every site the account can access,
-    so no blog is named.
+    `stats` requests a least-privilege single-site token and names the blog.
+    `site` requests no scope, which WordPress.com answers with full access to
+    the one site picked, and names the blog: its orders endpoint refuses a
+    stats token. `global` requests one token covering every site the account
+    can access, so no blog is named.
     """
 
     if not config.client_id:
@@ -137,12 +139,15 @@ def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str
         "client_id": config.client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": config.oauth_scope,
         "state": state,
     }
+    if config.oauth_scope != "site":
+        query["scope"] = config.oauth_scope
     if config.oauth_scope != "global":
         if not config.site:
-            raise AuthError("OAuth login requires WPCOM_SITE for a stats token.")
+            raise AuthError(
+                f"OAuth login requires WPCOM_SITE for a {config.oauth_scope} token."
+            )
         query["blog"] = config.site
     return f"{AUTHORIZE_URL}?{urlencode(query)}"
 

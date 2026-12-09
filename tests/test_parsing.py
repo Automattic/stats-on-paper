@@ -203,8 +203,8 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     """SOP_COMMERCE=true asks for orders, so a fetch that cannot read them
     fails as a whole, and the last snapshot, orders included, is shown with
     its own age. A login refused for orders alone is not a dead login: the
-    stats calls just worked with it, so the error names SOP_COMMERCE rather
-    than `sop login`, and the cache may still answer."""
+    stats calls just worked with it, and it may read only stats, so the error
+    says how to log in for the store, or to turn the store off."""
 
     class OrdersFail:
         def __init__(self, error: Exception) -> None:
@@ -237,16 +237,15 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     refused = AuthenticationError(
         "WordPress.com rejected the token (403). Run `sop login` again."
     )
-    with pytest.raises(ResponseError, match="SOP_COMMERCE=false") as raised:
+    with pytest.raises(ResponseError, match="WPCOM_SCOPE=site") as raised:
         snapshot_from_client(
             OrdersFail(refused),  # type: ignore[arg-type]
             config=_config(tmp_path),
             site=site,
             now=now,
         )
-    assert "sop login" not in str(raised.value), (
-        "the login works; it cannot read orders"
-    )
+    assert "sop login" in str(raised.value), "a stats-only login reads no orders"
+    assert "SOP_COMMERCE=false" in str(raised.value), "the way out without a store"
 
     # A site with no store, or none this login may read, says which setting
     # to change rather than looking like an outage.

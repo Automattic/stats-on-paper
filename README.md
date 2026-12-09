@@ -81,6 +81,10 @@ default `~/.config/sop/token-<your site>.json`, so each site keeps its own).
 The token is stored with private file permissions and grants stats access to
 that one site only.
 
+The store screen needs more: WordPress.com shares a store's orders only with
+a login that has full access to the site. Set `WPCOM_SCOPE=site` before
+logging in to ask for that, for the one site.
+
 For one login that covers several sites, set `WPCOM_SCOPE=global` before
 logging in. You can then change `WPCOM_SITE` without logging in again.
 
@@ -120,7 +124,8 @@ There are two screens. `stats` (the default) shows today's views and visitors
 over a daily chart. `commerce` shows today's sales, in the store's currency,
 and orders over a daily sales chart. On panels of 600×400 and up, `stats`
 also shows views per visitor and `commerce` the share of today's visitors who
-ordered. `commerce` needs `SOP_COMMERCE=true` and a WooCommerce store.
+ordered. `commerce` needs a WooCommerce store, `SOP_COMMERCE=true`, and a
+login made with `WPCOM_SCOPE=site`.
 
 ```console
 uv run sop render --view commerce --panel impression-7in3 -o store.png
@@ -187,7 +192,7 @@ The ones you are most likely to touch:
 | `SOP_VIEW` | `stats` or `commerce` | `stats` |
 | `SOP_SERIES_DAYS` | How many daily points to fetch | `30` |
 | `SOP_POLL_INTERVAL_SECONDS` | How long a fetched snapshot is reused | `3600` |
-| `SOP_COMMERCE` | Also fetch WooCommerce orders and sales | `false` |
+| `SOP_COMMERCE` | Also fetch WooCommerce orders and sales; needs `WPCOM_SCOPE=site` | `false` |
 | `SOP_TOKEN_PATH` | Where the login token lives | `~/.config/sop/token-<site>.json`, or `token.json` with `WPCOM_SCOPE=global` |
 
 ## If something goes wrong
@@ -198,6 +203,7 @@ The ones you are most likely to touch:
 | `No token found at ...` | Run `uv run sop login`, or point `SOP_TOKEN_PATH` at the token you meant. |
 | `Panel '...' is render-only and has no local driver` | Use `render` for the PNG, or `sop push` to a TRMNL. |
 | `This snapshot has no commerce data` | Set `SOP_COMMERCE=true` where `fetch` runs, then run `uv run sop fetch` once to replace the cached snapshot. |
+| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
 | `WordPress.com has no store data this login may read` | If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` as its administrator or shop manager. |
 | The footer says `Refresh delayed` (on 250×122 panels, the fetch date and time in bold) | The last successful fetch was over two hours ago. Run `uv run sop fetch` to see the error, or delete your site's `snapshot-*.json` in `~/.cache/sop/` first. |
 

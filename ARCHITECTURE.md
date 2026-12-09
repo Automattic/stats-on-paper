@@ -118,8 +118,15 @@ Things learned against the live API that the code depends on:
 - With `SOP_COMMERCE=true`, any orders failure fails the whole fetch, and the
   last snapshot is used with its own age: a fresh snapshot never silently
   lacks the orders it was asked for. A 401 or 403 on this call alone is not
-  a dead login, since the stats calls just worked with it, so it is reported
-  as a response error naming `SOP_COMMERCE` and may fall back to the cache.
+  a dead login, since the stats calls just worked with it: it is a login
+  that reads only stats, so it is reported as a response error naming
+  `WPCOM_SCOPE=site` and `SOP_COMMERCE`, and may fall back to the cache.
+- The orders route is a wpcom/v2 route that declares no scope, and
+  WordPress.com then requires `global`, so it refuses a `stats` token with a
+  403 (read in `rest-api-plugins/centralized/auth.php`). A token with no
+  scope, which WordPress.com grants for the one site picked, passes;
+  `WPCOM_SCOPE=site` asks for that. Only orders need it, so `stats` stays
+  the default.
 - WooCommerce's stats answer a site with no store data, or none the login may
   read, with codes of their own: `woocommerce_unauthorized_access` (400) and
   `woocommerce_stats_error` (503). Those are answers, not outages, so they

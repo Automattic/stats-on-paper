@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from dotenv import load_dotenv
 
@@ -22,6 +22,11 @@ class ConfigError(ValueError):
     """A configuration value is missing or invalid."""
 
 
+# What `sop login` asks WordPress.com for: one site's stats, full access to
+# one site (which reading a store's orders needs), or every site.
+Scope = Literal["stats", "site", "global"]
+
+
 @dataclass(frozen=True)
 class Config:
     """Configuration read from environment variables and ``.env``."""
@@ -29,7 +34,7 @@ class Config:
     client_id: str | None
     client_secret: str | None
     site: str | None
-    oauth_scope: Literal["stats", "global"]
+    oauth_scope: Scope
     redirect_uri: str
     token_path: Path
     cache_dir: Path
@@ -112,13 +117,11 @@ def site_key(site: str) -> str:
     return f"{safe}-{sha256(name.encode('utf-8')).hexdigest()[:8]}"
 
 
-def _token_paths(
-    site: str | None, scope: Literal["stats", "global"]
-) -> tuple[Path, Path | None]:
+def _token_paths(site: str | None, scope: Scope) -> tuple[Path, Path | None]:
     """Where `sop login` saves the token, and the shared file to fall back on.
 
-    A stats token grants one site, so each site gets its own file and two
-    installs on one computer never overwrite each other's login. A global
+    A stats or site token grants one site, so each site gets its own file and
+    two installs on one computer never overwrite each other's login. A global
     token grants every site, so it keeps the one shared file.
     """
 
@@ -138,11 +141,11 @@ def load_config() -> Config:
     load_dotenv()
 
     scope_value = _setting("WPCOM_SCOPE", "stats").lower()
-    if scope_value not in {"stats", "global"}:
-        raise ConfigError("WPCOM_SCOPE must be 'stats' or 'global'. See .env.example.")
-    oauth_scope: Literal["stats", "global"] = (
-        "global" if scope_value == "global" else "stats"
-    )
+    if scope_value not in {"stats", "site", "global"}:
+        raise ConfigError(
+            "WPCOM_SCOPE must be 'stats', 'site', or 'global'. See .env.example."
+        )
+    oauth_scope = cast(Scope, scope_value)
 
     source_value = _setting("SOP_SOURCE", "direct").lower()
     if source_value not in {"direct", "url"}:

@@ -118,7 +118,9 @@ that warning is red. `push.log` says why: each run that used older numbers
 adds a line starting `WARNING: Could not fetch fresh stats`.
 
 If your site sells through WooCommerce, it can show your store instead:
-set `SOP_COMMERCE=true` and `SOP_VIEW=commerce`. The store screen shows
+set `SOP_COMMERCE=true`, `SOP_VIEW=commerce`, and `WPCOM_SCOPE=site`, then
+run `uv run sop login` again. WordPress.com shares a store's orders only
+with a login that has full access to the site. The store screen shows
 today's sales, orders, and the share of today's visitors who ordered, over a
 chart of daily sales. Every other site keeps the traffic screen, the
 default. `uv run sop check` says which screen a push draws.
@@ -138,6 +140,7 @@ most likely to see:
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
 | `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |
 | `No token found at ...` | Run `uv run sop login` from the main README. |
+| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
 | `WordPress.com has no store data this login may read` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` as its administrator or shop manager. |
 
 If the screen looks wrong, for example cut off or in the wrong colours, check

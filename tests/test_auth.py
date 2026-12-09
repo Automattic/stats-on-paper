@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -36,12 +37,12 @@ from sop.service import build_service
 _REAL_CONNECT = socket.socket.connect
 
 
-def _config(scope: str) -> Config:
+def _config(scope: Literal["stats", "site", "global"]) -> Config:
     return Config(
         client_id="146320",
         client_secret="secret",
         site="example.com",
-        oauth_scope="global" if scope == "global" else "stats",
+        oauth_scope=scope,
         redirect_uri="http://localhost/callback",
         token_path=Path("/nonexistent/token.json"),
         cache_dir=Path("/nonexistent"),
@@ -57,18 +58,24 @@ def _config(scope: str) -> Config:
     )
 
 
-def test_global_scope_authorize_url_omits_blog() -> None:
-    url = build_authorize_url(
-        _config("global"), redirect_uri="http://localhost/callback", state="s1"
-    )
-    assert "scope=global" in url
-    assert "blog=" not in url
+def test_each_scope_asks_wordpress_com_for_its_login() -> None:
+    """`stats` asks for one site's stats and `global` for every site, so it
+    names no site. `site` asks for no scope, which WordPress.com answers with
+    full access to the one site picked: the narrowest login its orders
+    endpoint accepts."""
 
-    single = build_authorize_url(
-        _config("stats"), redirect_uri="http://localhost/callback", state="s1"
-    )
-    assert "scope=stats" in single
-    assert "blog=example.com" in single
+    def query(scope: Literal["stats", "site", "global"]) -> dict[str, list[str]]:
+        url = build_authorize_url(
+            _config(scope), redirect_uri="http://localhost/callback", state="s1"
+        )
+        return parse_qs(urlparse(url).query)
+
+    assert query("global")["scope"] == ["global"]
+    assert "blog" not in query("global")
+    assert query("stats")["scope"] == ["stats"]
+    assert query("stats")["blog"] == ["example.com"]
+    assert "scope" not in query("site")
+    assert query("site")["blog"] == ["example.com"]
 
 
 def test_token_file_is_private(tmp_path: object) -> None:

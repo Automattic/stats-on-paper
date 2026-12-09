@@ -69,9 +69,12 @@ a failure.
 
 2. **Fill in the plain settings.** In `.env`, set `WPCOM_SITE` and
    `SOP_PANEL` on their existing lines; do not add second copies. For the
-   store screen (question 4), also set `SOP_COMMERCE=true` and
-   `SOP_VIEW=commerce`. Nothing in `.env` is secret yet, so you can edit it
-   yourself. `sop check` shows the screen it will draw.
+   store screen (question 4), also set `SOP_COMMERCE=true`,
+   `SOP_VIEW=commerce`, and `WPCOM_SCOPE=site`. WordPress.com shares a
+   store's orders only with a login that has full access to the site, so in
+   step 4 its approval page asks for that; tell the person why. Nothing in
+   `.env` is secret yet, so you can edit it yourself. `sop check` shows the
+   screen it will draw.
 
 3. **WordPress.com app (the person).** Ask them to open
    https://developer.wordpress.com/apps/new and create an app. Name,
@@ -95,6 +98,8 @@ a failure.
    `commerce.orders` are the store's.
    - `cannot read stats for ...`: they approved a different site; run
      `uv run sop login` again.
+   - `refused it for orders`: the login reads only stats. Set
+     `WPCOM_SCOPE=site` and run `uv run sop login` again.
    - `has no store data this login may read`: either the site has no
      WooCommerce store, so set `SOP_COMMERCE=false` and `SOP_VIEW=stats`, or
      they approved as someone who does not manage it, so they run

@@ -246,10 +246,14 @@ def snapshot_from_client(
             )
         except AuthenticationError as error:
             # The stats calls just worked with this login, so it is not dead;
-            # it may only read stats. Asking for `sop login` would not help.
+            # WordPress.com's orders endpoint refuses a login that reads only
+            # stats.
             raise ResponseError(
                 "WordPress.com accepted this login for stats but refused it for "
-                "orders. If the site has no store, set SOP_COMMERCE=false."
+                "orders. A login made with WPCOM_SCOPE=stats reads only stats: "
+                "set WPCOM_SCOPE=site in .env and run `sop login` again. If the "
+                "site has no WooCommerce store, set SOP_COMMERCE=false and "
+                "SOP_VIEW=stats instead."
             ) from error
         except NoStoreData as error:
             raise ResponseError(
