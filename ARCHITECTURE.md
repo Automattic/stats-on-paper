@@ -58,7 +58,7 @@ remote server.
 | `src/sop/cli.py` | `login`, `check`, `fetch`, `push`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
 | `AGENTS.md` | The runbook an AI agent follows to set up a TRMNL with someone | The person does every account step; secrets go into `.env` by their hand, and progress is read from `sop check`. |
 | `trmnl/` | Liquid layouts for a TRMNL private plugin | Every variable a template reads is proved to exist in `to_public_json()` by `tests/test_trmnl_templates.py`, which also holds the markup to two of TRMNL's recipe lint rules. |
-| `tests/fixtures/render-hashes.json` | One hash per view and profile | The guard for refactors. Re-record only for an intended visual change, in its own commit. |
+| `tests/fixtures/render-hashes.json` | One hash per view and profile | The guard for refactors. Re-record only for an intended visual change, in the same commit as that change, so every commit passes. |
 
 ## The snapshot
 
@@ -239,7 +239,7 @@ because it may quote the URL.
 When pushes stop, TRMNL keeps showing the last picture, so the footer names
 the fetch time even when it says "Refresh delayed": a relative "3 hr old"
 would still say so days later. Every footer carries the date as well as the
-time, the 250x122 one too: it is the frame's only date.
+time, the 250x122 one too, since no headline carries one.
 When a fetch fails and an older snapshot is
 pushed instead, the reason is logged, so the schedule's log says why.
 
@@ -289,9 +289,11 @@ type, not as fractions of the panel's height, so a panel taller for its width
 gives the extra height to the chart.
 
 No frame says TODAY or YESTERDAY: e-ink keeps the last frame when the schedule
-stops. The site's day is named once, in the footer, which tells the fetch time
-on the site's clock, so its date is the day the figures cover. A figure for
-another day names that day beside it ("VIEWS 26 JUL" on the 1872×1404 rail).
+stops. The site's day is named in the footer, which tells the fetch time on
+the site's clock, so its date is the day the figures cover; no headline names
+it. A chart labels its first and last days on its axis, and the last is that
+day too. A figure for another day names that day beside it ("VIEWS 26 JUL" on
+the 1872×1404 rail).
 The TRMNL templates follow the same rule. Every chart names what its bars
 count beside it, in its caption or its legend, and that is the only key: the
 headline figures are a label over a value.

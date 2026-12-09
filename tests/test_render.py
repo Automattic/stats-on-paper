@@ -54,7 +54,8 @@ def test_every_frame_matches_the_recorded_reference() -> None:
     must leave every hash alone. Along the way it proves each frame's size,
     mode, and that no rendered colour lies outside the panel's palette.
 
-    Re-record only for an intended rendering change, in its own commit:
+    Re-record only for an intended rendering change, in the same commit as
+    that change, so every commit passes on its own:
         uv run python tests/record_render_hashes.py
     """
     path = Path(__file__).parent / "fixtures" / "render-hashes.json"
@@ -783,16 +784,33 @@ def test_an_empty_chart_never_claims_a_measured_high_or_average(
         render(replace(empty, source=source), PROFILES["trmnl-x"])
 
 
-def test_a_frame_names_its_day_once_in_the_footer(
+def test_a_frame_names_its_day_in_the_footer_not_its_headlines(
     snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """E-ink keeps the last frame when the schedule stops, so no frame says
-    TODAY or YESTERDAY. The site's day is named once, in the footer, on the
-    site's clock: here the 28th at UTC+12, not the 27th of the UTC fetch
-    time. A figure for any other day names that day beside it."""
+    TODAY or YESTERDAY. The site's day is named in the footer, on the site's
+    clock: here the 28th at UTC+12, not the 27th of the UTC fetch time. The
+    chart, which ends on that day as every fetch's does, labels it at the end
+    of its axis; no headline names it. A figure for any other day names that
+    day beside it."""
+    next_day = timedelta(days=1)
+    assert snapshot.commerce is not None
     on_the_28th = replace(
-        snapshot, date=date(2026, 7, 28), utc_offset=timedelta(hours=12)
+        snapshot,
+        date=date(2026, 7, 28),
+        utc_offset=timedelta(hours=12),
+        series=[
+            replace(point, date=point.date + next_day) for point in snapshot.series
+        ],
+        commerce=replace(
+            snapshot.commerce,
+            series=[
+                replace(row, date=row.date + next_day)
+                for row in snapshot.commerce.series
+            ],
+        ),
     )
+    assert on_the_28th.series[-1].date == on_the_28th.date
     drawn: list[str] = []
     real_text = ImageDraw.ImageDraw.text
 
@@ -814,8 +832,13 @@ def test_a_frame_names_its_day_once_in_the_footer(
 
             assert not [text for text in drawn if "TODAY" in text]
             named = [text for text in drawn if "28 JUL" in text.upper()]
-            assert len(named) == 1, (panel, view, named)
-            assert named[0].startswith(("Updated 00:34 UTC+12 · 28 Jul", "28 Jul"))
+            footers = [text for text in named if text != "28 Jul"]
+            assert len(footers) == 1, (panel, view, named)
+            assert footers[0].startswith(
+                ("Updated 00:34 UTC+12 · 28 Jul", "28 Jul 00:34 UTC+12")
+            )
+            if panel != "waveshare-2in13":
+                assert "28 Jul" in named, "the chart's last day, on its axis"
             if view == "commerce" and panel != "waveshare-2in13":
                 assert {"SALES", "ORDERS", "CONVERSION"} <= set(drawn)
             if view == "stats" and panel == "waveshare-10in3":
