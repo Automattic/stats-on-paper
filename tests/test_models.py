@@ -92,6 +92,43 @@ def test_commerce_today_must_agree_with_the_series(snapshot: object) -> None:
     with pytest.raises(SnapshotFormatError, match=r"commerce\.orders must equal"):
         snapshot_from_public_json(payload)
 
+    payload = snapshot.to_public_json()
+    payload["commerce"]["sales"] = 1.5
+
+    with pytest.raises(SnapshotFormatError, match=r"commerce\.sales must equal"):
+        snapshot_from_public_json(payload)
+
+
+def test_sales_are_an_amount_in_a_named_currency(snapshot: StatsSnapshot) -> None:
+    """Sales travel as a number with the currency they are counted in, so a
+    reader never has to guess what a figure is worth."""
+    payload = snapshot.to_public_json()
+    assert payload["commerce"]["sales"] == 546.0
+    assert payload["commerce"]["currency"] == "USD"
+    assert payload["commerce"]["series"][1] == {
+        "date": "2026-07-26",
+        "orders": 9,
+        "sales": 371.5,
+    }
+
+    for wrong, problem in (
+        (-1, "must not be negative"),
+        ("546", "must be a number"),
+        (True, "must be a number"),
+    ):
+        broken = snapshot.to_public_json()
+        broken["commerce"]["series"][0]["sales"] = wrong
+        with pytest.raises(
+            SnapshotFormatError, match=rf"commerce\.series\[0\]\.sales {problem}"
+        ):
+            snapshot_from_public_json(broken)
+
+    for code in ("usd", "$", "US", None):
+        broken = snapshot.to_public_json()
+        broken["commerce"]["currency"] = code
+        with pytest.raises(SnapshotFormatError, match=r"commerce\.currency"):
+            snapshot_from_public_json(broken)
+
 
 def test_a_day_may_appear_only_once(snapshot: object) -> None:
     """A repeated date would be drawn as two days and counted as two."""

@@ -53,10 +53,12 @@ def snapshot() -> StatsSnapshot:
         ],
         commerce=Commerce(
             orders=14,
+            sales=546.0,
+            currency="USD",
             series=[
-                DayOrders(date=date(2026, 7, 25), orders=11),
-                DayOrders(date=date(2026, 7, 26), orders=9),
-                DayOrders(date=date(2026, 7, 27), orders=14),
+                DayOrders(date=date(2026, 7, 25), orders=11, sales=429.0),
+                DayOrders(date=date(2026, 7, 26), orders=9, sales=371.5),
+                DayOrders(date=date(2026, 7, 27), orders=14, sales=546.0),
             ],
         ),
         source="wpcom",

@@ -8,6 +8,7 @@ import requests
 from sop.client import (
     API_BASE_URL,
     API_V1_BASE_URL,
+    WPCOM_V2_BASE_URL,
     AuthenticationError,
     ResponseError,
     StatsClient,
@@ -44,6 +45,26 @@ def test_client_uses_bearer_and_endpoint_params() -> None:
             "unit": "day",
             "quantity": 30,
             "stat_fields": "views,visitors",
+        },
+        timeout=20,
+    )
+
+
+def test_the_orders_request_asks_for_sales_and_their_currency() -> None:
+    session = Mock(spec=requests.Session)
+    session.headers = {}
+    session.get.return_value = response(200, {"fields": ["period"], "data": []})
+    client = StatsClient(token="secret", site="example.com", session=session)
+
+    client.commerce_orders(date="2026-07-27", quantity=30)
+
+    session.get.assert_called_once_with(
+        f"{WPCOM_V2_BASE_URL}/sites/example.com/stats/orders",
+        params={
+            "unit": "day",
+            "quantity": 30,
+            "date": "2026-07-27",
+            "stat_fields": "orders,total_sales,currency",
         },
         timeout=20,
     )

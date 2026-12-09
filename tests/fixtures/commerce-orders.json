@@ -7,10 +7,10 @@
   "date": "2026-07-27",
   "unit": "day",
   "quantity": 1,
-  "fields": ["period", "orders"],
+  "fields": ["period", "orders", "total_sales", "currency"],
   "data": [
-    ["2026-07-26", 9],
-    ["2026-07-27", 14]
+    ["2026-07-26", 9, 371.5, "USD"],
+    ["2026-07-27", 14, 546.0, "USD"]
   ]
 }
 

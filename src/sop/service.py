@@ -38,6 +38,7 @@ from sop.models import (
     SnapshotFormatError,
     StatsSnapshot,
     Totals,
+    parse_currency,
     parse_utc_offset,
     snapshot_from_public_json,
     zone_label,
@@ -340,7 +341,7 @@ def parse_visits(payload: dict[str, Any]) -> list[DayPoint]:
 
 
 def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
-    """Parse the daily orders series; today is the row for `expected_date`.
+    """Parse the daily orders and sales; today is the row for `expected_date`.
 
     Rows are sorted by date before that row is taken, mirroring what
     `snapshot_from_client` does for the visits series, so the parser and the
@@ -351,16 +352,24 @@ def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
 
     fields = payload.get("fields")
     data = payload.get("data")
-    if not isinstance(fields, list) or not {"period", "orders"}.issubset(fields):
-        raise ApiShapeError("stats/orders fields must include period and orders.")
+    required = ("period", "orders", "total_sales", "currency")
+    if not isinstance(fields, list) or not set(required).issubset(fields):
+        raise ApiShapeError(
+            "stats/orders fields must include period, orders, total_sales, "
+            "and currency."
+        )
     if not isinstance(data, list) or not data:
         raise ApiShapeError("stats/orders response is missing data.")
-    period_index = fields.index("period")
-    orders_index = fields.index("orders")
+    period_index, orders_index, sales_index, currency_index = (
+        fields.index(field) for field in required
+    )
 
     rows: list[DayOrders] = []
+    currencies: set[str] = set()
     for row_index, row in enumerate(data):
-        if not isinstance(row, list) or len(row) <= max(period_index, orders_index):
+        if not isinstance(row, list) or len(row) <= max(
+            period_index, orders_index, sales_index, currency_index
+        ):
             raise ApiShapeError(
                 f"stats/orders data row {row_index} does not match fields."
             )
@@ -373,11 +382,23 @@ def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
             raise ApiShapeError(
                 f"stats/orders row {row_index} has unknown day {raw_period!r}."
             ) from error
+        try:
+            currencies.add(parse_currency(row[currency_index]))
+        except ValueError as error:
+            raise ApiShapeError(f"stats/orders currency {error}.") from error
         rows.append(
             DayOrders(
                 date=period,
                 orders=_row_integer(row[orders_index], "orders", row_index),
+                sales=_row_amount(row[sales_index], "total_sales", row_index),
             )
+        )
+    if len(currencies) > 1:
+        # WordPress.com stamps every row with the store's one currency; two
+        # would mean sales that cannot be drawn on one axis.
+        raise ApiShapeError(
+            f"stats/orders names more than one currency: "
+            f"{', '.join(sorted(currencies))}."
         )
     _one_row_per_day([row.date for row in rows], endpoint="stats/orders")
     rows.sort(key=lambda row: row.date)
@@ -386,7 +407,12 @@ def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
             f"stats/orders does not cover {expected_date.isoformat()}; "
             f"its latest day is {rows[-1].date.isoformat()}."
         )
-    return Commerce(orders=rows[-1].orders, series=rows)
+    return Commerce(
+        orders=rows[-1].orders,
+        sales=rows[-1].sales,
+        currency=currencies.pop(),
+        series=rows,
+    )
 
 
 def _one_row_per_day(days: list[date], *, endpoint: str) -> None:
@@ -427,6 +453,16 @@ def _integer(payload: dict[str, Any], key: str, *, endpoint: str) -> int:
     if value < 0:
         raise ApiShapeError(f"{endpoint} {key} must not be negative.")
     return value
+
+
+def _row_amount(value: object, field: str, row_index: int) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ApiShapeError(f"API data row {row_index} field {field} is not a number.")
+    if value < 0:
+        raise ApiShapeError(
+            f"API data row {row_index} field {field} must not be negative."
+        )
+    return float(value)
 
 
 def _row_integer(value: object, field: str, row_index: int) -> int:

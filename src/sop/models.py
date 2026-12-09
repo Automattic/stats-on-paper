@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -40,17 +41,24 @@ class SiteRef:
 class DayOrders:
     date: date
     orders: int
+    # What the day's orders came to in the store's currency, with tax and
+    # shipping, before any refund.
+    sales: float
 
 
 @dataclass(frozen=True)
 class Commerce:
-    """Store orders: today's count and the daily series behind it.
+    """Store orders: today's count and sales, the currency the sales are
+    counted in, and the daily series behind them.
 
-    `orders` is today's figure and equals `series[-1].orders` whenever the
-    series is present. The TRMNL templates read it from the wire.
+    `orders` and `sales` are today's figures and equal the last row of
+    `series` whenever the series is present. The TRMNL templates read
+    `orders` from the wire.
     """
 
     orders: int
+    sales: float
+    currency: str
     series: list[DayOrders]
 
 
@@ -120,8 +128,14 @@ class StatsSnapshot:
             "commerce": (
                 {
                     "orders": self.commerce.orders,
+                    "sales": self.commerce.sales,
+                    "currency": self.commerce.currency,
                     "series": [
-                        {"date": row.date.isoformat(), "orders": row.orders}
+                        {
+                            "date": row.date.isoformat(),
+                            "orders": row.orders,
+                            "sales": row.sales,
+                        }
                         for row in self.commerce.series
                     ],
                 }
@@ -180,17 +194,25 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
     commerce = None
     if commerce_raw is not None:
         commerce_data = _mapping(commerce_raw, "commerce")
+        try:
+            currency = parse_currency(commerce_data.get("currency"))
+        except ValueError as error:
+            raise SnapshotFormatError(f"commerce.currency: {error}") from error
         commerce = Commerce(
             orders=_count(commerce_data.get("orders"), "commerce.orders"),
+            sales=_amount(commerce_data.get("sales"), "commerce.sales"),
+            currency=currency,
             series=_order_series(commerce_data.get("series")),
         )
-        if commerce.series and commerce.series[-1].orders != commerce.orders:
-            # Today is stated twice on the wire; the view reads one and the
-            # chart the other, so they may not disagree.
-            raise SnapshotFormatError(
-                f"commerce.orders must equal the last day of commerce.series "
-                f"({commerce.orders} != {commerce.series[-1].orders})"
-            )
+        for name in ("orders", "sales"):
+            stated = getattr(commerce, name)
+            if commerce.series and getattr(commerce.series[-1], name) != stated:
+                # Today is stated twice on the wire; the view reads one and
+                # the chart the other, so they may not disagree.
+                raise SnapshotFormatError(
+                    f"commerce.{name} must equal the last day of commerce.series "
+                    f"({stated} != {getattr(commerce.series[-1], name)})"
+                )
 
     _reject_repeated_days([point.date for point in series], "series")
     return StatsSnapshot(
@@ -223,6 +245,17 @@ def parse_utc_offset(value: object) -> timedelta:
     return -offset if sign == "-" else offset
 
 
+_CURRENCY = re.compile(r"[A-Z]{3}")
+
+
+def parse_currency(value: object) -> str:
+    """A currency as WooCommerce names it: its three-letter code, such as USD."""
+
+    if not isinstance(value, str) or _CURRENCY.fullmatch(value) is None:
+        raise ValueError(f"{value!r} is not a currency code such as USD")
+    return value
+
+
 def zone_label(offset: timedelta) -> str:
     """A UTC offset as people write it: UTC, UTC+10, UTC+5:45, UTC-3."""
 
@@ -251,6 +284,10 @@ def _order_series(value: object) -> list[DayOrders]:
             orders=_count(
                 _mapping(row, f"commerce.series[{index}]").get("orders"),
                 f"commerce.series[{index}].orders",
+            ),
+            sales=_amount(
+                _mapping(row, f"commerce.series[{index}]").get("sales"),
+                f"commerce.series[{index}].sales",
             ),
         )
         for index, row in enumerate(value)
@@ -321,6 +358,20 @@ def _count(value: object, name: str) -> int:
     if count < 0:
         raise SnapshotFormatError(f"{name} must not be negative")
     return count
+
+
+def _amount(value: object, name: str) -> float:
+    """A sales total: like a count, a magnitude, but in currency, with cents."""
+
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not math.isfinite(value)
+    ):
+        raise SnapshotFormatError(f"{name} must be a number")
+    if value < 0:
+        raise SnapshotFormatError(f"{name} must not be negative")
+    return float(value)
 
 
 def _string(value: object, name: str) -> str:

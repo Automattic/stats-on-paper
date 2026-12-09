@@ -508,13 +508,18 @@ def test_a_windowed_render_matches_the_window_rendered_alone(
         for index, day in enumerate(days)
     ]
     orders = [
-        DayOrders(date=day, orders=1 + (index * 7) % 40)
+        DayOrders(date=day, orders=1 + (index * 7) % 40, sales=index * 31.5)
         for index, day in enumerate(days)
     ]
     full_snapshot = replace(
         snapshot,
         series=series,
-        commerce=Commerce(orders=orders[-1].orders, series=orders),
+        commerce=Commerce(
+            orders=orders[-1].orders,
+            sales=orders[-1].sales,
+            currency="USD",
+            series=orders,
+        ),
     )
     windowed = False
     for profile in ("trmnl", "waveshare-10in3"):
@@ -527,7 +532,12 @@ def test_a_windowed_render_matches_the_window_rendered_alone(
             replace(
                 full_snapshot,
                 series=series[-window:],
-                commerce=Commerce(orders=orders[-1].orders, series=orders[-window:]),
+                commerce=Commerce(
+                    orders=orders[-1].orders,
+                    sales=orders[-1].sales,
+                    currency="USD",
+                    series=orders[-window:],
+                ),
             ),
             PROFILES[profile],
             view=view,

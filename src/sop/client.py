@@ -77,7 +77,7 @@ class StatsClient:
                 "unit": "day",
                 "quantity": quantity,
                 "date": date,
-                "stat_fields": "orders",
+                "stat_fields": "orders,total_sales,currency",
             },
         )
 

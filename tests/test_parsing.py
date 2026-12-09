@@ -38,9 +38,11 @@ def test_each_endpoint_parser(fixture_dir: Path) -> None:
     assert [point.views for point in visits] == [1888, 1512, 1630, 1842]
     assert commerce == Commerce(
         orders=14,
+        sales=546.0,
+        currency="USD",
         series=[
-            DayOrders(date=date(2026, 7, 26), orders=9),
-            DayOrders(date=date(2026, 7, 27), orders=14),
+            DayOrders(date=date(2026, 7, 26), orders=9, sales=371.5),
+            DayOrders(date=date(2026, 7, 27), orders=14, sales=546.0),
         ],
     )
 
@@ -146,24 +148,48 @@ def test_commerce_parser_enforces_its_contract() -> None:
     the requested day or repeats a day is a contract violation, not something
     to paper over by taking whatever row came last.
     """
+    fields = ["period", "orders", "total_sales", "currency"]
     unsorted = {
-        "fields": ["period", "orders"],
-        "data": [["2026-07-27", 14], ["2026-07-26", 9]],
+        "fields": fields,
+        "data": [["2026-07-27", 14, 546, "EUR"], ["2026-07-26", 9, 371.5, "EUR"]],
     }
     commerce = parse_commerce(unsorted, expected_date=date(2026, 7, 27))
-    assert commerce.orders == 14
+    assert (commerce.orders, commerce.sales, commerce.currency) == (14, 546, "EUR")
     assert [row.orders for row in commerce.series] == [9, 14]
+    assert [row.sales for row in commerce.series] == [371.5, 546]
 
-    missing_today = {"fields": ["period", "orders"], "data": [["2026-07-26", 9]]}
+    missing_today = {"fields": fields, "data": [["2026-07-26", 9, 371.5, "EUR"]]}
     with pytest.raises(ApiShapeError, match="does not cover 2026-07-27"):
         parse_commerce(missing_today, expected_date=date(2026, 7, 27))
 
     repeated = {
-        "fields": ["period", "orders"],
-        "data": [["2026-07-26", 2], ["2026-07-26", 8], ["2026-07-27", 7]],
+        "fields": fields,
+        "data": [
+            ["2026-07-26", 2, 80, "EUR"],
+            ["2026-07-26", 8, 300, "EUR"],
+            ["2026-07-27", 7, 260, "EUR"],
+        ],
     }
     with pytest.raises(ApiShapeError, match="more than one 2026-07-26"):
         parse_commerce(repeated, expected_date=date(2026, 7, 27))
+
+    # Sales and the currency they are counted in are part of the contract.
+    no_sales = {"fields": ["period", "orders"], "data": [["2026-07-27", 14]]}
+    with pytest.raises(ApiShapeError, match="must include period, orders, total_sales"):
+        parse_commerce(no_sales, expected_date=date(2026, 7, 27))
+    for sales, problem in ((-5, "must not be negative"), ("546", "is not a number")):
+        wrong = {"fields": fields, "data": [["2026-07-27", 14, sales, "EUR"]]}
+        with pytest.raises(ApiShapeError, match=f"total_sales {problem}"):
+            parse_commerce(wrong, expected_date=date(2026, 7, 27))
+    two_currencies = {
+        "fields": fields,
+        "data": [["2026-07-26", 9, 371.5, "EUR"], ["2026-07-27", 14, 546, "USD"]],
+    }
+    with pytest.raises(ApiShapeError, match="more than one currency"):
+        parse_commerce(two_currencies, expected_date=date(2026, 7, 27))
+    no_code = {"fields": fields, "data": [["2026-07-27", 14, 546, "$"]]}
+    with pytest.raises(ApiShapeError, match="currency '\\$' is not"):
+        parse_commerce(no_code, expected_date=date(2026, 7, 27))
 
 
 def test_a_fetch_without_the_orders_it_was_asked_for_fails(
@@ -248,7 +274,10 @@ def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:
 
         def commerce_orders(self, *, date: str, quantity: int) -> dict[str, Any]:
             asked.append(f"orders {date}")
-            return {"fields": ["period", "orders"], "data": [[date, 1]]}
+            return {
+                "fields": ["period", "orders", "total_sales", "currency"],
+                "data": [[date, 1, 25.0, "USD"]],
+            }
 
     site = SiteRef(id=1, name="example.com", url="https://example.com")
     now = datetime(2026, 7, 27, 22, 30, tzinfo=UTC)
