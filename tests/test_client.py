@@ -183,8 +183,10 @@ def test_a_site_without_store_data_is_refused_at_once(
     monkeypatch.setattr("sop.client.time.sleep", Mock())
     client = StatsClient(token="token", site="example.com", session=session)
 
-    with pytest.raises(NoStoreData, match=rf"{status} \({code}\)"):
+    with pytest.raises(NoStoreData, match=rf"{status} \({code}\)") as raised:
         client.commerce_orders(date="2026-07-27", quantity=30)
+
+    assert raised.value.code == code
 
     assert session.get.call_count == 1
 

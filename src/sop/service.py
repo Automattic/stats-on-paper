@@ -244,11 +244,14 @@ def snapshot_from_client(
             orders = client.commerce_orders(
                 date=site_today.isoformat(), quantity=config.series_days
             )
+        # These answers hold until a setting or the login changes, so they
+        # stop the command: falling back to the cache would only hide them
+        # under an old frame.
         except AuthenticationError as error:
             # The stats calls just worked with this login, so it is not dead;
             # WordPress.com's orders endpoint refuses a login that reads only
             # stats.
-            raise ResponseError(
+            raise ConfigError(
                 "WordPress.com accepted this login for stats but refused it for "
                 "orders. A login made with WPCOM_SCOPE=stats reads only stats: "
                 "set WPCOM_SCOPE=site in .env and run `sop login` again. If the "
@@ -256,12 +259,23 @@ def snapshot_from_client(
                 "SOP_VIEW=stats instead."
             ) from error
         except NoStoreData as error:
-            raise ResponseError(
-                f"{error} WordPress.com has no store data this login may read. "
-                "If the site has no WooCommerce store, set SOP_COMMERCE=false; "
-                "if it has one, run `sop login` as its administrator or shop "
-                "manager."
-            ) from error
+            if error.code == "woocommerce_stats_error":
+                # WooCommerce's own permission check passed before this, so
+                # logging in again would not help.
+                advice = (
+                    "WordPress.com has no WooCommerce data for this site, which "
+                    "reaches it through Jetpack. If the site has no store, set "
+                    "SOP_COMMERCE=false and SOP_VIEW=stats."
+                )
+            else:
+                advice = (
+                    "This login may not read the store's data. If the site has "
+                    "no WooCommerce store, set SOP_COMMERCE=false and "
+                    "SOP_VIEW=stats. If it has one, run `sop login` again as an "
+                    "administrator or shop manager whose WordPress.com account "
+                    "is connected to the site through Jetpack."
+                )
+            raise ConfigError(f"{error} {advice}") from error
         commerce = parse_commerce(orders, expected_date=site_today)
 
     return StatsSnapshot(

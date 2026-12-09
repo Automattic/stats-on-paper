@@ -119,8 +119,9 @@ Things learned against the live API that the code depends on:
   last snapshot is used with its own age: a fresh snapshot never silently
   lacks the orders it was asked for. A 401 or 403 on this call alone is not
   a dead login, since the stats calls just worked with it: it is a login
-  that reads only stats, so it is reported as a response error naming
-  `WPCOM_SCOPE=site` and `SOP_COMMERCE`, and may fall back to the cache.
+  that reads only stats. That holds until the login changes, so it stops
+  the command with an error naming `WPCOM_SCOPE=site` and `SOP_COMMERCE`,
+  without falling back to the cache.
 - The orders route is a wpcom/v2 route that declares no scope, and
   WordPress.com then requires `global`, so it refuses a `stats` token with a
   403 (read in `rest-api-plugins/centralized/auth.php`). A token with no
@@ -130,9 +131,11 @@ Things learned against the live API that the code depends on:
 - WooCommerce's stats answer a site with no store data, or none the login may
   read, with codes of their own: `woocommerce_unauthorized_access` (400) and
   `woocommerce_stats_error` (503). Those are answers, not outages, so they
-  are not retried, and the error names `SOP_COMMERCE` and the login a store
-  needs. Error codes are read from `error` in the v1 APIs and `code` in
-  wpcom/v2; nothing else in an error body is passed on.
+  are not retried, and like the 403 they stop the command without the cache.
+  The 503 comes after WooCommerce's permission check, so its error names
+  `SOP_COMMERCE` and Jetpack; the 400's also names the login a store needs.
+  Error codes are read from `error` in the v1 APIs and `code` in wpcom/v2;
+  nothing else in an error body is passed on.
 - The orders endpoint has not been captured live; its shape comes from the
   server's source. There, `total_sales` is what the day's orders came to,
   tax and shipping included, the same orders `orders` counts. `gross_sales`

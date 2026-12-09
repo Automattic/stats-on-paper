@@ -101,17 +101,24 @@ def test_fetch_failures_return_stale_without_changing_timestamp(
         assert str(error) in caplog.text, type(error).__name__
 
 
-def test_authentication_failure_never_hides_behind_cache(
+def test_a_login_or_setting_to_fix_never_hides_behind_cache(
     tmp_path: object, snapshot: object
 ) -> None:
+    """A dead login, or an answer such as "this site has no store", holds
+    until someone changes something: an old frame would only hide it."""
     cache = SnapshotCache(tmp_path, key="example.com")
     cache.save(snapshot)
 
-    def unauthorized() -> object:
-        raise AuthenticationError("bad token")
+    for error in (
+        AuthenticationError("bad token"),
+        ConfigError("Set SOP_COMMERCE=false."),
+    ):
 
-    with pytest.raises(AuthenticationError):
-        SnapshotService(cache=cache, fetch=unauthorized).get_snapshot(max_age=0)
+        def failing(error: Exception = error) -> object:
+            raise error
+
+        with pytest.raises(type(error)):
+            SnapshotService(cache=cache, fetch=failing).get_snapshot(max_age=0)
 
 
 def test_corrupt_cache_does_not_block_a_fresh_fetch(

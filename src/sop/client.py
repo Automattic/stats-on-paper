@@ -34,7 +34,11 @@ class ResponseError(ClientError):
 
 class NoStoreData(ResponseError):
     """WordPress.com has no WooCommerce store data for this site that this
-    login may read."""
+    login may read. `code` says which."""
+
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__(f"WordPress.com returned {status} ({code}).")
+        self.code = code
 
 
 # The codes WooCommerce's stats endpoints answer with when they have nothing
@@ -123,12 +127,10 @@ class StatsClient:
                 )
 
             code = error_code(response) if response.status_code >= 400 else None
-            if code in NO_STORE_CODES:
+            if code is not None and code in NO_STORE_CODES:
                 # An answer, not an outage, even as a 503: asking again gets
                 # the same one.
-                raise NoStoreData(
-                    f"WordPress.com returned {response.status_code} ({code})."
-                )
+                raise NoStoreData(response.status_code, code)
 
             if response.status_code >= 500:
                 if attempt + 1 < attempts:

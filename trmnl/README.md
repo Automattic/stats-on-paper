@@ -141,7 +141,8 @@ most likely to see:
 | `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |
 | `No token found at ...` | Run `uv run sop login` from the main README. |
 | `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
-| `WordPress.com has no store data this login may read` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` as its administrator or shop manager. |
+| `WordPress.com has no WooCommerce data for this site` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, check that Jetpack is connected on it. |
+| `This login may not read the store's data` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
 
 If the screen looks wrong, for example cut off or in the wrong colours, check
 that `SOP_PANEL` matches your TRMNL. To look at the exact picture `sop push`

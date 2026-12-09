@@ -89,8 +89,8 @@ All notable changes to this project are recorded here. The format follows
 ### Fixed
 
 - With `SOP_COMMERCE=true` on a site that has no WooCommerce store, or a
-  login that may not read it, `sop` says so and names the setting to change,
-  instead of retrying a 503 as an outage and showing an old frame under
+  login that may not read it, `sop` stops and names the setting to change,
+  instead of retrying a 503 as an outage and pushing old numbers under
   "Refresh delayed".
 - On the TRMNL X and other 1872×1404 panels, the headline figures sit under
   the site name as on the 800×480 screens, instead of low enough to crowd the

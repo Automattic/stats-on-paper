@@ -100,10 +100,14 @@ a failure.
      `uv run sop login` again.
    - `refused it for orders`: the login reads only stats. Set
      `WPCOM_SCOPE=site` and run `uv run sop login` again.
-   - `has no store data this login may read`: either the site has no
-     WooCommerce store, so set `SOP_COMMERCE=false` and `SOP_VIEW=stats`, or
-     they approved as someone who does not manage it, so they run
-     `uv run sop login` again as its administrator or shop manager.
+   - `has no WooCommerce data for this site`: if the site has no store, set
+     `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, ask the person
+     to check that Jetpack is connected on it.
+   - `may not read the store's data`: either the site has no store, as
+     above, or they approved as someone who does not manage it. Then they
+     run `uv run sop login` again as one of its administrators or shop
+     managers, with a WordPress.com account connected to the site through
+     Jetpack.
    - The browser cannot reach this computer (for example over SSH): the person
      runs `uv run sop login --manual` themselves and pastes the address it
      asks for.

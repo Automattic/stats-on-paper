@@ -13,7 +13,7 @@ from sop.client import (
     ResponseError,
     TransientClientError,
 )
-from sop.config import Config
+from sop.config import Config, ConfigError
 from sop.models import Commerce, DayOrders, SiteRef, Totals
 from sop.service import (
     ApiShapeError,
@@ -203,8 +203,9 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     """SOP_COMMERCE=true asks for orders, so a fetch that cannot read them
     fails as a whole, and the last snapshot, orders included, is shown with
     its own age. A login refused for orders alone is not a dead login: the
-    stats calls just worked with it, and it may read only stats, so the error
-    says how to log in for the store, or to turn the store off."""
+    stats calls just worked with it, and it may read only stats. That, and a
+    site without store data, hold until a setting changes, so they stop the
+    command and say which, where an old frame would only hide them."""
 
     class OrdersFail:
         def __init__(self, error: Exception) -> None:
@@ -237,7 +238,7 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     refused = AuthenticationError(
         "WordPress.com rejected the token (403). Run `sop login` again."
     )
-    with pytest.raises(ResponseError, match="WPCOM_SCOPE=site") as raised:
+    with pytest.raises(ConfigError, match="WPCOM_SCOPE=site") as raised:
         snapshot_from_client(
             OrdersFail(refused),  # type: ignore[arg-type]
             config=_config(tmp_path),
@@ -247,19 +248,27 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     assert "sop login" in str(raised.value), "a stats-only login reads no orders"
     assert "SOP_COMMERCE=false" in str(raised.value), "the way out without a store"
 
-    # A site with no store, or none this login may read, says which setting
-    # to change rather than looking like an outage.
-    no_store = NoStoreData("WordPress.com returned 503 (woocommerce_stats_error).")
-    with pytest.raises(ResponseError, match="SOP_COMMERCE=false") as raised:
-        snapshot_from_client(
-            OrdersFail(no_store),  # type: ignore[arg-type]
-            config=_config(tmp_path),
-            site=site,
-            now=now,
-        )
-    message = str(raised.value)
-    assert "woocommerce_stats_error" in message
-    assert "administrator or shop manager" in message
+    def no_store_message(status: int, code: str) -> str:
+        with pytest.raises(ConfigError, match="SOP_COMMERCE=false") as raised:
+            snapshot_from_client(
+                OrdersFail(NoStoreData(status, code)),  # type: ignore[arg-type]
+                config=_config(tmp_path),
+                site=site,
+                now=now,
+            )
+        message = str(raised.value)
+        assert f"{status} ({code})" in message
+        assert "SOP_VIEW=stats" in message
+        return message
+
+    # The site has no store data: the login passed WooCommerce's own check,
+    # so logging in again would not help.
+    unsynced = no_store_message(503, "woocommerce_stats_error")
+    assert "sop login" not in unsynced
+    # The login is not one the store's Jetpack connection knows as a manager.
+    unmanaged = no_store_message(400, "woocommerce_unauthorized_access")
+    assert "sop login" in unmanaged
+    assert "administrator or shop manager" in unmanaged
 
 
 def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:
