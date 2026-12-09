@@ -8,6 +8,12 @@ credential and never appears in a message.
 
 from __future__ import annotations
 
+import socket
+import time
+from collections.abc import Callable
+from typing import Protocol
+from urllib.parse import urlsplit
+
 import requests
 
 from sop import __version__
@@ -112,3 +118,36 @@ def _refusal(response: requests.Response) -> str | None:
             "the picture may not have arrived. The next push will try again."
         )
     return None
+
+
+class _Closeable(Protocol):
+    def close(self) -> None: ...
+
+
+def wait_for_network(
+    webhook_url: str,
+    *,
+    limit: float = 120,
+    connect: Callable[[tuple[str, int], float], _Closeable] = socket.create_connection,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> bool:
+    """Wait until TRMNL accepts a connection, for at most `limit` seconds.
+
+    A Mac runs the push it slept through the moment it wakes, usually before
+    Wi-Fi is back; without this wait that push would fail and the screen would
+    keep the old numbers for another hour. Whether TRMNL was reached or not,
+    the push then goes ahead and reports its own error.
+    """
+
+    parts = urlsplit(webhook_url)
+    address = (parts.hostname or "", parts.port or 443)
+    deadline = clock() + limit
+    while True:
+        try:
+            connect(address, 5).close()
+            return True
+        except OSError:
+            if clock() >= deadline:
+                return False
+            sleep(5)

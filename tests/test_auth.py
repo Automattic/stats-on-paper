@@ -30,6 +30,7 @@ from sop.auth import (
 )
 from sop.check import push_setup
 from sop.config import Config, load_config
+from sop.schedule import ScheduleState
 from sop.service import build_service
 
 # Captured before the suite's network blocker patches it, so one test can
@@ -234,7 +235,9 @@ def test_a_token_in_the_shared_file_keeps_working(
 
     assert saved_token_path(config) == shared
     login_step = next(
-        s for s in push_setup(config, schedule="") if s.name == "WordPress.com login"
+        s
+        for s in push_setup(config, schedule=ScheduleState(True, False, ""))
+        if s.name == "WordPress.com login"
     )
     assert login_step.done
     build_service(config)  # reads the same file `sop check` did

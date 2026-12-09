@@ -19,10 +19,11 @@ from sop.auth import (
     token_matches_site,
 )
 from sop.config import Config
+from sop.schedule import ScheduleState
 from sop.service import source_url_refusal
 from sop.trmnl import TRMNL_PANELS
 
-SCHEDULE_MARKER = "# stats-on-paper"
+SCHEDULE_STEP = "Hourly schedule"
 
 
 @dataclass(frozen=True)
@@ -33,11 +34,11 @@ class Step:
     required: bool = True
 
 
-def push_setup(config: Config, *, schedule: str | None) -> list[Step]:
-    """Each step `sop push` depends on, in the order a person does them.
+def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
+    """Each step of a TRMNL setup, in the order a person does them.
 
-    `schedule` is the user's crontab: empty when there is none, None when this
-    system has no `crontab` command.
+    The last is the hourly schedule: `sop push` works without it, but the
+    screen never changes again.
     """
 
     if config.source == "url":
@@ -205,19 +206,8 @@ def _saved_scope(config: Config) -> object:
         return None
 
 
-def _schedule(schedule: str | None) -> Step:
-    if schedule is None:
-        return Step(
-            "Hourly schedule",
-            False,
-            "This system has no crontab; run `sop push` hourly another way.",
-            required=False,
-        )
-    if SCHEDULE_MARKER in schedule:
-        return Step("Hourly schedule", True, "installed in crontab", required=False)
+def _schedule(schedule: ScheduleState) -> Step:
+    # Required wherever `sop schedule` can set it up.
     return Step(
-        "Hourly schedule",
-        False,
-        "Not installed. Step 4 of trmnl/README.md has the line to run.",
-        required=False,
+        SCHEDULE_STEP, schedule.installed, schedule.detail, required=schedule.supported
     )

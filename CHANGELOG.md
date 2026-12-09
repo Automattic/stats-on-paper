@@ -8,9 +8,18 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `sop schedule` has the computer run `sop push` every hour from the folder
+  it is run in: a launchd job on macOS, which also pushes as soon as the Mac
+  wakes after sleeping through an hour, and a crontab line on Linux.
+  `sop schedule --remove` stops it. It replaces the crontab line the TRMNL
+  guide used to give.
+- `sop push --wait-for-network` first waits up to two minutes for TRMNL to be
+  reachable. The hourly schedule uses it, so a push right after waking does
+  not fail before Wi-Fi is back.
 - `sop check` lists each step of a TRMNL setup as done or missing, with what
   to do next, and never prints a secret. It names the screen a push draws,
-  traffic or store.
+  traffic or store. The hourly schedule is one of the steps: `sop check`
+  ends with `All set`, and exits with status 0, only once it is in place.
 - `WPCOM_SCOPE=site` asks for a login with full access to the one site,
   which WordPress.com requires before it shares a store's orders.
   `SOP_COMMERCE=true` needs it, or a saved login for every site, and

@@ -5,13 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from sop.auth import login
-from sop.check import push_setup
+from sop.check import SCHEDULE_STEP, push_setup
 from sop.config import Config, ConfigError, load_config, require
 from sop.http_service import create_app
 from sop.models import zone_label
@@ -20,8 +19,12 @@ from sop.render import render
 from sop.render.layout import VIEWS, UnsupportedView
 from sop.render.output import encode_png
 from sop.render.palette import PROFILES, get_profile
+from sop.schedule import ScheduleState, this_host
+from sop.schedule import install as install_schedule
+from sop.schedule import remove as remove_schedule
+from sop.schedule import state as schedule_state
 from sop.service import build_service
-from sop.trmnl import TRMNL_PANELS, push_png
+from sop.trmnl import TRMNL_PANELS, push_png, wait_for_network
 
 LOGGER = logging.getLogger("sop")
 
@@ -63,6 +66,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     push_parser.add_argument("--panel", choices=tuple(TRMNL_PANELS))
     push_parser.add_argument("--view", choices=tuple(VIEWS))
+    push_parser.add_argument(
+        "--wait-for-network",
+        action="store_true",
+        help="First wait up to two minutes for TRMNL to be reachable, as the "
+        "hourly schedule does after a computer wakes.",
+    )
+
+    schedule_parser = subparsers.add_parser(
+        "schedule",
+        help="Push every hour from this folder (launchd on macOS, cron on Linux).",
+    )
+    schedule_parser.add_argument(
+        "--remove", action="store_true", help="Stop the hourly push."
+    )
 
     serve_parser = subparsers.add_parser("serve", help="Serve JSON and PNG endpoints.")
     serve_parser.add_argument("--host", default="127.0.0.1")
@@ -83,6 +100,15 @@ def run(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "check":
         return _print_check(config)
+
+    if args.command == "schedule":
+        if args.remove:
+            print(remove_schedule(this_host()))
+            return 0
+        # An hourly push that cannot work would only fill push.log with errors.
+        _check_push_settings(config, config.panel)
+        print(install_schedule(Path.cwd(), this_host()))
+        return 0
 
     panel: str | None = None
     view = config.view
@@ -121,6 +147,10 @@ def run(argv: Sequence[str] | None = None) -> int:
         max_age = (
             0 if args.command in {"push", "display"} else config.poll_interval_seconds
         )
+        if args.command == "push" and args.wait_for_network:
+            assert config.trmnl_webhook_url is not None
+            if not wait_for_network(config.trmnl_webhook_url):
+                LOGGER.warning("TRMNL was out of reach for two minutes; trying anyway.")
         snapshot = service.get_snapshot(max_age=max_age)
         try:
             image = render(snapshot, profile, view=view)
@@ -191,16 +221,10 @@ def run(argv: Sequence[str] | None = None) -> int:
     raise AssertionError(f"Unhandled command {args.command}")
 
 
-def read_schedule() -> str | None:
-    """The user's crontab: empty when there is none, None without `crontab`."""
+def read_schedule() -> ScheduleState:
+    """Whether the hourly push runs from this folder on this computer."""
 
-    try:
-        result = subprocess.run(
-            ["crontab", "-l"], capture_output=True, text=True, timeout=10, check=False
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return None
-    return result.stdout if result.returncode == 0 else ""
+    return schedule_state(Path.cwd(), this_host())
 
 
 def _print_check(config: Config) -> int:
@@ -209,10 +233,24 @@ def _print_check(config: Config) -> int:
         mark = "[x]" if step.done else "[ ]"
         optional = "" if step.required else " (optional)"
         print(f"{mark} {step.name}{optional}: {step.detail}")
-    left = sum(1 for step in steps if step.required and not step.done)
+    left = sum(
+        1
+        for step in steps
+        if step.required and not step.done and step.name != SCHEDULE_STEP
+    )
     if left:
         print(
             f"\n{left} step{'s' if left > 1 else ''} left before `sop push` can work."
+        )
+        return 1
+    schedule = next(step for step in steps if step.name == SCHEDULE_STEP)
+    if schedule.done:
+        print("\nAll set: your TRMNL gets fresh stats every hour.")
+        return 0
+    if schedule.required:
+        print(
+            "\nReady to push: run `uv run sop push`, then `uv run sop schedule` so "
+            "the screen stays up to date."
         )
         return 1
     print("\nReady to push: run `uv run sop push`.")
