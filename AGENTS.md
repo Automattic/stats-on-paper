@@ -40,6 +40,11 @@ everything that needs their accounts, in their own browser.
    hour, so while it sleeps or is off the TRMNL keeps the last one and missed
    hours are not made up. Step 8 says what to tell them. The schedule works
    on macOS and Linux; Windows is not covered.
+4. Whether the site sells through WooCommerce. Only a store can show the
+   store screen: today's sales, orders, and the share of visitors who
+   ordered, over a chart of daily sales. If it is a store, ask which screen
+   they want. The traffic screen, views and visitors, is the default and
+   works for every site.
 
 ### Steps
 
@@ -63,8 +68,10 @@ a failure.
    The last line keeps an existing `.env`, which may already hold secrets.
 
 2. **Fill in the plain settings.** In `.env`, set `WPCOM_SITE` and
-   `SOP_PANEL` on their existing lines; do not add second copies. Nothing in
-   `.env` is secret yet, so you can edit it yourself.
+   `SOP_PANEL` on their existing lines; do not add second copies. For the
+   store screen (question 4), also set `SOP_COMMERCE=true` and
+   `SOP_VIEW=commerce`. Nothing in `.env` is secret yet, so you can edit it
+   yourself. `sop check` shows the screen it will draw.
 
 3. **WordPress.com app (the person).** Ask them to open
    https://developer.wordpress.com/apps/new and create an app. Name,
@@ -84,9 +91,14 @@ a failure.
    their site and choose Approve; the command prints `Token saved to` and
    ends. Confirm with `uv run sop fetch`, which prints the snapshot as JSON:
    `date` is the site's day, and `today.views` and `today.visitors` are its
-   numbers so far.
+   numbers so far; for the store screen, `commerce.sales` and
+   `commerce.orders` are the store's.
    - `cannot read stats for ...`: they approved a different site; run
      `uv run sop login` again.
+   - `has no store data this login may read`: either the site has no
+     WooCommerce store, so set `SOP_COMMERCE=false` and `SOP_VIEW=stats`, or
+     they approved as someone who does not manage it, so they run
+     `uv run sop login` again as its administrator or shop manager.
    - The browser cannot reach this computer (for example over SSH): the person
      runs `uv run sop login --manual` themselves and pastes the address it
      asks for.

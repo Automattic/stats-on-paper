@@ -52,7 +52,7 @@ def push_setup(config: Config, *, schedule: str | None) -> list[Step]:
         ]
     else:
         steps = [_site(config), _app(config), _login(config)]
-    steps += [_plugin(config), _model(config), _schedule(schedule)]
+    steps += [_plugin(config), _model(config), _screen(config), _schedule(schedule)]
     return steps
 
 
@@ -120,6 +120,40 @@ def _model(config: Config) -> Step:
         )
     models = ", ".join(f"{name} ({label})" for name, label in TRMNL_PANELS.items())
     return Step("TRMNL model", False, f"Set SOP_PANEL in .env to one of: {models}.")
+
+
+def _screen(config: Config) -> Step:
+    """Which screen a push draws. Only some sites are stores, so it is the
+    person's choice, and the store screen needs the store's data fetched."""
+
+    if config.view == "stats":
+        return Step(
+            "Screen",
+            True,
+            "traffic: views and visitors. A WooCommerce store can show its "
+            "sales instead with SOP_VIEW=commerce and SOP_COMMERCE=true.",
+        )
+    if config.view != "commerce":
+        return Step(
+            "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
+        )
+    store = "store: sales, orders, and the share of visitors who ordered"
+    if config.source == "url":
+        # The sop serve it reads from does the fetching, with its own settings.
+        return Step(
+            "Screen",
+            True,
+            f"{store}, if the sop serve at {config.source_url} fetches with "
+            "SOP_COMMERCE=true",
+        )
+    if config.commerce:
+        return Step("Screen", True, store)
+    return Step(
+        "Screen",
+        False,
+        "SOP_VIEW=commerce draws the store screen, which needs SOP_COMMERCE=true "
+        "in .env. For a site without a WooCommerce store, set SOP_VIEW=stats.",
+    )
 
 
 def _schedule(schedule: str | None) -> Step:

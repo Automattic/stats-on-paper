@@ -58,7 +58,10 @@ def _complete(tmp_path: Path) -> Config:
 def test_a_fresh_install_lists_each_step_and_how_to_do_it(tmp_path: Path) -> None:
     steps = {step.name: step for step in push_setup(_blank(tmp_path), schedule="")}
 
-    assert not any(step.done for step in steps.values() if step.required)
+    assert not any(
+        step.done for name, step in steps.items() if step.required and name != "Screen"
+    )
+    assert steps["Screen"].done, "the traffic screen needs nothing set"
     assert "WPCOM_SITE" in steps["Site"].detail
     app = steps["WordPress.com app"].detail
     assert "https://developer.wordpress.com/apps/new" in app
@@ -77,6 +80,42 @@ def test_a_finished_install_is_ready(tmp_path: Path) -> None:
     details = " ".join(step.detail for step in steps)
     assert "example.com" in details
     assert "TRMNL OG (B/W/R/Y)" in details
+
+
+def test_check_says_which_screen_a_push_draws(tmp_path: Path) -> None:
+    """Only some sites are stores, so the screen is the person's choice, and
+    check names it. The store screen needs the store's data fetched, which
+    a site without a store cannot give."""
+
+    def screen(config: Config) -> object:
+        steps = {step.name: step for step in push_setup(config, schedule=SCHEDULE)}
+        return steps["Screen"]
+
+    traffic = screen(_complete(tmp_path))
+    assert traffic.done and traffic.detail.startswith("traffic")
+    assert "SOP_VIEW=commerce" in traffic.detail, "how a store shows its sales"
+
+    store = screen(replace(_complete(tmp_path), view="commerce", commerce=True))
+    assert store.done and store.detail.startswith("store")
+
+    unfetched = screen(replace(_complete(tmp_path), view="commerce"))
+    assert not unfetched.done
+    assert "SOP_COMMERCE=true" in unfetched.detail
+    assert "SOP_VIEW=stats" in unfetched.detail, "the way back for a site with no store"
+
+    upstream = screen(
+        replace(
+            _complete(tmp_path),
+            source="url",
+            source_url="https://stats.example",
+            view="commerce",
+        )
+    )
+    assert upstream.done, "the sop serve it reads from does the fetching"
+    assert "https://stats.example" in upstream.detail
+
+    mistyped = screen(replace(_complete(tmp_path), view="orders"))
+    assert not mistyped.done and "stats or commerce" in mistyped.detail
 
 
 def test_a_token_for_another_site_is_not_a_login(tmp_path: Path) -> None:
