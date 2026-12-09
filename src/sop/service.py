@@ -290,12 +290,20 @@ def snapshot_from_client(
             # The stats calls just worked with this login, so it is not dead;
             # WordPress.com's orders endpoint refuses a login that reads only
             # stats.
+            if config.oauth_scope == "stats":
+                cause = (
+                    "A login made with WPCOM_SCOPE=stats reads only stats: set "
+                    "WPCOM_SCOPE=site in .env and run `sop login` again."
+                )
+            else:
+                cause = (
+                    "Run `sop login` again as an administrator or shop manager "
+                    "of the store."
+                )
             raise ConfigError(
                 "WordPress.com accepted this login for stats but refused it for "
-                "orders. A login made with WPCOM_SCOPE=stats reads only stats: "
-                "set WPCOM_SCOPE=site in .env and run `sop login` again. If the "
-                "site has no WooCommerce store, set SOP_COMMERCE=false and "
-                "SOP_VIEW=stats instead."
+                f"orders. {cause} If the site has no WooCommerce store, set "
+                "SOP_COMMERCE=false and SOP_VIEW=stats instead."
             ) from error
         except NoStoreData as error:
             if error.code == "woocommerce_stats_error":

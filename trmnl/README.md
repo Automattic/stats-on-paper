@@ -140,7 +140,7 @@ most likely to see:
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
 | `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |
 | `No token found at ...` | Run `uv run sop login` from the main README. |
-| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
+| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If it is already `site`, log in again as an administrator or shop manager of the store. If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
 | `WordPress.com has no WooCommerce data for this site` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, check that Jetpack is connected on it. |
 | `This login may not read the store's data` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
 

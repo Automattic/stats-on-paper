@@ -125,8 +125,9 @@ Things learned against the live API that the code depends on:
   last snapshot is used with its own age: a fresh snapshot never silently
   lacks the orders it was asked for. A 401 or 403 on this call alone is not
   a dead login, since the stats calls just worked with it: it is a login
-  that reads only stats. That holds until the login changes, so it stops
-  the command with an error naming `WPCOM_SCOPE=site` and `SOP_COMMERCE`,
+  that reads only stats, or, with `WPCOM_SCOPE=site`, one the store does not
+  let read its orders. That holds until the login changes, so it stops the
+  command with an error naming the login to make and `SOP_COMMERCE`,
   without falling back to the cache.
 - The orders route is a wpcom/v2 route that declares no scope, and
   WordPress.com then requires `global`, so it refuses a `stats` token with a

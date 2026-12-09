@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -255,6 +256,17 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
         )
     assert "sop login" in str(raised.value), "a stats-only login reads no orders"
     assert "SOP_COMMERCE=false" in str(raised.value), "the way out without a store"
+
+    # A login already made with WPCOM_SCOPE=site is not told to set it.
+    with pytest.raises(ConfigError, match="SOP_COMMERCE=false") as raised:
+        snapshot_from_client(
+            OrdersFail(refused),  # type: ignore[arg-type]
+            config=replace(_config(tmp_path), oauth_scope="site"),
+            site=site,
+            now=now,
+        )
+    assert "WPCOM_SCOPE" not in str(raised.value)
+    assert "administrator or shop manager" in str(raised.value)
 
     def no_store_message(status: int, code: str) -> str:
         with pytest.raises(ConfigError, match="SOP_COMMERCE=false") as raised:

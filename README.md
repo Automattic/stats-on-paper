@@ -203,7 +203,7 @@ The ones you are most likely to touch:
 | `No token found at ...` | Run `uv run sop login`, or point `SOP_TOKEN_PATH` at the token you meant. |
 | `Panel '...' is render-only and has no local driver` | Use `render` for the PNG, or `sop push` to a TRMNL. |
 | `This snapshot has no commerce data` | Set `SOP_COMMERCE=true` where `fetch` runs, then run `uv run sop fetch` once to replace the cached snapshot. |
-| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
+| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If it is already `site`, log in again as an administrator or shop manager of the store. If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
 | `WordPress.com has no WooCommerce data for this site` | If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, check that Jetpack is connected on it. |
 | `This login may not read the store's data` | If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
 | The footer says `Refresh delayed` (on 250×122 panels, the fetch date and time in bold) | The last successful fetch was over two hours ago. Run `uv run sop fetch` to see the error, or delete your site's `snapshot-*.json` in `~/.cache/sop/` first. |

@@ -126,8 +126,10 @@ All notable changes to this project are recorded here. The format follows
   that had ended, or one that had not begun.
 - With `SOP_COMMERCE=true`, a fetch that cannot read the orders fails, so
   the cached snapshot, orders included, is shown with its age instead of a
-  fresh one that silently has none. A login refused for orders alone names
-  `SOP_COMMERCE` instead of asking for `sop login`.
+  fresh one that silently has none. A login refused for orders alone says
+  what to change: `WPCOM_SCOPE=site` for a login that reads only stats,
+  otherwise a login as one of the store's managers, or `SOP_COMMERCE=false`
+  for a site without a store.
 - When WordPress.com rejects the login of the machine running `sop serve`,
   it answers 502 with `{"error": "wordpress_login_rejected"}`, and a `sop`
   reading from it stops with a login error instead of showing its cache.

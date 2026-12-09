@@ -98,8 +98,10 @@ a failure.
    `commerce.orders` are the store's.
    - `cannot read stats for ...`: they approved a different site; run
      `uv run sop login` again.
-   - `refused it for orders`: the login reads only stats. Set
-     `WPCOM_SCOPE=site` and run `uv run sop login` again.
+   - `refused it for orders`: with `WPCOM_SCOPE=stats`, the login reads only
+     stats. Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If it is
+     already `site`, the person logs in again as one of the store's
+     administrators or shop managers.
    - `has no WooCommerce data for this site`: if the site has no store, set
      `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, ask the person
      to check that Jetpack is connected on it.
