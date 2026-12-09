@@ -410,7 +410,16 @@ def _draw_commerce_large(
         [
             ("SALES", _money(commerce.sales, commerce.currency)),
             ("ORDERS", commerce.orders),
-            ("CONVERSION", safe_percent(commerce.orders, snapshot.today.visitors)),
+            # Orders can outnumber the visitors counted: a renewal, an order
+            # taken by hand, a visit the stats missed. WooCommerce's apps stop
+            # the rate at 100%, and so does this.
+            (
+                "CONVERSION",
+                safe_percent(
+                    min(commerce.orders, snapshot.today.visitors),
+                    snapshot.today.visitors,
+                ),
+            ),
         ],
         colors=colors,
         margin=margin,

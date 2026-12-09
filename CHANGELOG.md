@@ -67,7 +67,7 @@ All notable changes to this project are recorded here. The format follows
   layout ("Daily views") included.
 - The store screen (`commerce`) leads, as WooCommerce's own apps do, with
   the day's sales in the store's currency, its orders, and the share of the
-  day's visitors who ordered, over a chart of daily sales. It no longer sets
+  day's visitors who ordered (at most 100%), over a chart of daily sales. It no longer sets
   the day before's orders beside today's, which the chart already shows and
   which, early in the day, made a partial count look like a drop. With
   `SOP_COMMERCE=true`, `sop` also fetches each day's sales and the store's

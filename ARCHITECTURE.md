@@ -265,7 +265,9 @@ only the days the chart actually drew, and show "—" rather than a measured
 zero when it drew none; for WordPress.com, yesterday's views and today's
 likes and comments take three of its four cells. The store view leads, as
 WooCommerce's own apps do, with today's sales, its orders, and the share of
-today's visitors who ordered, over a chart of daily sales; the compact layout
+today's visitors who ordered, over a chart of daily sales. That share is
+orders over visitors, stopped at 100% as WooCommerce's apps stop it, since a
+renewal or an order taken by hand can outnumber the visitors counted; the compact layout
 keeps sales over their trend and orders. On the 1872×1404 panel its rail
 holds today's visitors and views, which the store screen otherwise leaves
 out, the average order today, and the sales over the days the chart drew.

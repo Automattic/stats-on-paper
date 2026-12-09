@@ -856,6 +856,13 @@ def test_the_store_view_leads_with_sales_in_the_stores_currency(
     render(unvisited, PROFILES["trmnl"], view="commerce")
     assert "—" in drawn, "no visitors leaves no rate to show, not a zero"
 
+    # Orders can outnumber the visitors counted: a renewal, an order taken by
+    # hand, a visit the stats missed. WooCommerce's apps stop at 100%.
+    drawn.clear()
+    few = replace(snapshot, today=replace(snapshot.today, visitors=2))
+    render(few, PROFILES["trmnl"], view="commerce")
+    assert "100.0%" in drawn, drawn
+
 
 def test_the_store_views_lower_row_keeps_the_traffic_beside_the_store(
     snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
