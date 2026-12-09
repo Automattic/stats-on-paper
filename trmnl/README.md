@@ -117,8 +117,10 @@ instead, still with the time those numbers were fetched. On the four-colour OG
 that warning is red. `push.log` says why: each run that used older numbers
 adds a line starting `WARNING: Could not fetch fresh stats`.
 
-To show orders instead, set `SOP_VIEW=commerce` (it needs
-`SOP_COMMERCE=true`), or run `uv run sop push --view commerce`.
+To show your store instead, set `SOP_VIEW=commerce` (it needs
+`SOP_COMMERCE=true`), or run `uv run sop push --view commerce`. It shows
+today's sales, orders, and the share of today's visitors who ordered, over a
+chart of daily sales.
 
 ## If something goes wrong
 

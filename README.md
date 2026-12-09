@@ -117,13 +117,13 @@ repository does not ship a driver for it.
 ![Compact 250×122 layout](assets/previews/waveshare-2in13.png)
 
 There are two screens. `stats` (the default) shows today's views and visitors
-over a daily chart. `commerce` shows today's orders and views over a daily
-orders chart. On panels of 600×400 and up, `stats` also shows views per
-visitor and `commerce` also shows yesterday's orders. `commerce` needs
-`SOP_COMMERCE=true` and a WooCommerce store.
+over a daily chart. `commerce` shows today's sales, in the store's currency,
+and orders over a daily sales chart. On panels of 600×400 and up, `stats`
+also shows views per visitor and `commerce` the share of today's visitors who
+ordered. `commerce` needs `SOP_COMMERCE=true` and a WooCommerce store.
 
 ```console
-uv run sop render --view commerce --panel impression-7in3 -o orders.png
+uv run sop render --view commerce --panel impression-7in3 -o store.png
 ```
 
 ## Show it on a panel
@@ -168,7 +168,7 @@ uv run sop serve
 
 This publishes `GET /v1/stats.json` and `GET /v1/screen.png?panel=<profile>`
 at `http://127.0.0.1:5000`. Leave `panel` off to get `trmnl`, and add
-`&view=commerce` for the orders screen. `--host` and `--port` change the
+`&view=commerce` for the store screen. `--host` and `--port` change the
 address. Set `SOP_SERVE_TOKEN` to require a bearer token. Without one the
 server refuses to listen on anything but localhost. It is Flask's development
 server, so put an HTTPS proxy in front of it before pointing anything on the
@@ -187,7 +187,7 @@ The ones you are most likely to touch:
 | `SOP_VIEW` | `stats` or `commerce` | `stats` |
 | `SOP_SERIES_DAYS` | How many daily points to fetch | `30` |
 | `SOP_POLL_INTERVAL_SECONDS` | How long a fetched snapshot is reused | `3600` |
-| `SOP_COMMERCE` | Also fetch WooCommerce orders | `false` |
+| `SOP_COMMERCE` | Also fetch WooCommerce orders and sales | `false` |
 | `SOP_TOKEN_PATH` | Where the login token lives | `~/.config/sop/token-<site>.json`, or `token.json` with `WPCOM_SCOPE=global` |
 
 ## If something goes wrong

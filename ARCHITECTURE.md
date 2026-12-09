@@ -38,7 +38,7 @@ remote server.
 
 | Path | Responsibility | Invariant |
 | --- | --- | --- |
-| `src/sop/models.py` | Frozen snapshot dataclasses; schema-2 serialisation and parsing | Counts are never negative, a day appears once per series, and `commerce.orders` equals the last day of `commerce.series`. |
+| `src/sop/models.py` | Frozen snapshot dataclasses; schema-2 serialisation and parsing | Counts and sales are never negative, a day appears once per series, and `commerce.orders` and `commerce.sales` equal the last day of `commerce.series`. |
 | `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401 and 403 fail at once. Timeouts, connection errors, and 5xx retry three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, so a site never answers with another's numbers. Written through `files.py`. The cache holds the snapshot, not a rendered frame. |
@@ -62,13 +62,14 @@ remote server.
 
 ## The snapshot
 
-Schema 2 carries: `schema`, `site` (`id`, `name`, `url`), `fetched_at`,
-the site's `date` that `today` covers and the `utc_offset` WordPress.com
-counts the site's days in (such as `+02:00`), `today` and `yesterday` totals
+Schema 2 carries: `schema`, `site` (`id`, `name`, `url`), `fetched_at`, the
+site's `date` that `today` covers and the `utc_offset` WordPress.com counts
+the site's days in (such as `+02:00`), `today` and `yesterday` totals
 (`views`, `visitors`, `likes`, `comments`), a sorted daily `series` of views
-and visitors, optional `commerce` (today's `orders` plus a daily `series`),
-and the provider `source`. Schema 1 had neither `date` nor `utc_offset`, so
-it is refused rather than guessed at.
+and visitors, optional `commerce` (today's `orders` and `sales`, the store's
+three-letter `currency`, and a daily `series` of both), and the provider
+`source`. Schema 1 had neither `date` nor `utc_offset`, so it is refused
+rather than guessed at.
 
 `to_public_json()` adds `age_seconds` at serialisation time and keeps `schema`
 as the first key. The payload stays at the root level on purpose: TRMNL reads
@@ -82,8 +83,9 @@ two-hour "Refresh delayed" warning are computed from, so a stale snapshot
 served after a failure must keep its original value.
 
 The parser is strict where a wrong value would draw a lie (negative counts,
-repeated dates, a schema it does not know, `commerce.orders` disagreeing with
-the series) and tolerant elsewhere (extra keys, any `source` string). An
+repeated dates, a schema it does not know, today's orders or sales
+disagreeing with the series, a currency that is not a three-letter code) and
+tolerant elsewhere (extra keys, any `source` string). An
 unknown source renders with neutral branding.
 
 ## WordPress.com
@@ -92,7 +94,7 @@ unknown source renders with neutral branding.
 | --- | --- |
 | Today and yesterday | `GET /rest/v1.1/sites/{site}/stats/summary?period=day&num=1&date=YYYY-MM-DD`, once per day |
 | Daily trend | `GET /rest/v1/sites/{site}/stats/visits?unit=day&quantity=N&stat_fields=views,visitors` |
-| Orders (optional) | `GET /wpcom/v2/sites/{site}/stats/orders?unit=day&quantity=N&date=YYYY-MM-DD&stat_fields=orders` |
+| Orders (optional) | `GET /wpcom/v2/sites/{site}/stats/orders?unit=day&quantity=N&date=YYYY-MM-DD&stat_fields=orders,total_sales,currency` |
 
 Things learned against the live API that the code depends on:
 
@@ -118,6 +120,12 @@ Things learned against the live API that the code depends on:
   lacks the orders it was asked for. A 401 or 403 on this call alone is not
   a dead login, since the stats calls just worked with it, so it is reported
   as a response error naming `SOP_COMMERCE` and may fall back to the cache.
+- The orders endpoint has not been captured live; its shape comes from the
+  server's source. There, `total_sales` is what the day's orders came to,
+  tax and shipping included, the same orders `orders` counts. `gross_sales`
+  subtracts refunds on the day they are paid, so a refund of an older order
+  can take a day below zero; `sop` asks for `total_sales`. Every row carries
+  the store's one `currency`.
 
 "Today" is the day WordPress.com names. The first summary is asked for with no
 `date`, so WordPress.com answers for the site's own today and returns that day
@@ -239,15 +247,23 @@ headline numbers over a grouped bar chart of views and visitors, and the
 1872×1404 panel adds a detail rail. Its high, average, and day count cover
 only the days the chart actually drew, and show "—" rather than a measured
 zero when it drew none; for WordPress.com, yesterday's views and today's
-likes and comments take three of its four cells.
+likes and comments take three of its four cells. The store view leads, as
+WooCommerce's own apps do, with today's sales, its orders, and the share of
+today's visitors who ordered, over a chart of daily sales; the compact layout
+keeps sales over their trend and orders. An amount is whole units of the
+store's currency, half a unit rounding up, after its symbol for USD, EUR,
+GBP, and JPY and after its code otherwise ("CHF 546"), so a dollar sign never
+stands for dollars the reader did not mean. The rows above a large chart are
+spaced in the units of their type, not as fractions of the panel's height,
+so a panel taller for its width gives the extra height to the chart.
 
-No frame says TODAY or YESTERDAY: e-ink keeps the last frame when the
-schedule stops. The site's day is named once, in the footer, which tells the
-fetch time on the site's clock, so its date is the day the figures cover. A
-figure for another day names that day beside it ("ORDERS 26 JUL", "VIEWS
-26 JUL"). The TRMNL templates follow the same rule. Every chart names what
-its bars count beside it, in its caption or its legend, and that is the only
-key: the headline figures are a label over a value.
+No frame says TODAY or YESTERDAY: e-ink keeps the last frame when the schedule
+stops. The site's day is named once, in the footer, which tells the fetch time
+on the site's clock, so its date is the day the figures cover. A figure for
+another day names that day beside it ("VIEWS 26 JUL" on the 1872×1404 rail).
+The TRMNL templates follow the same rule. Every chart names what its bars
+count beside it, in its caption or its legend, and that is the only key: the
+headline figures are a label over a value.
 
 Charts tell the truth about counts. The axis starts at zero, because a
 floating baseline turns an ordinary week into a collapse and a recovery. A
@@ -313,8 +329,9 @@ display` as experimental until this section changes.
   protocol already is the abstraction it would provide.
 - The default poll interval is an hour. Views are `stats` and `commerce`; the
   variable is `SOP_VIEW`, not "mode", which already means PIL output mode.
-- `commerce.orders` stays on the wire beside `commerce.series`, because the
-  TRMNL templates read it.
+- `commerce.orders` and `commerce.sales` stay on the wire beside
+  `commerce.series`: the TRMNL templates read the orders, and both of
+  today's figures are read the same way.
 - A TRMNL gets the rendered PNG through the Webhook Image plugin, so it shows
   the same design and branding as every other panel and no one has to expose
   a server. The Liquid templates stay for polling a public `sop serve`.

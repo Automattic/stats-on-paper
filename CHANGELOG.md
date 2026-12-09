@@ -48,8 +48,8 @@ All notable changes to this project are recorded here. The format follows
   fetch makes one request fewer. The empty `waveshare` extra is gone.
 - No panel or TRMNL template says TODAY or YESTERDAY. The footer names the
   site's day, once, and a figure for the day before names that day beside
-  it, such as ORDERS 26 JUL. A frame still on e-ink after its day has ended
-  no longer calls itself today's.
+  it, such as VIEWS 26 JUL on the TRMNL X. A frame still on e-ink after its
+  day has ended no longer calls itself today's.
 - Footers, the TRMNL templates, `sop push`, and the warning about older
   numbers give the fetch time on the site's clock, such as
   `Updated 14:34 UTC+2 · 27 Jul`, instead of in UTC, which named the day
@@ -61,6 +61,14 @@ All notable changes to this project are recorded here. The format follows
   chart is the one key to its bars. Every chart names the series it counts,
   the 250×122 sparkline ("30 DAYS · VIEWS") and the half-horizontal TRMNL
   layout ("Daily views") included.
+- The store screen (`commerce`) leads, as WooCommerce's own apps do, with
+  the day's sales in the store's currency, its orders, and the share of the
+  day's visitors who ordered, over a chart of daily sales. It no longer sets
+  the day before's orders beside today's, which the chart already shows and
+  which, early in the day, made a partial count look like a drop. With
+  `SOP_COMMERCE=true`, `sop` also fetches each day's sales and the store's
+  currency, which the JSON carries as `commerce.sales` and
+  `commerce.currency`.
 - The snapshot is schema 2. It adds the site's `date` that `today` covers
   and the `utc_offset` WordPress.com counts the site's days in, such as
   `+02:00`. A `sop` reading from another `sop serve` needs the same version
@@ -74,6 +82,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- On the TRMNL X and other 1872×1404 panels, the headline figures sit under
+  the site name as on the 800×480 screens, instead of low enough to crowd the
+  chart's caption.
 - `sop login` shows the address to open by hand as soon as it starts, even
   when its output goes through a pipe, such as an agent running it in the
   background.
