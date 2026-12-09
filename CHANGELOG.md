@@ -114,7 +114,9 @@ All notable changes to this project are recorded here. The format follows
 - A snapshot fetched late in the evening is no longer reused after the
   site's midnight, where it showed the day that had ended under TODAY.
 - A fetch that crosses the site's midnight no longer charts the new day's
-  first minutes as the latest bar, under the figures of the day that ended.
+  first minutes as the latest bar, under the figures of the day that ended,
+  and its footer no longer dates the new day's numbers by the day that
+  ended.
 - Today's numbers are for the site's own day, as WordPress.com names it.
   With `SOP_TZ` unset or set to another timezone, they could be for a day
   that had ended, or one that had not begun.

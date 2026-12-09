@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -332,6 +332,68 @@ def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:
         date(2026, 7, 28),
         timedelta(hours=3),
     )
+
+
+def test_a_fetch_is_dated_on_the_day_wordpress_com_names(tmp_path: Path) -> None:
+    """The footer dates the frame by its fetch time on the site's clock. A
+    fetch begun just before the site's midnight and answered after it, or a
+    clock a few seconds off, must not print the other day beside these
+    numbers."""
+
+    class SiteAtPlusTwo:
+        def __init__(self, day: str) -> None:
+            self.day = day
+
+        def summary(self, *, date: str | None = None) -> dict[str, Any]:
+            return {
+                "date": date or self.day,
+                "period": "day",
+                "utc_offset": "+02:00",
+                "views": 1,
+                "visitors": 1,
+                "likes": 0,
+                "comments": 0,
+            }
+
+        def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
+            return {"fields": ["period", "views", "visitors"], "data": [[date, 1, 1]]}
+
+        def commerce_orders(self, *, date: str, quantity: int) -> dict[str, Any]:
+            return {
+                "fields": ["period", "orders", "total_sales", "currency"],
+                "data": [[date, 0, 0.0, "USD"]],
+            }
+
+    site = SiteRef(id=1, name="example.com", url="https://example.com")
+    plus_two = timezone(timedelta(hours=2))
+    for clock, named, dated in (
+        # 23:59:50 here, but WordPress.com has already begun the 28th.
+        (
+            datetime(2026, 7, 27, 21, 59, 50, tzinfo=UTC),
+            "2026-07-28",
+            datetime(2026, 7, 28, 0, 0, tzinfo=plus_two),
+        ),
+        # 00:00:05 here, but WordPress.com answered for the 27th.
+        (
+            datetime(2026, 7, 27, 22, 0, 5, tzinfo=UTC),
+            "2026-07-27",
+            datetime(2026, 7, 27, 23, 59, 59, tzinfo=plus_two),
+        ),
+        (
+            datetime(2026, 7, 27, 10, 0, tzinfo=UTC),
+            "2026-07-27",
+            datetime(2026, 7, 27, 12, 0, tzinfo=plus_two),
+        ),
+    ):
+        snapshot = snapshot_from_client(
+            SiteAtPlusTwo(named),  # type: ignore[arg-type]
+            config=_config(tmp_path),
+            site=site,
+            now=clock,
+        )
+
+        assert snapshot.site_fetched_at == dated
+        assert snapshot.site_fetched_at.date() == snapshot.date
 
 
 def test_a_summary_that_does_not_name_its_day_fails_the_fetch(

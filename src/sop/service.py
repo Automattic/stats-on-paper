@@ -7,7 +7,7 @@ import logging
 import math
 import socket
 from collections.abc import Callable, Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from hashlib import sha256
 from typing import Any
 from urllib.parse import urlparse
@@ -255,13 +255,21 @@ def snapshot_from_client(
 ) -> StatsSnapshot:
     """Turn thin endpoint responses into the stable model."""
 
-    current = now or datetime.now(UTC)
     # Asked for no day, WordPress.com answers for the site's own today and
     # names it, in the UTC offset it counts the site's days in.
     today_payload = client.summary()
     site_today = _summary_day(today_payload)
     utc_offset = _summary_utc_offset(today_payload)
     site_yesterday = site_today - timedelta(days=1)
+    # The footer dates the frame by the fetch time on the site's clock, so the
+    # time is taken once the day is named and kept within that day: a fetch
+    # begun before the site's midnight and answered after it, or a clock a few
+    # seconds off, would otherwise print the other day beside these numbers.
+    day_starts = datetime.combine(site_today, time(), tzinfo=timezone(utc_offset))
+    current = min(
+        max(now or datetime.now(UTC), day_starts),
+        day_starts + timedelta(days=1, seconds=-1),
+    )
 
     today = parse_summary(today_payload)
     yesterday = parse_summary(client.summary(date=site_yesterday.isoformat()))
