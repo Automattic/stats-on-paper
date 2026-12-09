@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from PIL import Image, ImageDraw, ImageFont
@@ -13,17 +14,20 @@ from sop.render.chart import (
     bar_sparkline,
     draw_chart_legend,
     grouped_bar_chart,
-    orders_bar_chart,
+    sales_bar_chart,
 )
 from sop.render.format import (
     AGED_AFTER_SECONDS,
     compact_count,
+    currency_prefix,
     day_label,
     provider,
+    safe_percent,
     safe_ratio,
     site_domain,
     trend_period_label,
     updated_label,
+    whole_units,
 )
 from sop.render.output import quantize
 from sop.render.palette import BACKGROUND, LayoutColors, PanelProfile, layout_colors
@@ -37,6 +41,22 @@ _Layout = Callable[
 
 class UnsupportedView(ValueError):
     """The requested view does not exist, or this snapshot cannot fill it."""
+
+
+@dataclass(frozen=True)
+class _Money:
+    """An amount in whole units of its currency, and what is written before it."""
+
+    units: int
+    prefix: str
+
+
+def _money(amount: float, currency: str) -> _Money:
+    return _Money(units=whole_units(amount), prefix=currency_prefix(currency))
+
+
+# A figure is a count, an amount, or text already written out, such as 1.5×.
+_Figure = int | _Money | str
 
 
 def render(
@@ -126,9 +146,9 @@ def _draw_compact_figures(
     colors: LayoutColors,
     width: int,
     *,
-    hero: tuple[str, int],
+    hero: tuple[str, _Figure],
     trend: list[int],
-    second: tuple[str, int],
+    second: tuple[str, _Figure],
 ) -> None:
     """The hero figure beside its daily trend, which its caption names, and a
     second figure fitted to the space beside its label."""
@@ -139,7 +159,7 @@ def _draw_compact_figures(
     label_font = load_font("regular", 9)
 
     label, value = hero
-    text, hero_font = _fit_count(
+    text, hero_font = _fit_figure(
         draw, value, start_size=41, min_size=24, max_width=chart_left - margin - 8
     )
     draw.text((margin, 20), label, fill=colors.muted, font=label_font)
@@ -160,7 +180,7 @@ def _draw_compact_figures(
 
     label, value = second
     draw.text((margin, 76), label, fill=colors.muted, font=label_font)
-    text, fitted = _fit_count(
+    text, fitted = _fit_figure(
         draw, value, start_size=19, min_size=11, max_width=right - 90
     )
     draw_right_text(draw, right, 70, text, font=fitted, fill=colors.ink)
@@ -225,7 +245,7 @@ def _draw_commerce_compact(
     colors: LayoutColors,
     profile: PanelProfile,
 ) -> None:
-    """Orders today, the daily orders trend, and views as the second figure."""
+    """Sales today, the daily sales trend, and orders as the second figure."""
 
     commerce = _require_commerce(snapshot)
     _draw_compact_chrome(image, draw, snapshot, age_seconds, colors, profile)
@@ -233,9 +253,9 @@ def _draw_commerce_compact(
         draw,
         colors,
         image.width,
-        hero=("ORDERS", commerce.orders),
-        trend=[row.orders for row in commerce.series],
-        second=("VIEWS", snapshot.today.views),
+        hero=("SALES", _money(commerce.sales, commerce.currency)),
+        trend=[whole_units(row.sales) for row in commerce.series],
+        second=("ORDERS", commerce.orders),
     )
 
 
@@ -374,7 +394,8 @@ def _draw_commerce_large(
     colors: LayoutColors,
     profile: PanelProfile,
 ) -> None:
-    """Orders today and the day before beside views, over a daily orders chart."""
+    """Sales, orders, and the share of visitors who ordered, today, over a
+    daily sales chart: what WooCommerce's own apps lead with."""
 
     commerce = _require_commerce(snapshot)
     width, height = profile.size
@@ -384,13 +405,12 @@ def _draw_commerce_large(
     axis_font = load_font("regular", max(9, round(12 * scale)))
 
     _draw_large_chrome(image, draw, snapshot, age_seconds, colors, profile)
-    yesterday = day_label(snapshot.date - timedelta(days=1))
     _draw_headlines(
         draw,
         [
+            ("SALES", _money(commerce.sales, commerce.currency)),
             ("ORDERS", commerce.orders),
-            (f"ORDERS {yesterday}", _orders_yesterday(snapshot, commerce)),
-            ("VIEWS", snapshot.today.views),
+            ("CONVERSION", safe_percent(commerce.orders, snapshot.today.visitors)),
         ],
         colors=colors,
         margin=margin,
@@ -400,9 +420,10 @@ def _draw_commerce_large(
     )
 
     title_y, chart_top, chart_bottom = _chart_rows(height, scale)
-    plot_left, drawn = orders_bar_chart(
+    plot_left, drawn = sales_bar_chart(
         draw,
         commerce.series,
+        currency=commerce.currency,
         bounds=(margin, chart_top, right, chart_bottom),
         colors=colors,
         tick_font=axis_font,
@@ -411,7 +432,7 @@ def _draw_commerce_large(
     # One series needs no legend, so the title takes the full width.
     _draw_chart_title(
         draw,
-        f"{trend_period_label(drawn, compact=False)} · DAILY ORDERS",
+        f"{trend_period_label(drawn, compact=False)} · DAILY SALES",
         legend=False,
         colors=colors,
         margin=margin,
@@ -438,18 +459,6 @@ def _draw_commerce_large(
             height,
             scale,
         )
-
-
-def _orders_yesterday(snapshot: StatsSnapshot, commerce: Commerce) -> int | str:
-    """The orders of the day before the site's day, or an em dash when the
-    series has no such row.
-
-    Found by date rather than by position, so a series that skips a day shows
-    no figure instead of relabelling an older day as the one before.
-    """
-
-    wanted = snapshot.date - timedelta(days=1)
-    return next((row.orders for row in commerce.series if row.date == wanted), "—")
 
 
 def _metric_columns(margin: int, right: int, scale: float) -> list[tuple[int, int]]:
@@ -489,7 +498,7 @@ def _draw_chart_dates(
 
 def _draw_headlines(
     draw: ImageDraw.ImageDraw,
-    figures: list[tuple[str, int | str]],
+    figures: list[tuple[str, _Figure]],
     *,
     colors: LayoutColors,
     margin: int,
@@ -511,24 +520,13 @@ def _draw_headlines(
     for index, ((left, column_right), (label, value)) in enumerate(
         zip(_metric_columns(margin, right, scale), figures, strict=True)
     ):
-        if isinstance(value, int):
-            text, value_font = _fit_count(
-                draw,
-                value,
-                start_size=font_size,
-                min_size=min_size,
-                max_width=column_right - left,
-            )
-        else:
-            text = value
-            value_font = font_to_fit(
-                draw,
-                value,
-                weight="bold",
-                start_size=font_size,
-                min_size=min_size,
-                max_width=column_right - left,
-            )
+        text, value_font = _fit_figure(
+            draw,
+            value,
+            start_size=font_size,
+            min_size=min_size,
+            max_width=column_right - left,
+        )
         if index == 0:
             draw.text((left, label_y), label, fill=colors.ink, font=label_font)
             draw.text((left, value_y), text, fill=colors.ink, font=value_font)
@@ -583,17 +581,53 @@ def _draw_chart_title(
     )
 
 
-def _fit_count(
+def _fit_figure(
     draw: ImageDraw.ImageDraw,
-    count: int,
+    value: _Figure,
     *,
     start_size: int,
     min_size: int,
     max_width: int,
 ) -> tuple[str, ImageFont.FreeTypeFont]:
-    """Fit an exact count, compacting it only when no legible size can hold it."""
+    """Fit any figure: counts and amounts as `_fit_count` does, text as it is."""
 
-    exact = f"{count:,}"
+    if isinstance(value, str):
+        return value, font_to_fit(
+            draw,
+            value,
+            weight="bold",
+            start_size=start_size,
+            min_size=min_size,
+            max_width=max_width,
+        )
+    count, prefix = (
+        (value, "") if isinstance(value, int) else (value.units, value.prefix)
+    )
+    return _fit_count(
+        draw,
+        count,
+        prefix=prefix,
+        start_size=start_size,
+        min_size=min_size,
+        max_width=max_width,
+    )
+
+
+def _fit_count(
+    draw: ImageDraw.ImageDraw,
+    count: int,
+    *,
+    prefix: str = "",
+    start_size: int,
+    min_size: int,
+    max_width: int,
+) -> tuple[str, ImageFont.FreeTypeFont]:
+    """Fit an exact count, compacting it only when no legible size can hold it.
+
+    `prefix`, such as a currency's symbol, stays in front either way.
+    """
+
+    exact = f"{prefix}{count:,}"
     font = font_to_fit(
         draw,
         exact,
@@ -604,7 +638,7 @@ def _fit_count(
     )
     if text_width(draw, exact, font) <= max_width:
         return exact, font
-    compact = compact_count(count)
+    compact = prefix + compact_count(count)
     return compact, font_to_fit(
         draw,
         compact,

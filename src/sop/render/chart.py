@@ -10,6 +10,7 @@ from PIL import ImageDraw, ImageFont
 
 from sop.models import DayOrders, DayPoint
 from sop.render.assets import load_font
+from sop.render.format import currency_prefix, whole_units
 from sop.render.palette import LayoutColors
 from sop.render.text import draw_right_text, font_height, text_width
 
@@ -43,12 +44,14 @@ def chart_frame(
     tick_font: ImageFont.FreeTypeFont,
     line_width: int,
     min_column: int,
+    tick_prefix: str = "",
 ) -> ChartFrame:
     """Draw the axis, gridlines and zero rule, and return the bar geometry.
 
     `day_values` holds one list of same-day values per day, so a chart with
     one series and a chart with two share the scale, the window, and the
     columns. An empty input draws the no-data text and returns no columns.
+    `tick_prefix` goes before each axis value, such as a currency's symbol.
     """
 
     left, top, right, bottom = bounds
@@ -65,7 +68,9 @@ def chart_frame(
     drawn = day_values
     for _ in range(3):
         ceiling = chart_range([value for day in drawn for value in day])[1]
-        labels = [_format_axis(value) for value in chart_ticks(0.0, ceiling)]
+        labels = [
+            tick_prefix + _format_axis(value) for value in chart_ticks(0.0, ceiling)
+        ]
         gutter = max(text_width(draw, label, tick_font) for label in labels)
         candidate = visible_days(day_values, right - (left + gutter + 10), min_column)
         if candidate == drawn:
@@ -75,7 +80,7 @@ def chart_frame(
 
     lower, upper = chart_range([value for day in drawn for value in day])
     tick_values = chart_ticks(lower, upper)
-    tick_labels = [_format_axis(value) for value in tick_values]
+    tick_labels = [tick_prefix + _format_axis(value) for value in tick_values]
 
     for index, (_value, label) in enumerate(zip(tick_values, tick_labels, strict=True)):
         y = round(top + index * (bottom - top) / max(1, len(tick_values) - 1))
@@ -146,31 +151,37 @@ def grouped_bar_chart(
     return (frame.plot_left, drawn)
 
 
-def orders_bar_chart(
+def sales_bar_chart(
     draw: ImageDraw.ImageDraw,
     rows: list[DayOrders],
     *,
+    currency: str,
     bounds: tuple[int, int, int, int],
     colors: LayoutColors,
     tick_font: ImageFont.FreeTypeFont,
     line_width: int,
 ) -> tuple[int, list[DayOrders]]:
-    """Draw daily orders as one solid series on the same frame as the pair."""
+    """Draw daily sales, in whole units of `currency`, as one solid series on
+    the same frame as the pair."""
 
     _left, top, _right, bottom = bounds
+    sales = [whole_units(row.sales) for row in rows]
     frame = chart_frame(
         draw,
-        [[row.orders] for row in rows],
+        [[value] for value in sales],
         bounds=bounds,
         colors=colors,
         tick_font=tick_font,
         line_width=line_width,
         min_column=MIN_SPARK_COLUMN,
+        tick_prefix=currency_prefix(currency),
     )
     if not frame.columns:
         return (frame.plot_left, [])
     drawn = rows[-frame.days :]
-    for (column_left, column_right), row in zip(frame.columns, drawn, strict=True):
+    for (column_left, column_right), value in zip(
+        frame.columns, sales[-frame.days :], strict=True
+    ):
         # Leave a pixel between days where the column has one to spare.
         # Without it, two equal neighbouring days merge into a single
         # rectangle and the chart reads as one long bar.
@@ -182,7 +193,7 @@ def orders_bar_chart(
             draw,
             (
                 column_left,
-                bar_top(row.orders, frame.upper, top, bottom),
+                bar_top(value, frame.upper, top, bottom),
                 column_left + width - 1,
                 bottom - 1,
             ),

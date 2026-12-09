@@ -468,6 +468,16 @@ def test_metric_values_are_compacted_rather_than_overflowing() -> None:
     )
     assert compact == "123m"
 
+    # An amount keeps its currency in front, exact or compacted.
+    exact, _ = _fit_count(
+        draw, 546, prefix="CHF ", start_size=68, min_size=42, max_width=226
+    )
+    assert exact == "CHF 546"
+    compact, _ = _fit_count(
+        draw, 12_345_679, prefix="$", start_size=68, min_size=42, max_width=226
+    )
+    assert compact == "$12.3m"
+
 
 def test_caption_counts_the_days_drawn_not_the_calendar_span() -> None:
     points = [
@@ -793,9 +803,58 @@ def test_a_frame_names_its_day_once_in_the_footer(
             assert len(named) == 1, (panel, view, named)
             assert named[0].startswith(("Updated 00:34 UTC+12 · 28 Jul", "28 Jul"))
             if view == "commerce" and panel != "waveshare-2in13":
-                assert {"ORDERS", "ORDERS 27 JUL", "VIEWS"} <= set(drawn)
+                assert {"SALES", "ORDERS", "CONVERSION"} <= set(drawn)
             if view == "stats" and panel == "waveshare-10in3":
                 assert {"VIEWS 27 JUL", "LIKES", "COMMENTS", "ORDERS"} <= set(drawn)
+
+
+def test_the_store_view_leads_with_sales_in_the_stores_currency(
+    snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sales lead, as in WooCommerce's own apps, then orders and the share of
+    today's visitors who ordered. An amount is whole units of the store's
+    currency, half a unit rounding up, written after its symbol where one
+    names the currency and after its code where none does."""
+    drawn: list[str] = []
+    real_text = ImageDraw.ImageDraw.text
+
+    def recording(
+        self: ImageDraw.ImageDraw,
+        xy: object,
+        text: str,
+        *args: object,
+        **kwargs: object,
+    ) -> None:
+        drawn.append(text)
+        real_text(self, xy, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
+    assert snapshot.commerce is not None
+    today = replace(snapshot.commerce.series[-1], sales=546.5)
+    for currency, amount, tick in (
+        ("USD", "$547", "$0"),
+        ("EUR", "€547", "€0"),
+        ("CHF", "CHF 547", "CHF 0"),
+    ):
+        store = replace(
+            snapshot.commerce,
+            sales=546.5,
+            currency=currency,
+            series=[*snapshot.commerce.series[:-1], today],
+        )
+        for panel in ("waveshare-2in13", "trmnl"):
+            drawn.clear()
+            render(replace(snapshot, commerce=store), PROFILES[panel], view="commerce")
+            assert {"SALES", amount, "ORDERS", "14"} <= set(drawn), (panel, drawn)
+            if panel == "trmnl":
+                # 14 orders from 1,206 visitors, over a chart of daily sales.
+                assert {"CONVERSION", "1.2%", tick} <= set(drawn), drawn
+                assert any(text.endswith("· DAILY SALES") for text in drawn)
+
+    drawn.clear()
+    unvisited = replace(snapshot, today=replace(snapshot.today, visitors=0))
+    render(unvisited, PROFILES["trmnl"], view="commerce")
+    assert "—" in drawn, "no visitors leaves no rate to show, not a zero"
 
 
 def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) -> None:
@@ -889,7 +948,7 @@ def test_every_chart_names_its_series_beside_it(
         real_text(self, xy, text, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
-    for view, series in (("stats", "VIEWS"), ("commerce", "ORDERS")):
+    for view, series in (("stats", "VIEWS"), ("commerce", "SALES")):
         drawn.clear()
         render(snapshot, PROFILES["waveshare-2in13"], view=view)
         assert any(text.endswith(f" DAYS · {series}") for text in drawn), drawn

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sized
 from datetime import date
+from math import floor
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -43,6 +44,31 @@ def safe_ratio(numerator: int, denominator: int) -> str:
     if denominator <= 0:
         return "—"
     return f"{numerator / denominator:.1f}×"
+
+
+def safe_percent(numerator: int, denominator: int) -> str:
+    if denominator <= 0:
+        return "—"
+    return f"{numerator / denominator:.1%}"
+
+
+# Symbols that name one currency to a reader of these English frames. Any
+# other currency is written by its code, so "$" never stands for the dollars
+# of a country the reader did not mean.
+CURRENCY_SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
+
+
+def currency_prefix(currency: str) -> str:
+    """What an amount in `currency` is written after: $546, €546, CHF 546."""
+
+    return CURRENCY_SYMBOLS.get(currency, f"{currency} ")
+
+
+def whole_units(amount: float) -> int:
+    """An amount in whole currency units, half a unit rounding up as on a
+    receipt rather than to the even neighbour, as `round` would."""
+
+    return floor(amount + 0.5)
 
 
 def trend_period_label(points: Sized, *, compact: bool) -> str:
