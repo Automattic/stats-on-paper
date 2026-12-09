@@ -207,6 +207,31 @@ def test_check_refuses_the_plain_http_source_that_push_refuses(tmp_path: Path) -
     )
 
 
+def test_check_and_push_refuse_a_source_url_they_cannot_use(tmp_path: Path) -> None:
+    """An address without http:// or https:// cannot be fetched at all, so
+    neither command may treat it as set. A host written as one number, or in
+    hex, is the internet address the system reads it as, not a local name."""
+    for url, token in (
+        ("192.168.1.20:5000", None),
+        ("stats.example.com", SECRET),
+        ("http://134744072:5000", SECRET),
+        ("http://0x08080808:5000", SECRET),
+    ):
+        config = replace(
+            _complete(tmp_path), source="url", source_url=url, serve_token=token
+        )
+
+        source = next(
+            s for s in push_setup(config, schedule=SCHEDULE) if s.name == "Stats source"
+        )
+        with pytest.raises(ConfigError) as refused:
+            build_service(config)
+
+        assert not source.done, url
+        assert source.detail == str(refused.value)
+        assert "SOP_SOURCE_URL" in source.detail
+
+
 def test_check_never_prints_a_secret_and_exits_by_readiness(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

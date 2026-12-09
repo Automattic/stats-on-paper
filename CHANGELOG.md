@@ -141,9 +141,11 @@ All notable changes to this project are recorded here. The format follows
   client could send.
 - The 1872×1404 detail rail shows "—" instead of a period high and a daily
   average of 0 when there are no days to chart.
-- `sop check` no longer says `Ready to push` for an `http://`
-  `SOP_SOURCE_URL` outside this network with `SOP_SERVE_TOKEN` set, which
-  `sop push` refuses.
+- `sop check` no longer says `Ready to push` for a `SOP_SOURCE_URL` that
+  `sop push` cannot use: one without `http://` or `https://`, or, with
+  `SOP_SERVE_TOKEN` set, an `http://` address outside this network, a host
+  written as a bare number included. `sop push` now names `SOP_SOURCE_URL`
+  for the first instead of failing to connect.
 
 ### Security
 

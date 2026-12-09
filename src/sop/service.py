@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import math
+import socket
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
@@ -174,6 +175,13 @@ def source_url_refusal(config: Config) -> str | None:
     `sop push` refuses.
     """
 
+    parsed = urlparse(config.source_url or "")
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return (
+            "SOP_SOURCE_URL must be the other sop serve's whole address, "
+            "starting with http:// or https://, such as "
+            "http://192.168.1.20:5000."
+        )
     if config.serve_token and not _stays_private(config.source_url or ""):
         return (
             "SOP_SOURCE_URL must start with https://, or name an address on "
@@ -197,7 +205,14 @@ def _stays_private(url: str) -> bool:
     try:
         return not ipaddress.ip_address(host).is_global
     except ValueError:
+        pass
+    try:
+        # The system also reads a bare number, such as 134744072, or a hex
+        # one as an IPv4 address.
+        packed = socket.inet_aton(host)
+    except OSError:
         return "." not in host or host.endswith(".local")
+    return not ipaddress.ip_address(packed).is_global
 
 
 def site_from_token(payload: Mapping[str, Any], *, configured_site: str) -> SiteRef:
