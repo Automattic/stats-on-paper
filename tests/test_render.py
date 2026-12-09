@@ -822,3 +822,28 @@ def test_the_chart_legend_is_the_only_key(snapshot: StatsSnapshot, view: str) ->
         }
 
         assert band == {(255, 255, 255)}, name
+
+
+def test_every_chart_names_its_series_beside_it(
+    snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The legend lives with the chart, so a reader never infers what the bars
+    count from the figure that happens to sit nearest them."""
+    drawn: list[str] = []
+    real_text = ImageDraw.ImageDraw.text
+
+    def recording(
+        self: ImageDraw.ImageDraw,
+        xy: object,
+        text: str,
+        *args: object,
+        **kwargs: object,
+    ) -> None:
+        drawn.append(text)
+        real_text(self, xy, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
+    for view, series in (("stats", "VIEWS"), ("commerce", "ORDERS")):
+        drawn.clear()
+        render(snapshot, PROFILES["waveshare-2in13"], view=view)
+        assert any(text.endswith(f" DAYS · {series}") for text in drawn), drawn

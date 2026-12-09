@@ -100,6 +100,9 @@ def test_every_layout_renders_against_the_wire_contract(fixture_dir: Path) -> No
             assert ">Views<" in output, (layout, has_commerce)
             assert output.count("27 Jul") == 1, (layout, has_commerce)
             assert "today" not in output.lower(), (layout, has_commerce)
+            # Every chart is captioned with the series its bars count.
+            if "bg--black" in output:
+                assert ">Daily views<" in output, (layout, has_commerce)
 
 
 def test_a_template_that_drifts_from_the_contract_fails(fixture_dir: Path) -> None:

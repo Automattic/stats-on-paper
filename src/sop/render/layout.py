@@ -136,7 +136,8 @@ def _draw_compact(
     )
     draw.text(
         (chart_left, 20),
-        trend_period_label(snapshot.series[-drawn:] if drawn else [], compact=True),
+        f"{trend_period_label(snapshot.series[-drawn:] if drawn else [], compact=True)}"
+        " · VIEWS",
         fill=colors.muted,
         font=label_font,
     )
@@ -252,7 +253,8 @@ def _draw_commerce_compact(
     )
     draw.text(
         (chart_left, 20),
-        trend_period_label(commerce.series[-drawn:] if drawn else [], compact=True),
+        f"{trend_period_label(commerce.series[-drawn:] if drawn else [], compact=True)}"
+        " · ORDERS",
         fill=colors.muted,
         font=label_font,
     )

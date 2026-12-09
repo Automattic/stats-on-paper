@@ -245,8 +245,9 @@ No frame says TODAY or YESTERDAY: e-ink keeps the last frame when the
 schedule stops. The site's day is named once, in the footer, which tells the
 fetch time on the site's clock, so its date is the day the figures cover. A
 figure for another day names that day beside it ("ORDERS 26 JUL", "VIEWS
-26 JUL"). The TRMNL templates follow the same rule. The chart's legend is
-the only key to its bars: the headline figures are a label over a value.
+26 JUL"). The TRMNL templates follow the same rule. Every chart names what
+its bars count beside it, in its caption or its legend, and that is the only
+key: the headline figures are a label over a value.
 
 Charts tell the truth about counts. The axis starts at zero, because a
 floating baseline turns an ordinary week into a collapse and a recovery. A

@@ -5,7 +5,7 @@
       250,
       122
     ],
-    "sha256": "eeecd070fd41c8fbfc263a1435e631f71d456d4eda62b85ec86325a8382524e7"
+    "sha256": "dc2fbf30a870b71d00bfa52dfc0751b030d8045720dff06b1d0b8efe4b0b15cb"
   },
   "stats/waveshare-2in13-four-color": {
     "mode": "P",
@@ -13,7 +13,7 @@
       250,
       122
     ],
-    "sha256": "fab156e9f146edb061bc4a83103f2330854bf0778feff6ea9651c12a69c419a4"
+    "sha256": "83a388924c85ec160963edf012bb78dad0983282a9ed94053d21c0d54d36dc83"
   },
   "stats/impression-4in0": {
     "mode": "P",
@@ -85,7 +85,7 @@
       250,
       122
     ],
-    "sha256": "cc78f22715a9c5ad52630f619e4639674ef4df54ceb43628ee5d47df996abfad"
+    "sha256": "6a567c399e62358ca2e227cb05825a19a5aafe1f1aa9c8fd6a3d7e908430e289"
   },
   "commerce/waveshare-2in13-four-color": {
     "mode": "P",
@@ -93,7 +93,7 @@
       250,
       122
     ],
-    "sha256": "fb7a2e40ad3a52c3a408d8a80353f8cc8c52462e00f9540da30f806b318d3b26"
+    "sha256": "9e1cec7988b4d783341714d1b2b2333336761cba387ed806299f95457394892a"
   },
   "commerce/impression-4in0": {
     "mode": "P",
