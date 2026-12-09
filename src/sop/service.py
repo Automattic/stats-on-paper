@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import math
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
@@ -482,7 +483,11 @@ def _integer(payload: dict[str, Any], key: str, *, endpoint: str) -> int:
 
 
 def _row_amount(value: object, field: str, row_index: int) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not math.isfinite(value)
+    ):
         raise ApiShapeError(f"API data row {row_index} field {field} is not a number.")
     if value < 0:
         raise ApiShapeError(

@@ -182,7 +182,14 @@ def test_commerce_parser_enforces_its_contract() -> None:
     no_sales = {"fields": ["period", "orders"], "data": [["2026-07-27", 14]]}
     with pytest.raises(ApiShapeError, match="must include period, orders, total_sales"):
         parse_commerce(no_sales, expected_date=date(2026, 7, 27))
-    for sales, problem in ((-5, "must not be negative"), ("546", "is not a number")):
+    for sales, problem in (
+        (-5, "must not be negative"),
+        ("546", "is not a number"),
+        # Python reads NaN and 1e400 (infinity) from JSON; the cache would
+        # then refuse the snapshot, and drawing it would fail.
+        (float("nan"), "is not a number"),
+        (float("inf"), "is not a number"),
+    ):
         wrong = {"fields": fields, "data": [["2026-07-27", 14, sales, "EUR"]]}
         with pytest.raises(ApiShapeError, match=f"total_sales {problem}"):
             parse_commerce(wrong, expected_date=date(2026, 7, 27))

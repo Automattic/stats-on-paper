@@ -26,11 +26,25 @@ from sop.render.chart import (
     pair_widths,
     visible_days,
 )
-from sop.render.format import AGED_AFTER_SECONDS, trend_period_label, updated_label
+from sop.render.format import (
+    AGED_AFTER_SECONDS,
+    compact_count,
+    trend_period_label,
+    updated_label,
+)
 from sop.render.layout import VIEWS, UnsupportedView, _fit_count, _rail_details
 from sop.render.output import pixel_values
 from sop.render.palette import PROFILES, layout_colors
 from sop.render.text import text_width
+
+
+def test_a_compact_figure_moves_up_a_unit_rather_than_reach_1000() -> None:
+    assert compact_count(1_234) == "1.2k"
+    assert compact_count(123_456) == "123k"
+    assert compact_count(999_499) == "999k"
+    assert compact_count(999_500) == "1m", "not 1000k"
+    assert compact_count(12_345_678) == "12.3m"
+    assert compact_count(999_500_000) == "1b", "not 1000m"
 
 
 def test_every_frame_matches_the_recorded_reference() -> None:

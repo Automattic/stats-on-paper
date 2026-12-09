@@ -25,19 +25,23 @@ def provider(source: str) -> Literal["jetpack", "parsely"] | None:
 
 
 def compact_count(value: int) -> str:
+    if abs(value) < 1_000:
+        return f"{value:,}"
+    # From the smallest unit up, so a figure that rounds to 1000 of one unit,
+    # such as 999,500, is written in the next: 1m, not 1000k.
     for divisor, suffix in (
-        (1_000_000_000, "b"),
-        (1_000_000, "m"),
         (1_000, "k"),
+        (1_000_000, "m"),
+        (1_000_000_000, "b"),
     ):
-        if abs(value) >= divisor:
-            scaled = value / divisor
-            precision = 1 if abs(scaled) < 100 else 0
-            formatted = f"{scaled:.{precision}f}"
-            if "." in formatted:
-                formatted = formatted.rstrip("0").rstrip(".")
-            return formatted + suffix
-    return f"{value:,}"
+        scaled = value / divisor
+        precision = 1 if abs(scaled) < 100 else 0
+        formatted = f"{scaled:.{precision}f}"
+        if abs(float(formatted)) < 1_000 or suffix == "b":
+            break
+    if "." in formatted:
+        formatted = formatted.rstrip("0").rstrip(".")
+    return formatted + suffix
 
 
 def safe_ratio(numerator: int, denominator: int) -> str:
