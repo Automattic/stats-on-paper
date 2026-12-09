@@ -11,7 +11,6 @@ from sop.models import Commerce, DayOrders, DayPoint, StatsSnapshot
 from sop.render.assets import load_font, logo_image, source_label
 from sop.render.chart import (
     bar_sparkline,
-    draw_bar,
     draw_chart_legend,
     grouped_bar_chart,
     orders_bar_chart,
@@ -298,10 +297,7 @@ def _draw_large(
         font_size=value_size,
         label_font=label_font,
         color=colors.ink,
-        marker_color=colors.views,
-        marker_style="solid",
         align="left",
-        scale=scale,
     )
     _draw_metric(
         draw,
@@ -313,10 +309,7 @@ def _draw_large(
         font_size=value_size,
         label_font=label_font,
         color=colors.ink,
-        marker_color=colors.visitors,
-        marker_style="striped",
         align="right",
-        scale=scale,
     )
     _draw_metric(
         draw,
@@ -328,10 +321,7 @@ def _draw_large(
         font_size=value_size,
         label_font=label_font,
         color=colors.ink,
-        marker_color=colors.divider,
-        marker_style="thin",
         align="right",
-        scale=scale,
     )
 
     chart_title_y = round(height * (0.33 if is_extra_large else 0.39))
@@ -491,10 +481,7 @@ def _draw_commerce_large(
             font_size=value_size,
             label_font=label_font,
             color=colors.ink,
-            marker_color=colors.views if label.startswith("ORDERS") else colors.divider,
-            marker_style="solid" if label.startswith("ORDERS") else "thin",
             align="left" if index == 0 else "right",
-            scale=scale,
         )
 
     is_extra_large = height >= 900
@@ -599,45 +586,20 @@ def _draw_metric(
     font_size: int,
     label_font: ImageFont.FreeTypeFont,
     color: tuple[int, int, int],
-    marker_color: tuple[int, int, int],
-    marker_style: str,
     align: str,
-    scale: float,
 ) -> None:
-    """One headline metric: a marker in the series' bar style, a label, a value.
+    """One headline metric: its label over its value. The chart's legend is
+    the one key to the bars, beside them.
 
     A count is fitted exactly while any legible size holds it and compacted
     only past that, so two neighbouring values can never overprint.
     """
 
     left, right = bounds
-    marker_length = max(18, round(34 * scale))
-    marker_y = y - max(3, round(6 * scale))
     if align == "right":
-        marker_left = right - marker_length
         draw_right_text(draw, right, y, label, font=label_font, fill=color)
     else:
-        marker_left = left
         draw.text((left, y), label, fill=color, font=label_font)
-    if marker_style in {"solid", "striped"}:
-        half = max(2, round(4 * scale))
-        draw_bar(
-            draw,
-            (
-                marker_left,
-                marker_y - half,
-                marker_left + marker_length,
-                marker_y + half,
-            ),
-            fill=marker_color,
-            style=marker_style,
-        )
-    else:
-        draw.line(
-            (marker_left, marker_y, marker_left + marker_length, marker_y),
-            fill=marker_color,
-            width=1,
-        )
 
     min_size = max(30, round(font_size * 0.62))
     if isinstance(value, int):

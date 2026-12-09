@@ -800,3 +800,27 @@ def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) ->
         assert source_label(spelling) == "Jetpack Stats"
         assert layout_colors(PROFILES["impression-7in3"], spelling) == colours
         assert [label for label, _ in _rail_details(same, same.series)] == rail
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_the_chart_legend_is_the_only_key(snapshot: StatsSnapshot, view: str) -> None:
+    """Marks above the headline figures repeated the chart's legend far from
+    the bars, and the thin rule over VIEWS / VISITOR read as the key of a
+    series the chart does not have. The band above the figures' labels, below
+    the site name, is blank on every large panel."""
+    for name, profile in PROFILES.items():
+        width, height = profile.size
+        if height <= 160:
+            continue
+        scale = min(width / 800, height / 480)
+        labels_y = round(height * 0.14)
+        image = render(snapshot, profile, view=view, now=snapshot.fetched_at)
+        rgb = image.convert("RGB")
+
+        band = {
+            rgb.getpixel((x, y))
+            for y in range(labels_y - round(12 * scale), labels_y)
+            for x in range(width)
+        }
+
+        assert band == {(255, 255, 255)}, name

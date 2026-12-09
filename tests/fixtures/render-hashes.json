@@ -21,7 +21,7 @@
       600,
       400
     ],
-    "sha256": "24e882c8404627c72ba0c47f1d0e5a66e058dc7532c1d2cbbb90be626aa1b65d"
+    "sha256": "06b3620faaa6ef0da69accf881aae8ade4a1c380494ec61e3b9031096bbf66c1"
   },
   "stats/waveshare-4in26": {
     "mode": "1",
@@ -29,7 +29,7 @@
       800,
       480
     ],
-    "sha256": "2ed78684ad9d021bd136fe57eb621033534cf64272b2661dacc733cfe6178f1c"
+    "sha256": "5badba48150aac7e9df3ecabb4872fa39e7e68abafaa9d15d5138d5e666d0aea"
   },
   "stats/waveshare-4in26-four-color": {
     "mode": "P",
@@ -37,7 +37,7 @@
       800,
       480
     ],
-    "sha256": "d063738238ca55b28e5ce5e8dee40b2f87cbae11d7e3490bb0ed8a8173cf9629"
+    "sha256": "b4189f7b75be8efc83361e5fe9e36230b08d40459b187e49a95e344897491536"
   },
   "stats/impression-7in3": {
     "mode": "P",
@@ -45,7 +45,7 @@
       800,
       480
     ],
-    "sha256": "fceafa8c1a204b17c3e0cc8d379a7ea1635b3e16653964833f88dd8cf5602015"
+    "sha256": "77fe0eb83cee37a0fd5a6b54f630f1f31178228966412f43f87c540bbfd4a06f"
   },
   "stats/waveshare-10in3": {
     "mode": "P",
@@ -53,7 +53,7 @@
       1872,
       1404
     ],
-    "sha256": "f6c20202f97045cb2e9e8eee10c8920809f3b6d28a5659adbc930f8a43165795"
+    "sha256": "8baef3e93efdad61809addf2936125b371c17a42d44ce86d0d3a6f786036f755"
   },
   "stats/trmnl": {
     "mode": "1",
@@ -61,7 +61,7 @@
       800,
       480
     ],
-    "sha256": "2ed78684ad9d021bd136fe57eb621033534cf64272b2661dacc733cfe6178f1c"
+    "sha256": "5badba48150aac7e9df3ecabb4872fa39e7e68abafaa9d15d5138d5e666d0aea"
   },
   "stats/trmnl-bwry": {
     "mode": "P",
@@ -69,7 +69,7 @@
       800,
       480
     ],
-    "sha256": "d063738238ca55b28e5ce5e8dee40b2f87cbae11d7e3490bb0ed8a8173cf9629"
+    "sha256": "b4189f7b75be8efc83361e5fe9e36230b08d40459b187e49a95e344897491536"
   },
   "stats/trmnl-x": {
     "mode": "P",
@@ -77,7 +77,7 @@
       1872,
       1404
     ],
-    "sha256": "49772c8a0b1c60ab579a008543eb02cf4d97dab568d58ce6a31926296cccceba"
+    "sha256": "b95982839a949028554827c7e0063fe967ef1b73df44b4f9c3cfa43cdee0955b"
   },
   "commerce/waveshare-2in13": {
     "mode": "1",
@@ -101,7 +101,7 @@
       600,
       400
     ],
-    "sha256": "80b5bf4681965fe2af736ae7ad6e8f3d59541f7693c7cd367d49b92a0c4b6dfa"
+    "sha256": "0bdbf7fd7ed32d40788ac0147ee55db0815a67240efc22a5d7417fd2dd028aa0"
   },
   "commerce/waveshare-4in26": {
     "mode": "1",
@@ -109,7 +109,7 @@
       800,
       480
     ],
-    "sha256": "0ce41e38035efce98a0ce8d558950837b559f8bab06989c6df603aec8d9f58bb"
+    "sha256": "562815aa29739c3bbfaab18b4029ffe2f4ac2d6c4335ea41b727a258c3754e39"
   },
   "commerce/waveshare-4in26-four-color": {
     "mode": "P",
@@ -117,7 +117,7 @@
       800,
       480
     ],
-    "sha256": "b17e9c072b1258b44b573d6af27885859cf99071fc54be8291a18af1741c7f6e"
+    "sha256": "54dc2a4fbbb93032fac95791219c473834906838153a5a4c03d55a73248b1c28"
   },
   "commerce/impression-7in3": {
     "mode": "P",
@@ -125,7 +125,7 @@
       800,
       480
     ],
-    "sha256": "e8d47ef03c6bc0a0094520bd7270ff2d4a92cfc2f7265771846506449f6edf70"
+    "sha256": "9f3d17eb151e7c86095f91a457440c9b6223f0b0d9cc1ee9a48c39bbd5cc45a5"
   },
   "commerce/waveshare-10in3": {
     "mode": "P",
@@ -133,7 +133,7 @@
       1872,
       1404
     ],
-    "sha256": "d7defc9572ba2da7c79271c9b142e8366b50f878854be5b0cb0f4cef86468833"
+    "sha256": "8c7f5b3602923dd0f807dbefb2bf628c9b32de6148dd2cdd95cf861b72613951"
   },
   "commerce/trmnl": {
     "mode": "1",
@@ -141,7 +141,7 @@
       800,
       480
     ],
-    "sha256": "0ce41e38035efce98a0ce8d558950837b559f8bab06989c6df603aec8d9f58bb"
+    "sha256": "562815aa29739c3bbfaab18b4029ffe2f4ac2d6c4335ea41b727a258c3754e39"
   },
   "commerce/trmnl-bwry": {
     "mode": "P",
@@ -149,7 +149,7 @@
       800,
       480
     ],
-    "sha256": "b17e9c072b1258b44b573d6af27885859cf99071fc54be8291a18af1741c7f6e"
+    "sha256": "54dc2a4fbbb93032fac95791219c473834906838153a5a4c03d55a73248b1c28"
   },
   "commerce/trmnl-x": {
     "mode": "P",
@@ -157,6 +157,6 @@
       1872,
       1404
     ],
-    "sha256": "949d7ddd1f6ee2858d6a5d59844c17faa0903230e652510caac6ca5589c147c9"
+    "sha256": "b31614457a3b8a8316a37c181df755cb9e72cca99f6398dfc18280e7de8f035d"
   }
 }
