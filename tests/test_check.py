@@ -11,7 +11,8 @@ import sop.cli
 from sop.auth import save_token
 from sop.check import push_setup
 from sop.cli import run
-from sop.config import Config
+from sop.config import Config, ConfigError
+from sop.service import build_service
 
 SECRET = "s3cret-value"
 WEBHOOK = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
@@ -176,6 +177,34 @@ def test_a_second_sop_serve_needs_no_wordpress_login(tmp_path: Path) -> None:
 
     assert "WordPress.com login" not in steps
     assert steps["Stats source"].done
+
+
+def test_check_refuses_the_plain_http_source_that_push_refuses(tmp_path: Path) -> None:
+    """`sop push` will not send SOP_SERVE_TOKEN in plain text beyond this
+    network, so `sop check` must not call that setup ready."""
+    config = replace(
+        _complete(tmp_path),
+        source="url",
+        source_url="http://stats.example:5000",
+        serve_token=SECRET,
+    )
+
+    source = next(
+        s for s in push_setup(config, schedule=SCHEDULE) if s.name == "Stats source"
+    )
+    with pytest.raises(ConfigError) as refused:
+        build_service(config)
+
+    assert not source.done
+    assert source.detail == str(refused.value)
+    assert SECRET not in source.detail
+
+    on_this_network = replace(config, source_url="http://192.168.1.20:5000")
+    assert all(
+        step.done
+        for step in push_setup(on_this_network, schedule=SCHEDULE)
+        if step.name == "Stats source"
+    )
 
 
 def test_check_never_prints_a_secret_and_exits_by_readiness(

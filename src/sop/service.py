@@ -135,12 +135,9 @@ def build_service(config: Config) -> SnapshotService:
         if not config.source_url:
             raise SnapshotUnavailable("SOP_SOURCE=url requires SOP_SOURCE_URL.")
         source_url = config.source_url
-        if config.serve_token and not _stays_private(source_url):
-            raise ConfigError(
-                "SOP_SOURCE_URL must start with https://, or name an address on "
-                "this network such as http://192.168.1.20:5000: SOP_SERVE_TOKEN "
-                "would otherwise cross the internet in plain text."
-            )
+        refusal = source_url_refusal(config)
+        if refusal is not None:
+            raise ConfigError(refusal)
         return SnapshotService(
             cache=cache,
             fetch=lambda: _fetch_from_url(source_url, token=config.serve_token),
@@ -168,6 +165,22 @@ def build_service(config: Config) -> SnapshotService:
         cache=cache,
         fetch=lambda: snapshot_from_client(client, config=config, site=site),
     )
+
+
+def source_url_refusal(config: Config) -> str | None:
+    """Why SOP_SOURCE_URL may not be fetched as configured, or None if it may.
+
+    `sop check` asks the same question, so it never calls ready a setup that
+    `sop push` refuses.
+    """
+
+    if config.serve_token and not _stays_private(config.source_url or ""):
+        return (
+            "SOP_SOURCE_URL must start with https://, or name an address on "
+            "this network such as http://192.168.1.20:5000: SOP_SERVE_TOKEN "
+            "would otherwise cross the internet in plain text."
+        )
+    return None
 
 
 def _stays_private(url: str) -> bool:

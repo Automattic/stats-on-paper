@@ -18,6 +18,7 @@ from sop.auth import (
     token_matches_site,
 )
 from sop.config import Config
+from sop.service import source_url_refusal
 from sop.trmnl import TRMNL_PANELS
 
 SCHEDULE_MARKER = "# stats-on-paper"
@@ -39,21 +40,24 @@ def push_setup(config: Config, *, schedule: str | None) -> list[Step]:
     """
 
     if config.source == "url":
-        steps = [
-            Step(
-                "Stats source",
-                bool(config.source_url),
-                (
-                    f"another sop serve at {config.source_url}"
-                    if config.source_url
-                    else "Set SOP_SOURCE_URL in .env to the other sop serve's address."
-                ),
-            )
-        ]
+        steps = [_source(config)]
     else:
         steps = [_site(config), _app(config), _login(config)]
     steps += [_plugin(config), _model(config), _screen(config), _schedule(schedule)]
     return steps
+
+
+def _source(config: Config) -> Step:
+    if not config.source_url:
+        return Step(
+            "Stats source",
+            False,
+            "Set SOP_SOURCE_URL in .env to the other sop serve's address.",
+        )
+    refusal = source_url_refusal(config)
+    if refusal is not None:
+        return Step("Stats source", False, refusal)
+    return Step("Stats source", True, f"another sop serve at {config.source_url}")
 
 
 def _site(config: Config) -> Step:
