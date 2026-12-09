@@ -32,6 +32,21 @@ class ResponseError(ClientError):
     """A non-retryable API response was returned."""
 
 
+class NoStoreData(ResponseError):
+    """WordPress.com has no WooCommerce store data for this site that this
+    login may read."""
+
+
+# The codes WooCommerce's stats endpoints answer with when they have nothing
+# to give, read in their server source: 400 when the login is not an
+# administrator or shop manager that the site's Jetpack connection knows,
+# which on a WordPress.com site without Jetpack is nobody, and 503 when the
+# site is not a Jetpack site or has no synced store data.
+NO_STORE_CODES = frozenset(
+    {"woocommerce_unauthorized_access", "woocommerce_stats_error"}
+)
+
+
 class StatsClient:
     """One readable method per WordPress.com endpoint."""
 
@@ -107,6 +122,14 @@ class StatsClient:
                     f"({response.status_code}). Run `sop login` again."
                 )
 
+            code = error_code(response) if response.status_code >= 400 else None
+            if code in NO_STORE_CODES:
+                # An answer, not an outage, even as a 503: asking again gets
+                # the same one.
+                raise NoStoreData(
+                    f"WordPress.com returned {response.status_code} ({code})."
+                )
+
             if response.status_code >= 500:
                 if attempt + 1 < attempts:
                     time.sleep(0.5 * (2**attempt))
@@ -119,7 +142,6 @@ class StatsClient:
                 # This message reaches stderr and cron logs, and the body may
                 # be a proxy's page or echo the request, so only WordPress.com's
                 # own error code travels with it.
-                code = error_code(response)
                 raise ResponseError(
                     f"WordPress.com returned {response.status_code}"
                     + (f" ({code})." if code else ".")
@@ -142,17 +164,18 @@ _ERROR_CODE = re.compile(r"[a-z0-9_]{1,64}")
 
 
 def error_code(response: requests.Response) -> str | None:
-    """The machine-readable `error` of a JSON error body, and nothing else.
+    """The machine-readable code of a JSON error body, and nothing else.
 
-    WordPress.com names its errors with short codes such as `unknown_blog`;
-    free text from a server or a proxy is never passed on.
+    WordPress.com names its errors with short codes such as `unknown_blog`,
+    under `error` in its v1 APIs and under `code` in wpcom/v2, as WordPress's
+    REST API does. Free text from a server or a proxy is never passed on.
     """
 
     try:
         body = response.json()
     except ValueError:
         return None
-    code = body.get("error") if isinstance(body, dict) else None
+    code = body.get("error", body.get("code")) if isinstance(body, dict) else None
     if isinstance(code, str) and _ERROR_CODE.fullmatch(code):
         return code
     return None

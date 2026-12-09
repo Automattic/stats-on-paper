@@ -10,6 +10,7 @@ from sop.client import (
     API_V1_BASE_URL,
     WPCOM_V2_BASE_URL,
     AuthenticationError,
+    NoStoreData,
     ResponseError,
     StatsClient,
     TransientClientError,
@@ -132,6 +133,11 @@ def test_client_retries_server_errors(monkeypatch: pytest.MonkeyPatch) -> None:
             {"error": "unknown_blog", "message": "No blog at https://x.test/?k=s3"},
             "unknown_blog",
         ),
+        # The wpcom/v2 endpoints name it `code`, as WordPress's REST API does.
+        (
+            {"code": "rest_no_route", "message": "No route at /x?k=s3", "data": {}},
+            "rest_no_route",
+        ),
         (None, None),
     ],
 )
@@ -157,6 +163,30 @@ def test_a_refused_request_names_its_error_code_but_never_echoes_the_body(
     if named:
         assert named in message
     assert "s3" not in message and "10.0.0.7" not in message
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(400, "woocommerce_unauthorized_access"), (503, "woocommerce_stats_error")],
+)
+def test_a_site_without_store_data_is_refused_at_once(
+    status: int, code: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WooCommerce's stats answer a site that has no store data, or none this
+    login may read, with codes of their own. A 503 that names one is that
+    answer, not an outage, so it is not asked again."""
+    session = Mock(spec=requests.Session)
+    session.headers = {}
+    session.get.return_value = response(
+        status, {"code": code, "message": "Not Synced Data", "data": {"status": status}}
+    )
+    monkeypatch.setattr("sop.client.time.sleep", Mock())
+    client = StatsClient(token="token", site="example.com", session=session)
+
+    with pytest.raises(NoStoreData, match=rf"{status} \({code}\)"):
+        client.commerce_orders(date="2026-07-27", quantity=30)
+
+    assert session.get.call_count == 1
 
 
 def test_client_retries_a_timeout_before_giving_up(

@@ -7,7 +7,12 @@ from typing import Any
 
 import pytest
 
-from sop.client import AuthenticationError, ResponseError, TransientClientError
+from sop.client import (
+    AuthenticationError,
+    NoStoreData,
+    ResponseError,
+    TransientClientError,
+)
 from sop.config import Config
 from sop.models import Commerce, DayOrders, SiteRef, Totals
 from sop.service import (
@@ -242,6 +247,20 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     assert "sop login" not in str(raised.value), (
         "the login works; it cannot read orders"
     )
+
+    # A site with no store, or none this login may read, says which setting
+    # to change rather than looking like an outage.
+    no_store = NoStoreData("WordPress.com returned 503 (woocommerce_stats_error).")
+    with pytest.raises(ResponseError, match="SOP_COMMERCE=false") as raised:
+        snapshot_from_client(
+            OrdersFail(no_store),  # type: ignore[arg-type]
+            config=_config(tmp_path),
+            site=site,
+            now=now,
+        )
+    message = str(raised.value)
+    assert "woocommerce_stats_error" in message
+    assert "administrator or shop manager" in message
 
 
 def test_the_sites_day_is_the_one_wordpress_com_names(tmp_path: Path) -> None:

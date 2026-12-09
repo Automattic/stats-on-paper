@@ -23,6 +23,7 @@ from sop.auth import (
 from sop.cache import CacheError, SnapshotCache
 from sop.client import (
     AuthenticationError,
+    NoStoreData,
     ResponseError,
     StatsClient,
     TransientClientError,
@@ -249,6 +250,13 @@ def snapshot_from_client(
             raise ResponseError(
                 "WordPress.com accepted this login for stats but refused it for "
                 "orders. If the site has no store, set SOP_COMMERCE=false."
+            ) from error
+        except NoStoreData as error:
+            raise ResponseError(
+                f"{error} WordPress.com has no store data this login may read. "
+                "If the site has no WooCommerce store, set SOP_COMMERCE=false; "
+                "if it has one, run `sop login` as its administrator or shop "
+                "manager."
             ) from error
         commerce = parse_commerce(orders, expected_date=site_today)
 
