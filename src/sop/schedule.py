@@ -168,8 +168,8 @@ def state(checkout: Path, host: Host) -> ScheduleState:
                 True,
                 False,
                 "The launchd job is set up but not loaded. Run `uv run sop "
-                "schedule` again, and check that it may run in the background "
-                "in System Settings → General → Login Items & Extensions.",
+                "schedule` again, and check that `sop` is switched on in "
+                "System Settings → General → Login Items & Extensions.",
             )
         return ScheduleState(
             True,

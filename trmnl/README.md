@@ -100,6 +100,10 @@ that was asleep then sends one as soon as it wakes, after waiting up to two
 minutes for its network. Running the command again replaces the schedule
 rather than adding a second one. `uv run sop check` now ends with `All set`.
 
+On a Mac, a notification then says a background item was added. That is this
+schedule: System Settings → General → Login Items & Extensions lists it as
+`sop`. Leave it switched on.
+
 Check the first scheduled run: after 17 minutes past the hour, open
 `push.log` in the `stats-on-paper` folder. Its last line should begin with
 `Sent the` and give a time from the last hour. Every run adds a line, so the
@@ -148,6 +152,7 @@ most likely to see:
 | `SOP_TRMNL_WEBHOOK_URL must start with https://` | Copy the whole Webhook URL again, including `https://`. |
 | `TRMNL does not recognise that address`, `TRMNL answered with a redirect`, or `not a usable address` | Copy the Webhook URL again from the Webhook Image plugin's settings. |
 | `SOP_PANEL is ..., which is not a TRMNL model` | Set `SOP_PANEL` to `trmnl`, `trmnl-bwry`, or `trmnl-x`. |
+| `push.log` gets no new lines | Run `uv run sop check`. On a Mac, check that `sop` is switched on in System Settings → General → Login Items & Extensions. |
 | `TRMNL accepts a push about 12 times an hour` | Something is running `sop push` too often. Once an hour is enough. |
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
 | `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |

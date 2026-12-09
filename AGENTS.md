@@ -146,8 +146,10 @@ Until `All set` it exits with status 1; that is expected, not a failure.
    not cover it, ask now. From the checkout folder, run
    `uv run sop schedule`. On macOS it adds a launchd job, on Linux a crontab
    line; it replaces any earlier Stats on Paper schedule and leaves other jobs
-   alone. `sop check` then ends with `All set`. If they decline, go on to
-   step 8.
+   alone. `sop check` then ends with `All set`. On macOS a notification says
+   a background item was added; tell the person it is this schedule, listed
+   as `sop` in Login Items & Extensions, and to leave it on. If they decline,
+   go on to step 8.
 
 8. **Hand over.** Tell the person the folder it lives in, then:
    - With the schedule: it pushes at 17 minutes past each hour, and a Mac
