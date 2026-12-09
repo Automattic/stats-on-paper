@@ -273,7 +273,7 @@ def _draw_large(
         scale=scale,
     )
 
-    title_y, chart_top, chart_bottom = _chart_rows(height)
+    title_y, chart_top, chart_bottom = _chart_rows(height, scale)
     plot_left, drawn = grouped_bar_chart(
         draw,
         snapshot.series,
@@ -320,7 +320,7 @@ def _draw_large_chrome(
     footer_font = load_font("bold", max(12, round(16 * scale)))
     timestamp_font = load_font("regular", max(11, round(15 * scale)))
 
-    header_y = round(height * 0.045)
+    header_y = round(22 * scale)
     draw.text(
         (margin, header_y),
         fit_middle_text(
@@ -399,7 +399,7 @@ def _draw_commerce_large(
         scale=scale,
     )
 
-    title_y, chart_top, chart_bottom = _chart_rows(height)
+    title_y, chart_top, chart_bottom = _chart_rows(height, scale)
     plot_left, drawn = orders_bar_chart(
         draw,
         commerce.series,
@@ -507,7 +507,7 @@ def _draw_headlines(
     label_font = load_font("regular", max(11, round(15 * scale)))
     font_size = max(46, round(68 * scale))
     min_size = max(30, round(font_size * 0.62))
-    label_y, value_y = round(height * 0.14), round(height * 0.18)
+    label_y, value_y = round(67 * scale), round(86 * scale)
     for index, ((left, column_right), (label, value)) in enumerate(
         zip(_metric_columns(margin, right, scale), figures, strict=True)
     ):
@@ -541,13 +541,17 @@ def _draw_headlines(
             )
 
 
-def _chart_rows(height: int) -> tuple[int, int, int]:
-    """The chart title's row, the chart's top, and its bottom. The 1872x1404
-    panel keeps the lower part for its detail rail."""
+def _chart_rows(height: int, scale: float) -> tuple[int, int, int]:
+    """The chart title's row, the chart's top, and its bottom.
 
-    if height >= 900:
-        return round(height * 0.33), round(height * 0.39), round(height * 0.66)
-    return round(height * 0.39), round(height * 0.47), round(height * 0.79)
+    The rows above the chart are set in the units of the type over them, like
+    the header, so a panel taller for its width gives the extra to the chart.
+    The 1872x1404 panel keeps the lower part for its detail rail.
+    """
+
+    title_y = round(187 * scale)
+    bottom = round(height * (0.66 if height >= 900 else 0.79))
+    return title_y, title_y + round(39 * scale), bottom
 
 
 def _draw_chart_title(

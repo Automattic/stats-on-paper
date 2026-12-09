@@ -800,6 +800,42 @@ def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) ->
         assert [label for label, _ in _rail_details(same, same.series)] == rail
 
 
+def test_the_header_keeps_its_proportions_on_every_panel(
+    snapshot: StatsSnapshot,
+) -> None:
+    """The site name, the figures' labels, the figures, and the chart's
+    caption are spaced in the units their type is set in. A panel taller for
+    its width than the 800x480 one gives its spare height to the chart, not
+    to a gap under the site name that pushes the figures onto the caption."""
+
+    def header_gaps(name: str) -> list[float]:
+        profile = PROFILES[name]
+        width, height = profile.size
+        scale = min(width / 800, height / 480)
+        gray = render(snapshot, profile, now=snapshot.fetched_at).convert("L")
+        inked = [
+            gray.crop((0, y, width, y + 1)).getextrema()[0] < 200 for y in range(height)
+        ]
+        starts = [y for y in range(1, height) if inked[y] and not inked[y - 1]]
+        ends = [y for y in range(height - 1) if inked[y] and not inked[y + 1]]
+        # Site name, labels, figures, caption: the three gaps between them.
+        return [
+            (start - end) / scale
+            for end, start in zip(ends[:3], starts[1:4], strict=True)
+        ]
+
+    reference = header_gaps("trmnl")
+    for name in ("impression-4in0", "trmnl-x", "waveshare-10in3"):
+        gaps = header_gaps(name)
+        assert all(
+            abs(gap - want) <= 2 for gap, want in zip(gaps, reference, strict=True)
+        ), (
+            name,
+            gaps,
+            reference,
+        )
+
+
 @pytest.mark.parametrize("view", VIEWS)
 def test_the_chart_legend_is_the_only_key(snapshot: StatsSnapshot, view: str) -> None:
     """Marks above the headline figures repeated the chart's legend far from
@@ -811,7 +847,7 @@ def test_the_chart_legend_is_the_only_key(snapshot: StatsSnapshot, view: str) ->
         if height <= 160:
             continue
         scale = min(width / 800, height / 480)
-        labels_y = round(height * 0.14)
+        labels_y = round(67 * scale)
         image = render(snapshot, profile, view=view, now=snapshot.fetched_at)
         rgb = image.convert("RGB")
 
