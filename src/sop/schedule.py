@@ -1,4 +1,5 @@
-"""Run `sop push` every hour: a launchd job on macOS, a crontab line on Linux.
+"""Run `sop push` every few hours: a launchd job on macOS, a crontab line on
+Linux.
 
 `sop schedule` sets it up for the folder it runs from, `sop check` reports it,
 and `sop schedule --remove` takes it away. A computer user has one schedule,
@@ -20,11 +21,16 @@ from sop.config import ConfigError
 LABEL = "com.automattic.stats-on-paper"
 MARKER = "# stats-on-paper"
 MINUTE = 17
+# Hours between pushes. Each divides the day, so the pushes fall at the same
+# times every day. The stats are daily counts, so a push every three hours
+# keeps today's count recent without sending a picture nobody looks at.
+EVERY_HOURS = (1, 2, 3, 4, 6, 12)
+DEFAULT_EVERY = 3
 # macOS keeps scheduled jobs out of these folders without telling anyone.
 PROTECTED_FOLDERS = ("Desktop", "Documents", "Downloads")
 ANOTHER_WAY = (
     "`sop schedule` works on macOS, and on Linux with cron. Here, run "
-    "`sop push` every hour another way."
+    "`sop push` every few hours another way."
 )
 TODO = "Not set up. Run `uv run sop schedule` in this folder."
 
@@ -43,7 +49,7 @@ class Host:
 
 @dataclass(frozen=True)
 class ScheduleState:
-    """Whether this folder's hourly push is set up, in words `sop check` shows."""
+    """Whether this folder's scheduled push is set up, in words `sop check` shows."""
 
     supported: bool
     installed: bool
@@ -70,41 +76,53 @@ def program(checkout: Path) -> Path:
     return checkout / ".venv" / "bin" / "sop"
 
 
-def launch_agent(checkout: Path) -> bytes:
-    """The launchd job: `sop push` at 17 minutes past each hour, into push.log.
+def launch_agent(checkout: Path, every: int = DEFAULT_EVERY) -> bytes:
+    """The launchd job: `sop push` at 17 minutes past every `every`th hour,
+    into push.log.
 
     Unlike cron, launchd runs a calendar job the Mac slept through as soon as
     it wakes (`man launchd.plist`). RunAtLoad stays off, as launchd asks.
     """
 
     log = str(checkout / "push.log")
+    interval: dict[str, int] | list[dict[str, int]] = {"Minute": MINUTE}
+    if every != 1:
+        interval = [{"Hour": hour, "Minute": MINUTE} for hour in _hours(every)]
     return plistlib.dumps(
         {
             "Label": LABEL,
             "ProgramArguments": [str(program(checkout)), "push", "--wait-for-network"],
             "WorkingDirectory": str(checkout),
-            "StartCalendarInterval": {"Minute": MINUTE},
+            "StartCalendarInterval": interval,
             "StandardOutPath": log,
             "StandardErrorPath": log,
         }
     )
 
 
-def cron_line(checkout: Path) -> str:
+def cron_line(checkout: Path, every: int = DEFAULT_EVERY) -> str:
+    hours = "*" if every == 1 else f"*/{every}"
     return (
-        f"{MINUTE} * * * * '{program(checkout)}' push --wait-for-network "
+        f"{MINUTE} {hours} * * * '{program(checkout)}' push --wait-for-network "
         f">> '{checkout / 'push.log'}' 2>&1 {MARKER}"
     )
 
 
-def install(checkout: Path, host: Host) -> str:
-    """Set up the hourly push for `checkout`, replacing any earlier one."""
+def install(checkout: Path, host: Host, *, every: int = DEFAULT_EVERY) -> str:
+    """Set up a push every `every` hours for `checkout`, replacing any earlier
+    one."""
 
+    if every not in EVERY_HOURS:
+        choices = ", ".join(str(hours) for hours in EVERY_HOURS[:-1])
+        raise ConfigError(
+            f"A push every {every} hours would not fall at the same times each "
+            f"day. Choose {choices}, or {EVERY_HOURS[-1]} hours."
+        )
     _require_folder(checkout, host)
     if host.system == "Darwin":
         agent = _agent_path(host)
         agent.parent.mkdir(parents=True, exist_ok=True)
-        agent.write_bytes(launch_agent(checkout))
+        agent.write_bytes(launch_agent(checkout, every))
         # Loading a label that is already loaded fails, so the old one goes.
         host.run(["launchctl", "bootout", _service(host)], None)
         loaded = host.run(
@@ -120,42 +138,43 @@ def install(checkout: Path, host: Host) -> str:
         if crontab is None:
             raise ConfigError(ANOTHER_WAY)
         kept = [line for line in crontab.splitlines() if MARKER not in line]
-        _write_crontab(host, [*kept, cron_line(checkout)])
+        _write_crontab(host, [*kept, cron_line(checkout, every)])
         when = "It runs while this computer is on."
     else:
         raise ConfigError(ANOTHER_WAY)
     return (
-        f"Scheduled `sop push` for {MINUTE} minutes past every hour, from "
-        f"{checkout}. {when} Each run adds a line to {checkout / 'push.log'}. "
-        "To stop it, run `uv run sop schedule --remove`."
+        f"Scheduled `sop push` {_cadence(every)}, from {checkout}. {when} Each "
+        f"run adds a line to {checkout / 'push.log'}. To stop it, run "
+        "`uv run sop schedule --remove`."
     )
 
 
 def remove(host: Host) -> str:
-    """Take the hourly push away, from whichever folder it ran."""
+    """Take the scheduled push away, from whichever folder it ran."""
 
     if host.system == "Darwin":
         agent = _agent_path(host)
         if not agent.exists():
-            return "No hourly schedule was set up."
+            return "No schedule was set up."
         host.run(["launchctl", "bootout", _service(host)], None)
         agent.unlink()
-        return f"Removed the hourly schedule, {agent}."
+        return f"Removed the schedule, {agent}."
     crontab = _crontab(host) if host.system == "Linux" else None
     if not crontab or MARKER not in crontab:
-        return "No hourly schedule was set up."
+        return "No schedule was set up."
     _write_crontab(host, [line for line in crontab.splitlines() if MARKER not in line])
-    return "Removed the hourly schedule from your crontab."
+    return "Removed the schedule from your crontab."
 
 
 def state(checkout: Path, host: Host) -> ScheduleState:
-    """Whether the hourly push runs from `checkout`, and if not, what to do."""
+    """Whether the scheduled push runs from `checkout`, and if not, what to do."""
 
     if host.system == "Darwin":
         agent = _agent_path(host)
         if not agent.exists():
             return ScheduleState(True, False, TODO)
-        folder = plistlib.loads(agent.read_bytes()).get("WorkingDirectory")
+        job = plistlib.loads(agent.read_bytes())
+        folder = job.get("WorkingDirectory")
         if folder != str(checkout):
             return ScheduleState(
                 True,
@@ -171,11 +190,13 @@ def state(checkout: Path, host: Host) -> ScheduleState:
                 "schedule` again, and check that `sop` is switched on in "
                 "System Settings → General → Login Items & Extensions.",
             )
+        times = job.get("StartCalendarInterval")
+        every = 24 // len(times) if isinstance(times, list) and times else 1
         return ScheduleState(
             True,
             True,
-            f"launchd runs `sop push` at {MINUTE} minutes past every hour, and "
-            "once the Mac wakes if it slept through one",
+            f"launchd runs `sop push` {_cadence(every)}, and once the Mac wakes "
+            "if it slept through one",
         )
     crontab = _crontab(host) if host.system == "Linux" else None
     if crontab is None:
@@ -190,9 +211,28 @@ def state(checkout: Path, host: Host) -> ScheduleState:
             "Your crontab pushes from another folder. Run `uv run sop schedule` "
             "here to move it.",
         )
-    return ScheduleState(
-        True, True, f"cron runs `sop push` at {MINUTE} minutes past every hour"
-    )
+    hours = pushes[0].split()[1]
+    every = int(hours.removeprefix("*/")) if hours.startswith("*/") else 1
+    return ScheduleState(True, True, f"cron runs `sop push` {_cadence(every)}")
+
+
+def _hours(every: int) -> range:
+    return range(0, 24, every)
+
+
+def _cadence(every: int) -> str:
+    """When the pushes fall, on this computer's clock, in words."""
+
+    if every == 1:
+        return f"at {MINUTE} minutes past every hour"
+    times = [f"{hour:02d}:{MINUTE}" for hour in _hours(every)]
+    if len(times) == 2:
+        listed = " and ".join(times)
+    elif len(times) <= 4:
+        listed = f"{', '.join(times[:-1])}, and {times[-1]}"
+    else:
+        listed = f"{', '.join(times[:3])}, and so on"
+    return f"every {every} hours, at {listed}"
 
 
 def _require_folder(checkout: Path, host: Host) -> None:

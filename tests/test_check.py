@@ -18,7 +18,7 @@ from sop.service import build_service
 
 SECRET = "s3cret-value"
 WEBHOOK = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
-SCHEDULE = ScheduleState(supported=True, installed=True, detail="every hour")
+SCHEDULE = ScheduleState(supported=True, installed=True, detail="every 3 hours")
 UNSCHEDULED = ScheduleState(
     supported=True, installed=False, detail="Not set up. Run `uv run sop schedule`."
 )
@@ -78,8 +78,8 @@ def test_a_fresh_install_lists_each_step_and_how_to_do_it(tmp_path: Path) -> Non
     assert "Webhook Image" in steps["TRMNL plugin"].detail
     assert "trmnl-bwry" in steps["TRMNL model"].detail
     assert "Timezone" not in steps, "WordPress.com names the site's day"
-    assert steps["Hourly schedule"].required, "the screen never changes without it"
-    assert "sop schedule" in steps["Hourly schedule"].detail
+    assert steps["Schedule"].required, "the screen never changes without it"
+    assert "sop schedule" in steps["Schedule"].detail
 
 
 def test_a_finished_install_is_ready(tmp_path: Path) -> None:

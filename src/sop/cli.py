@@ -19,7 +19,7 @@ from sop.render import render
 from sop.render.layout import VIEWS, UnsupportedView
 from sop.render.output import encode_png
 from sop.render.palette import PROFILES, get_profile
-from sop.schedule import ScheduleState, this_host
+from sop.schedule import DEFAULT_EVERY, EVERY_HOURS, ScheduleState, this_host
 from sop.schedule import install as install_schedule
 from sop.schedule import remove as remove_schedule
 from sop.schedule import state as schedule_state
@@ -70,15 +70,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--wait-for-network",
         action="store_true",
         help="First wait up to two minutes for TRMNL to be reachable, as the "
-        "hourly schedule does after a computer wakes.",
+        "schedule does after a computer wakes.",
     )
 
     schedule_parser = subparsers.add_parser(
         "schedule",
-        help="Push every hour from this folder (launchd on macOS, cron on Linux).",
+        help="Push every few hours from this folder (launchd on macOS, cron on Linux).",
     )
     schedule_parser.add_argument(
-        "--remove", action="store_true", help="Stop the hourly push."
+        "--every",
+        type=int,
+        choices=EVERY_HOURS,
+        default=DEFAULT_EVERY,
+        metavar="HOURS",
+        help=f"Hours between pushes: {', '.join(map(str, EVERY_HOURS))} "
+        f"(default {DEFAULT_EVERY}).",
+    )
+    schedule_parser.add_argument(
+        "--remove", action="store_true", help="Stop the scheduled push."
     )
 
     serve_parser = subparsers.add_parser("serve", help="Serve JSON and PNG endpoints.")
@@ -105,9 +114,9 @@ def run(argv: Sequence[str] | None = None) -> int:
         if args.remove:
             print(remove_schedule(this_host()))
             return 0
-        # An hourly push that cannot work would only fill push.log with errors.
+        # A scheduled push that cannot work would only fill push.log with errors.
         _check_push_settings(config, config.panel)
-        print(install_schedule(Path.cwd(), this_host()))
+        print(install_schedule(Path.cwd(), this_host(), every=args.every))
         return 0
 
     panel: str | None = None
@@ -222,7 +231,7 @@ def run(argv: Sequence[str] | None = None) -> int:
 
 
 def read_schedule() -> ScheduleState:
-    """Whether the hourly push runs from this folder on this computer."""
+    """Whether the scheduled push runs from this folder on this computer."""
 
     return schedule_state(Path.cwd(), this_host())
 
@@ -245,7 +254,7 @@ def _print_check(config: Config) -> int:
         return 1
     schedule = next(step for step in steps if step.name == SCHEDULE_STEP)
     if schedule.done:
-        print("\nAll set: your TRMNL gets fresh stats every hour.")
+        print("\nAll set: this computer keeps your TRMNL's stats fresh.")
         return 0
     if schedule.required:
         print(

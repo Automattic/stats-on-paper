@@ -23,7 +23,7 @@ from sop.schedule import ScheduleState
 from sop.service import source_url_refusal
 from sop.trmnl import TRMNL_PANELS
 
-SCHEDULE_STEP = "Hourly schedule"
+SCHEDULE_STEP = "Schedule"
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ class Step:
 def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
     """Each step of a TRMNL setup, in the order a person does them.
 
-    The last is the hourly schedule: `sop push` works without it, but the
+    The last is the schedule: `sop push` works without it, but the
     screen never changes again.
     """
 

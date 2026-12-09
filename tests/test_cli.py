@@ -457,8 +457,8 @@ def test_schedule_installs_for_this_folder_only_once_push_can_work(
     monkeypatch.setattr(sop.cli, "this_host", lambda: host)
     calls: list[tuple[str, object]] = []
 
-    def install(checkout: Path, given: object) -> str:
-        calls.append(("install", checkout))
+    def install(checkout: Path, given: object, *, every: int) -> str:
+        calls.append(("install", checkout, every))
         assert given is host
         return "Scheduled."
 
@@ -478,7 +478,14 @@ def test_schedule_installs_for_this_folder_only_once_push_can_work(
         "https://trmnl.com/api/plugin_settings/0123abcd-test/image",
     )
     assert run(["schedule"]) == 0
+    assert run(["schedule", "--every", "6"]) == 0
     assert run(["schedule", "--remove"]) == 0
 
-    assert calls == [("install", tmp_path), ("remove", host)]
-    assert capsys.readouterr().out == "Scheduled.\nRemoved.\n"
+    assert calls == [
+        ("install", tmp_path, 3),
+        ("install", tmp_path, 6),
+        ("remove", host),
+    ]
+    assert capsys.readouterr().out == "Scheduled.\nScheduled.\nRemoved.\n"
+    with pytest.raises(SystemExit):
+        run(["schedule", "--every", "5"])
