@@ -157,6 +157,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Security
 
+- `sop check` no longer asks for a WordPress.com app where the saved login
+  works without it, such as a machine the token was copied to: only
+  `sop login` uses the app.
 - Allow Pillow 13 and lock it, with urllib3 2.8.0, Werkzeug 3.1.9, and
   certifi 2026.10.23, so a locked install gets the patched releases. Pillow 13
   renders every view and profile byte for byte the same as Pillow 12.

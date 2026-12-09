@@ -157,6 +157,18 @@ def test_a_stats_login_is_not_the_wider_login_asked_for(tmp_path: Path) -> None:
     assert "WPCOM_SCOPE=site" in login.detail and "sop login" in login.detail
 
 
+def test_a_working_login_needs_no_app_settings(tmp_path: Path) -> None:
+    """`sop push` reads only the saved login, never the app's ID and secret,
+    so a login copied to another machine without them is ready to push."""
+    config = replace(_complete(tmp_path), client_id=None, client_secret=None)
+
+    steps = {step.name: step for step in push_setup(config, schedule=SCHEDULE)}
+
+    assert steps["WordPress.com login"].done
+    assert steps["WordPress.com app"].done
+    assert all(step.done for step in steps.values() if step.required)
+
+
 def test_a_token_for_another_site_is_not_a_login(tmp_path: Path) -> None:
     config = replace(_complete(tmp_path), site="other.example")
 

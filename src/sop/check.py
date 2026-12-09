@@ -42,7 +42,8 @@ def push_setup(config: Config, *, schedule: str | None) -> list[Step]:
     if config.source == "url":
         steps = [_source(config)]
     else:
-        steps = [_site(config), _app(config), _login(config)]
+        login = _login(config)
+        steps = [_site(config), _app(config, logged_in=login.done), login]
     steps += [_plugin(config), _model(config), _screen(config), _schedule(schedule)]
     return steps
 
@@ -70,11 +71,14 @@ def _site(config: Config) -> Step:
     )
 
 
-def _app(config: Config) -> Step:
+def _app(config: Config, *, logged_in: bool) -> Step:
     if config.client_id and config.client_secret:
         return Step(
             "WordPress.com app", True, "WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET are set"
         )
+    if logged_in:
+        # Only `sop login` uses the app; a push needs just the saved login.
+        return Step("WordPress.com app", True, "not needed while the saved login works")
     return Step(
         "WordPress.com app",
         False,
