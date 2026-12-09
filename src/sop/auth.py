@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 import requests
 
-from sop.client import error_code
+from sop.client import error_code, short_code
 from sop.config import Config
 from sop.files import write_private_json
 
@@ -227,7 +227,10 @@ def _wait_for_callback(server: _CallbackServer) -> str:
 def _code_from_redirect(redirect_url: str, expected_state: str) -> str:
     query = parse_qs(urlparse(redirect_url.strip()).query)
     if "error" in query:
-        raise AuthError(f"WordPress.com denied login: {query['error'][0]}")
+        # Any page in the browser can open this address with an error of its
+        # own, and this message can land in an agent's chat.
+        reason = short_code(query["error"][0]) or "an error it did not name"
+        raise AuthError(f"WordPress.com denied login: {reason}")
     state = query.get("state", [None])[0]
     if state != expected_state:
         raise AuthError("OAuth state did not match; refusing the callback.")

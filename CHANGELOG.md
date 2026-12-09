@@ -170,7 +170,9 @@ All notable changes to this project are recorded here. The format follows
 - Saving a token no longer changes the permissions of a folder that already
   exists, such as your home folder when `SOP_TOKEN_PATH` points into it.
 - Errors from WordPress.com give its short error code instead of quoting
-  the response body, which could reach cron logs or an agent's chat.
+  the response body, which could reach cron logs or an agent's chat. So
+  does a login the browser comes back from with an error, since any page
+  can open the callback address with text of its own.
 - The install steps create `.env` readable only by you. On an existing
   install, run `chmod 600 .env`.
 - With `SOP_SERVE_TOKEN` set, a `sop` reading from another `sop serve`

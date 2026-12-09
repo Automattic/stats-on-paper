@@ -186,6 +186,13 @@ def error_code(response: requests.Response) -> str | None:
     except ValueError:
         return None
     code = body.get("error", body.get("code")) if isinstance(body, dict) else None
-    if isinstance(code, str) and _ERROR_CODE.fullmatch(code):
-        return code
+    return short_code(code)
+
+
+def short_code(value: object) -> str | None:
+    """`value` if it is a short machine code such as `access_denied`, else
+    None: an error's free text is never passed on."""
+
+    if isinstance(value, str) and _ERROR_CODE.fullmatch(value):
+        return value
     return None
