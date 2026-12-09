@@ -120,6 +120,12 @@ Things learned against the live API that the code depends on:
   lacks the orders it was asked for. A 401 or 403 on this call alone is not
   a dead login, since the stats calls just worked with it, so it is reported
   as a response error naming `SOP_COMMERCE` and may fall back to the cache.
+- WooCommerce's stats answer a site with no store data, or none the login may
+  read, with codes of their own: `woocommerce_unauthorized_access` (400) and
+  `woocommerce_stats_error` (503). Those are answers, not outages, so they
+  are not retried, and the error names `SOP_COMMERCE` and the login a store
+  needs. Error codes are read from `error` in the v1 APIs and `code` in
+  wpcom/v2; nothing else in an error body is passed on.
 - The orders endpoint has not been captured live; its shape comes from the
   server's source. There, `total_sales` is what the day's orders came to,
   tax and shipping included, the same orders `orders` counts. `gross_sales`
@@ -250,7 +256,10 @@ zero when it drew none; for WordPress.com, yesterday's views and today's
 likes and comments take three of its four cells. The store view leads, as
 WooCommerce's own apps do, with today's sales, its orders, and the share of
 today's visitors who ordered, over a chart of daily sales; the compact layout
-keeps sales over their trend and orders. An amount is whole units of the
+keeps sales over their trend and orders. On the 1872×1404 panel its rail
+holds today's visitors and views, which the store screen otherwise leaves
+out, the average order today, and the sales over the days the chart drew.
+An amount is whole units of the
 store's currency, half a unit rounding up, after its symbol for USD, EUR,
 GBP, and JPY and after its code otherwise ("CHF 546"), so a dollar sign never
 stands for dollars the reader did not mean. The rows above a large chart are
@@ -329,6 +338,9 @@ display` as experimental until this section changes.
   protocol already is the abstraction it would provide.
 - The default poll interval is an hour. Views are `stats` and `commerce`; the
   variable is `SOP_VIEW`, not "mode", which already means PIL output mode.
+- Only some sites are stores, so the screen is the person's choice, asked at
+  setup and shown by `sop check`. It is never guessed from the orders
+  request: a bad hour there would flip the screen.
 - `commerce.orders` and `commerce.sales` stay on the wire beside
   `commerce.series`: the TRMNL templates read the orders, and both of
   today's figures are read the same way.

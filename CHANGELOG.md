@@ -9,7 +9,8 @@ All notable changes to this project are recorded here. The format follows
 ### Added
 
 - `sop check` lists each step of a TRMNL setup as done or missing, with what
-  to do next, and never prints a secret.
+  to do next, and never prints a secret. It names the screen a push draws,
+  traffic or store.
 - `AGENTS.md`, a runbook for an AI agent setting up a TRMNL with someone, and
   a prompt for it in the README.
 - `sop push` renders the screen for your TRMNL model and uploads it to TRMNL's
@@ -68,7 +69,9 @@ All notable changes to this project are recorded here. The format follows
   which, early in the day, made a partial count look like a drop. With
   `SOP_COMMERCE=true`, `sop` also fetches each day's sales and the store's
   currency, which the JSON carries as `commerce.sales` and
-  `commerce.currency`.
+  `commerce.currency`. On the TRMNL X its lower row shows today's visitors
+  and views, the average order, and the sales over the days the chart drew,
+  in place of likes and comments.
 - The snapshot is schema 2. It adds the site's `date` that `today` covers
   and the `utc_offset` WordPress.com counts the site's days in, such as
   `+02:00`. A `sop` reading from another `sop serve` needs the same version
@@ -82,6 +85,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- With `SOP_COMMERCE=true` on a site that has no WooCommerce store, or a
+  login that may not read it, `sop` says so and names the setting to change,
+  instead of retrying a 503 as an outage and showing an old frame under
+  "Refresh delayed".
 - On the TRMNL X and other 1872×1404 panels, the headline figures sit under
   the site name as on the 800×480 screens, instead of low enough to crowd the
   chart's caption.
