@@ -61,7 +61,10 @@ that panel. A driver is separate work under `src/sop/panels/` and must be
 imported lazily, so `import sop` never needs GPIO.
 
 **A view.** Add a compact and a large body to `VIEWS` in
-`src/sop/render/layout.py`. If the snapshot may not carry the data the view
+`src/sop/render/layout.py`. A body mostly names its figures: the compact one
+hands a hero, its daily trend, and a second figure to `_draw_compact_figures`;
+the large one hands three figures to `_draw_headlines` and draws its chart
+under `_draw_chart_title`. If the snapshot may not carry the data the view
 needs, raise `UnsupportedView` in snapshot terms, and let the CLI translate
 that into the setting to change.
 

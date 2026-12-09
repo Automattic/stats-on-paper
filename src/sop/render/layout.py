@@ -108,59 +108,62 @@ def _draw_compact(
     colors: LayoutColors,
     profile: PanelProfile,
 ) -> None:
-    width, _ = image.size
+    """Views today, the daily views trend, and visitors as the second figure."""
+
+    _draw_compact_chrome(image, draw, snapshot, age_seconds, colors, profile)
+    _draw_compact_figures(
+        draw,
+        colors,
+        image.width,
+        hero=("VIEWS", snapshot.today.views),
+        trend=[point.views for point in snapshot.series],
+        second=("VISITORS", snapshot.today.visitors),
+    )
+
+
+def _draw_compact_figures(
+    draw: ImageDraw.ImageDraw,
+    colors: LayoutColors,
+    width: int,
+    *,
+    hero: tuple[str, int],
+    trend: list[int],
+    second: tuple[str, int],
+) -> None:
+    """The hero figure beside its daily trend, which its caption names, and a
+    second figure fitted to the space beside its label."""
+
     margin = 7
     right = width - margin
-    label_font = load_font("regular", 9)
-    secondary_font = load_font("bold", 19)
-    _draw_compact_chrome(image, draw, snapshot, age_seconds, colors, profile)
-
     chart_left = 133
-    views, hero_font = _fit_count(
-        draw,
-        snapshot.today.views,
-        start_size=41,
-        min_size=24,
-        max_width=chart_left - margin - 8,
+    label_font = load_font("regular", 9)
+
+    label, value = hero
+    text, hero_font = _fit_count(
+        draw, value, start_size=41, min_size=24, max_width=chart_left - margin - 8
     )
-    draw.text((margin, 20), "VIEWS", fill=colors.muted, font=label_font)
-    draw.text((margin - 2, 28), views, fill=colors.ink, font=hero_font)
+    draw.text((margin, 20), label, fill=colors.muted, font=label_font)
+    draw.text((margin - 2, 28), text, fill=colors.ink, font=hero_font)
 
     drawn = bar_sparkline(
         draw,
-        [point.views for point in snapshot.series],
+        trend,
         bounds=(chart_left, 37, right, 66),
         color=colors.views,
         current_color=colors.latest,
         empty_color=colors.muted,
     )
+    period = trend_period_label(trend[-drawn:] if drawn else [], compact=True)
     draw.text(
-        (chart_left, 20),
-        f"{trend_period_label(snapshot.series[-drawn:] if drawn else [], compact=True)}"
-        " · VIEWS",
-        fill=colors.muted,
-        font=label_font,
+        (chart_left, 20), f"{period} · {label}", fill=colors.muted, font=label_font
     )
 
-    draw.text((margin, 76), "VISITORS", fill=colors.muted, font=label_font)
-    _draw_secondary_count(
-        draw, right, snapshot.today.visitors, secondary_font, colors.ink
-    )
-
-
-def _draw_secondary_count(
-    draw: ImageDraw.ImageDraw,
-    right: int,
-    value: int,
-    font: ImageFont.FreeTypeFont,
-    ink: tuple[int, int, int],
-) -> None:
-    """The compact panel's second figure, fitted to the space beside its label."""
-
+    label, value = second
+    draw.text((margin, 76), label, fill=colors.muted, font=label_font)
     text, fitted = _fit_count(
-        draw, value, start_size=round(font.size), min_size=11, max_width=right - 90
+        draw, value, start_size=19, min_size=11, max_width=right - 90
     )
-    draw_right_text(draw, right, 70, text, font=fitted, fill=ink)
+    draw_right_text(draw, right, 70, text, font=fitted, fill=colors.ink)
 
 
 def _draw_compact_chrome(
@@ -190,7 +193,7 @@ def _draw_compact_chrome(
     draw.text((margin, 2), domain, fill=colors.ink, font=domain_font)
     draw.line((margin, 16, right, 16), fill=colors.divider, width=1)
 
-    _draw_footer_rule(draw, 0, width - 1, footer_top, colors, width=2)
+    draw.line((0, footer_top, width - 1, footer_top), fill=colors.footer_rule, width=2)
     logo = logo_image(
         snapshot.source, height=20, color=colors.brand, crisp=_crisp(profile)
     )
@@ -225,42 +228,15 @@ def _draw_commerce_compact(
     """Orders today, the daily orders trend, and views as the second figure."""
 
     commerce = _require_commerce(snapshot)
-    width, _ = image.size
-    margin = 7
-    right = width - margin
-    label_font = load_font("regular", 9)
-    secondary_font = load_font("bold", 19)
     _draw_compact_chrome(image, draw, snapshot, age_seconds, colors, profile)
-
-    chart_left = 133
-    orders, hero_font = _fit_count(
+    _draw_compact_figures(
         draw,
-        commerce.orders,
-        start_size=41,
-        min_size=24,
-        max_width=chart_left - margin - 8,
+        colors,
+        image.width,
+        hero=("ORDERS", commerce.orders),
+        trend=[row.orders for row in commerce.series],
+        second=("VIEWS", snapshot.today.views),
     )
-    draw.text((margin, 20), "ORDERS", fill=colors.muted, font=label_font)
-    draw.text((margin - 2, 28), orders, fill=colors.ink, font=hero_font)
-
-    drawn = bar_sparkline(
-        draw,
-        [row.orders for row in commerce.series],
-        bounds=(chart_left, 37, right, 66),
-        color=colors.views,
-        current_color=colors.latest,
-        empty_color=colors.muted,
-    )
-    draw.text(
-        (chart_left, 20),
-        f"{trend_period_label(commerce.series[-drawn:] if drawn else [], compact=True)}"
-        " · ORDERS",
-        fill=colors.muted,
-        font=label_font,
-    )
-
-    draw.text((margin, 76), "VIEWS", fill=colors.muted, font=label_font)
-    _draw_secondary_count(draw, right, snapshot.today.views, secondary_font, colors.ink)
 
 
 def _draw_large(
@@ -271,62 +247,33 @@ def _draw_large(
     colors: LayoutColors,
     profile: PanelProfile,
 ) -> None:
+    """Views, visitors, and views per visitor over a daily chart of the pair."""
+
     width, height = profile.size
     scale = min(width / 800, height / 480)
-    is_extra_large = height >= 900
     margin = round(32 * scale)
     right = width - margin
-
-    label_font = load_font("regular", max(11, round(15 * scale)))
-    value_size = max(46, round(68 * scale))
-    chart_title_font = load_font("bold", max(11, round(15 * scale)))
     axis_font = load_font("regular", max(9, round(12 * scale)))
 
     _draw_large_chrome(image, draw, snapshot, age_seconds, colors, profile)
-    columns = _metric_columns(margin, right, scale)
-    metric_y = round(height * 0.14)
-    metric_value_y = round(height * 0.18)
-    ratio = safe_ratio(snapshot.today.views, snapshot.today.visitors)
-    _draw_metric(
+    _draw_headlines(
         draw,
-        bounds=columns[0],
-        y=metric_y,
-        value_y=metric_value_y,
-        label="VIEWS",
-        value=snapshot.today.views,
-        font_size=value_size,
-        label_font=label_font,
-        color=colors.ink,
-        align="left",
-    )
-    _draw_metric(
-        draw,
-        bounds=columns[1],
-        y=metric_y,
-        value_y=metric_value_y,
-        label="VISITORS",
-        value=snapshot.today.visitors,
-        font_size=value_size,
-        label_font=label_font,
-        color=colors.ink,
-        align="right",
-    )
-    _draw_metric(
-        draw,
-        bounds=columns[2],
-        y=metric_y,
-        value_y=metric_value_y,
-        label="VIEWS / VISITOR",
-        value=ratio,
-        font_size=value_size,
-        label_font=label_font,
-        color=colors.ink,
-        align="right",
+        [
+            ("VIEWS", snapshot.today.views),
+            ("VISITORS", snapshot.today.visitors),
+            (
+                "VIEWS / VISITOR",
+                safe_ratio(snapshot.today.views, snapshot.today.visitors),
+            ),
+        ],
+        colors=colors,
+        margin=margin,
+        right=right,
+        height=height,
+        scale=scale,
     )
 
-    chart_title_y = round(height * (0.33 if is_extra_large else 0.39))
-    chart_top = round(height * (0.39 if is_extra_large else 0.47))
-    chart_bottom = round(height * (0.66 if is_extra_large else 0.79))
+    title_y, chart_top, chart_bottom = _chart_rows(height)
     plot_left, drawn = grouped_bar_chart(
         draw,
         snapshot.series,
@@ -335,31 +282,21 @@ def _draw_large(
         tick_font=axis_font,
         line_width=max(2, round(3 * scale)),
     )
-    legend_left = draw_chart_legend(
+    _draw_chart_title(
         draw,
-        right,
-        chart_title_y,
+        f"{trend_period_label(drawn, compact=False)} · DAILY TRAFFIC",
+        legend=True,
         colors=colors,
-        font=chart_title_font,
+        margin=margin,
+        right=right,
+        y=title_y,
         scale=scale,
     )
-    draw.text(
-        (margin, chart_title_y),
-        fit_middle_text(
-            draw,
-            f"{trend_period_label(drawn, compact=False)} · DAILY TRAFFIC",
-            chart_title_font,
-            max(0, legend_left - margin - round(16 * scale)),
-        ),
-        fill=colors.muted,
-        font=chart_title_font,
-    )
-
     _draw_chart_dates(
         draw, drawn, plot_left, right, chart_bottom, axis_font, colors, scale
     )
 
-    if is_extra_large:
+    if height >= 900:
         _draw_detail_rail(
             draw, _rail_details(snapshot, drawn), colors, margin, right, height, scale
         )
@@ -397,8 +334,10 @@ def _draw_large_chrome(
     )
 
     footer_top = round(height * (0.925 if height >= 900 else 0.90))
-    _draw_footer_rule(
-        draw, 0, width - 1, footer_top, colors, width=max(2, round(3 * scale))
+    draw.line(
+        (0, footer_top, width - 1, footer_top),
+        fill=colors.footer_rule,
+        width=max(2, round(3 * scale)),
     )
     logo = logo_image(
         snapshot.source,
@@ -435,48 +374,32 @@ def _draw_commerce_large(
     colors: LayoutColors,
     profile: PanelProfile,
 ) -> None:
-    """Orders today and yesterday beside views, over a daily orders chart."""
+    """Orders today and the day before beside views, over a daily orders chart."""
 
     commerce = _require_commerce(snapshot)
     width, height = profile.size
     scale = min(width / 800, height / 480)
     margin = round(32 * scale)
     right = width - margin
-    label_font = load_font("regular", max(11, round(15 * scale)))
-    chart_title_font = load_font("bold", max(11, round(15 * scale)))
     axis_font = load_font("regular", max(9, round(12 * scale)))
-    value_size = max(46, round(68 * scale))
 
     _draw_large_chrome(image, draw, snapshot, age_seconds, colors, profile)
-
     yesterday = day_label(snapshot.date - timedelta(days=1))
-    for index, (column, (label, value)) in enumerate(
-        zip(
-            _metric_columns(margin, right, scale),
-            (
-                ("ORDERS", commerce.orders),
-                (f"ORDERS {yesterday}", _orders_yesterday(snapshot, commerce)),
-                ("VIEWS", snapshot.today.views),
-            ),
-            strict=True,
-        )
-    ):
-        _draw_metric(
-            draw,
-            bounds=column,
-            y=round(height * 0.14),
-            value_y=round(height * 0.18),
-            label=label,
-            value=value,
-            font_size=value_size,
-            label_font=label_font,
-            color=colors.ink,
-            align="left" if index == 0 else "right",
-        )
+    _draw_headlines(
+        draw,
+        [
+            ("ORDERS", commerce.orders),
+            (f"ORDERS {yesterday}", _orders_yesterday(snapshot, commerce)),
+            ("VIEWS", snapshot.today.views),
+        ],
+        colors=colors,
+        margin=margin,
+        right=right,
+        height=height,
+        scale=scale,
+    )
 
-    is_extra_large = height >= 900
-    chart_top = round(height * (0.39 if is_extra_large else 0.47))
-    chart_bottom = round(height * (0.66 if is_extra_large else 0.79))
+    title_y, chart_top, chart_bottom = _chart_rows(height)
     plot_left, drawn = orders_bar_chart(
         draw,
         commerce.series,
@@ -486,22 +409,21 @@ def _draw_commerce_large(
         line_width=max(2, round(3 * scale)),
     )
     # One series needs no legend, so the title takes the full width.
-    draw.text(
-        (margin, round(height * (0.33 if is_extra_large else 0.39))),
-        fit_middle_text(
-            draw,
-            f"{trend_period_label(drawn, compact=False)} · DAILY ORDERS",
-            chart_title_font,
-            right - margin,
-        ),
-        fill=colors.muted,
-        font=chart_title_font,
+    _draw_chart_title(
+        draw,
+        f"{trend_period_label(drawn, compact=False)} · DAILY ORDERS",
+        legend=False,
+        colors=colors,
+        margin=margin,
+        right=right,
+        y=title_y,
+        scale=scale,
     )
     _draw_chart_dates(
         draw, drawn, plot_left, right, chart_bottom, axis_font, colors, scale
     )
 
-    if is_extra_large:
+    if height >= 900:
         _draw_detail_rail(
             draw,
             [
@@ -565,51 +487,96 @@ def _draw_chart_dates(
     )
 
 
-def _draw_metric(
+def _draw_headlines(
     draw: ImageDraw.ImageDraw,
+    figures: list[tuple[str, int | str]],
     *,
-    bounds: tuple[int, int],
-    y: int,
-    value_y: int,
-    label: str,
-    value: int | str,
-    font_size: int,
-    label_font: ImageFont.FreeTypeFont,
-    color: tuple[int, int, int],
-    align: str,
+    colors: LayoutColors,
+    margin: int,
+    right: int,
+    height: int,
+    scale: float,
 ) -> None:
-    """One headline metric: its label over its value. The chart's legend is
-    the one key to the bars, beside them.
+    """The headline row: each figure a label over its value, the first flush
+    left and the others flush right in their columns.
 
     A count is fitted exactly while any legible size holds it and compacted
     only past that, so two neighbouring values can never overprint.
     """
 
-    left, right = bounds
-    if align == "right":
-        draw_right_text(draw, right, y, label, font=label_font, fill=color)
-    else:
-        draw.text((left, y), label, fill=color, font=label_font)
-
+    label_font = load_font("regular", max(11, round(15 * scale)))
+    font_size = max(46, round(68 * scale))
     min_size = max(30, round(font_size * 0.62))
-    if isinstance(value, int):
-        text, value_font = _fit_count(
-            draw, value, start_size=font_size, min_size=min_size, max_width=right - left
+    label_y, value_y = round(height * 0.14), round(height * 0.18)
+    for index, ((left, column_right), (label, value)) in enumerate(
+        zip(_metric_columns(margin, right, scale), figures, strict=True)
+    ):
+        if isinstance(value, int):
+            text, value_font = _fit_count(
+                draw,
+                value,
+                start_size=font_size,
+                min_size=min_size,
+                max_width=column_right - left,
+            )
+        else:
+            text = value
+            value_font = font_to_fit(
+                draw,
+                value,
+                weight="bold",
+                start_size=font_size,
+                min_size=min_size,
+                max_width=column_right - left,
+            )
+        if index == 0:
+            draw.text((left, label_y), label, fill=colors.ink, font=label_font)
+            draw.text((left, value_y), text, fill=colors.ink, font=value_font)
+        else:
+            draw_right_text(
+                draw, column_right, label_y, label, font=label_font, fill=colors.ink
+            )
+            draw_right_text(
+                draw, column_right, value_y, text, font=value_font, fill=colors.ink
+            )
+
+
+def _chart_rows(height: int) -> tuple[int, int, int]:
+    """The chart title's row, the chart's top, and its bottom. The 1872x1404
+    panel keeps the lower part for its detail rail."""
+
+    if height >= 900:
+        return round(height * 0.33), round(height * 0.39), round(height * 0.66)
+    return round(height * 0.39), round(height * 0.47), round(height * 0.79)
+
+
+def _draw_chart_title(
+    draw: ImageDraw.ImageDraw,
+    title: str,
+    *,
+    legend: bool,
+    colors: LayoutColors,
+    margin: int,
+    right: int,
+    y: int,
+    scale: float,
+) -> None:
+    """The chart's caption, with the legend at the right of the same row for
+    a chart of two series. The caption gives way to the legend."""
+
+    font = load_font("bold", max(11, round(15 * scale)))
+    width = right - margin
+    if legend:
+        legend_left = draw_chart_legend(
+            draw, right, y, colors=colors, font=font, scale=scale
         )
-    else:
-        text = value
-        value_font = font_to_fit(
-            draw,
-            value,
-            weight="bold",
-            start_size=font_size,
-            min_size=min_size,
-            max_width=right - left,
-        )
-    if align == "right":
-        draw_right_text(draw, right, value_y, text, font=value_font, fill=color)
-    else:
-        draw.text((left, value_y), text, fill=color, font=value_font)
+        width = max(0, legend_left - margin - round(16 * scale))
+    draw.text(
+        (margin, y),
+        fit_middle_text(draw, title, font, width),
+        fill=colors.muted,
+        font=font,
+    )
 
 
 def _fit_count(
@@ -720,18 +687,6 @@ def _draw_detail_rail(
         draw.text(
             (x, rail_y + round(30 * scale)), text, fill=colors.ink, font=value_font
         )
-
-
-def _draw_footer_rule(
-    draw: ImageDraw.ImageDraw,
-    left: int,
-    right: int,
-    y: int,
-    colors: LayoutColors,
-    *,
-    width: int,
-) -> None:
-    draw.line((left, y, right, y), fill=colors.footer_rule, width=width)
 
 
 VIEWS: dict[str, tuple[_Layout, _Layout]] = {
