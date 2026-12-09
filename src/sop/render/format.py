@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Sized
-from datetime import date, timedelta, timezone
+from datetime import date
 from typing import Literal
 from urllib.parse import urlsplit
 
-from sop.models import StatsSnapshot
+from sop.models import StatsSnapshot, zone_label
 
 AGED_AFTER_SECONDS = 2 * 60 * 60
 
@@ -63,7 +63,7 @@ def day_label(day: date) -> str:
 
 def updated_label(snapshot: StatsSnapshot, age_seconds: int, *, compact: bool) -> str:
     # The site's clock, which counts the day the numbers cover.
-    timestamp = snapshot.fetched_at.astimezone(timezone(snapshot.utc_offset))
+    timestamp = snapshot.site_fetched_at
     zone = zone_label(snapshot.utc_offset)
     if age_seconds > AGED_AFTER_SECONDS:
         # The fetch time, not a relative age: a TRMNL keeps showing the last
@@ -80,16 +80,6 @@ def updated_label(snapshot: StatsSnapshot, age_seconds: int, *, compact: bool) -
         # schedule stops, and a bare time would look like today's for days.
         return f"{timestamp.day} {timestamp:%b %H:%M} {zone}"
     return f"Updated {timestamp:%H:%M} {zone} · {timestamp.day} {timestamp:%b}"
-
-
-def zone_label(offset: timedelta) -> str:
-    """A UTC offset as people write it: UTC, UTC+10, UTC+5:45, UTC-3."""
-
-    if not offset:
-        return "UTC"
-    hours, minutes = divmod(abs(offset) // timedelta(minutes=1), 60)
-    sign = "-" if offset < timedelta(0) else "+"
-    return f"UTC{sign}{hours}" + (f":{minutes:02d}" if minutes else "")
 
 
 def site_domain(url: str, *, fallback: str = "") -> str:

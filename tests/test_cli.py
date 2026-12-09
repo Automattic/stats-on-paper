@@ -259,7 +259,9 @@ def test_push_end_to_end_says_why_numbers_are_old_and_never_leaks_the_url(
 ) -> None:
     """Real cache, render, encoder, and HTTP code; only the network is faked.
     The stats source is down, so the last snapshot is pushed with a warning
-    a cron log would keep. A redirect from TRMNL then fails the run."""
+    a cron log would keep, both on the site's clock, as the frame's footer
+    is. A redirect from TRMNL then fails the run."""
+    snapshot = replace(snapshot, utc_offset=timedelta(hours=2))
     webhook = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
     monkeypatch.setattr(sys, "argv", ["sop", "push"])
     monkeypatch.setenv("SOP_SOURCE", "url")
@@ -278,8 +280,9 @@ def test_push_end_to_end_says_why_numbers_are_old_and_never_leaks_the_url(
     assert done.value.code == 0
     uploaded = responses.calls[-1].request.body
     assert (uploaded[24], uploaded[25]) == (2, 3)
-    assert "numbers from 2026-07-27 12:34 UTC" in capsys.readouterr().out
+    assert "numbers from 2026-07-27 14:34 UTC+2" in capsys.readouterr().out
     assert "Could not fetch fresh stats" in caplog.text
+    assert "fetched at 2026-07-27 14:34 UTC+2" in caplog.text
 
     responses.replace(
         responses.POST, webhook, status=302, headers={"Location": "/login"}

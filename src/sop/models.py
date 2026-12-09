@@ -77,6 +77,12 @@ class StatsSnapshot:
             self.date + timedelta(days=1), time(), tzinfo=timezone(self.utc_offset)
         )
 
+    @property
+    def site_fetched_at(self) -> datetime:
+        """`fetched_at` on the site's clock, the one its days are counted in."""
+
+        return self.fetched_at.astimezone(timezone(self.utc_offset))
+
     def to_public_json(self, *, now: datetime | None = None) -> dict[str, Any]:
         """Return the root-level TRMNL wire contract."""
 
@@ -97,7 +103,7 @@ class StatsSnapshot:
                 "name": self.site.name,
                 "url": self.site.url,
             },
-            "fetched_at": _format_datetime(fetched_at, self.utc_offset),
+            "fetched_at": _format_datetime(self.site_fetched_at),
             "age_seconds": age_seconds,
             "date": self.date.isoformat(),
             "utc_offset": _format_utc_offset(self.utc_offset),
@@ -217,6 +223,16 @@ def parse_utc_offset(value: object) -> timedelta:
     return -offset if sign == "-" else offset
 
 
+def zone_label(offset: timedelta) -> str:
+    """A UTC offset as people write it: UTC, UTC+10, UTC+5:45, UTC-3."""
+
+    if not offset:
+        return "UTC"
+    hours, minutes = divmod(abs(offset) // timedelta(minutes=1), 60)
+    sign = "-" if offset < timedelta(0) else "+"
+    return f"UTC{sign}{hours}" + (f":{minutes:02d}" if minutes else "")
+
+
 def _format_utc_offset(offset: timedelta) -> str:
     minutes = round(offset.total_seconds() / 60)
     hours, minutes = divmod(abs(minutes), 60)
@@ -324,7 +340,7 @@ def _datetime(value: object, name: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
-def _format_datetime(value: datetime, offset: timedelta) -> str:
-    """An instant on the site's clock, so a template can print it as it is."""
+def _format_datetime(value: datetime) -> str:
+    """Written on the clock it carries, so a template can print it as it is."""
 
-    return value.astimezone(timezone(offset)).isoformat().replace("+00:00", "Z")
+    return value.isoformat().replace("+00:00", "Z")

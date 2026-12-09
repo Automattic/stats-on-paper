@@ -40,6 +40,7 @@ from sop.models import (
     Totals,
     parse_utc_offset,
     snapshot_from_public_json,
+    zone_label,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -97,8 +98,9 @@ class SnapshotService:
                 # the only place anyone will look.
                 LOGGER.warning(
                     "Could not fetch fresh stats, so using the snapshot fetched "
-                    "at %s: %s",
-                    cached.fetched_at.isoformat(timespec="minutes"),
+                    "at %s %s: %s",
+                    f"{cached.site_fetched_at:%Y-%m-%d %H:%M}",
+                    zone_label(cached.utc_offset),
                     error,
                 )
                 return cached
