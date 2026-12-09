@@ -662,6 +662,36 @@ def test_a_delayed_footer_still_says_when_the_numbers_were_fetched(
     assert updated_label(snapshot, 0, compact=True) == "27 Jul 12:34 UTC"
 
 
+def test_the_footer_tells_the_time_in_the_sites_own_time(
+    snapshot: StatsSnapshot,
+) -> None:
+    """The numbers cover the site's day, so the footer keeps the site's clock.
+    In UTC, a site at UTC+10 would show yesterday's date beside today's numbers
+    for the first ten hours of every day."""
+    sydney = replace(
+        snapshot,
+        fetched_at=datetime(2026, 7, 26, 15, 0, tzinfo=UTC),
+        utc_offset=timedelta(hours=10),
+    )
+
+    assert updated_label(sydney, 0, compact=False) == "Updated 01:00 UTC+10 · 27 Jul"
+    assert updated_label(sydney, 0, compact=True) == "27 Jul 01:00 UTC+10"
+    late = AGED_AFTER_SECONDS + 1
+    assert (
+        updated_label(sydney, late, compact=False)
+        == "Refresh delayed · 01:00 UTC+10 · 27 Jul"
+    )
+    assert updated_label(sydney, late, compact=True) == "27 Jul 01:00"
+    for offset, zone in (
+        (timedelta(hours=5, minutes=45), "UTC+5:45"),
+        (timedelta(hours=-3), "UTC-3"),
+        (-timedelta(hours=9, minutes=30), "UTC-9:30"),
+        (timedelta(0), "UTC"),
+    ):
+        label = updated_label(replace(snapshot, utc_offset=offset), 0, compact=True)
+        assert label.endswith(f" {zone}"), label
+
+
 def test_greyscale_panels_draw_ink_in_true_black(snapshot: StatsSnapshot) -> None:
     """The layout's near-black ink must land on the panel's black, not on the
     nearest grey: a sixteen-grey palette has an exact match for it."""
