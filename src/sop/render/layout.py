@@ -18,8 +18,8 @@ from sop.render.chart import (
 )
 from sop.render.format import (
     AGED_AFTER_SECONDS,
+    CURRENCY_SYMBOLS,
     compact_count,
-    currency_prefix,
     day_label,
     provider,
     safe_percent,
@@ -45,14 +45,27 @@ class UnsupportedView(ValueError):
 
 @dataclass(frozen=True)
 class _Money:
-    """An amount in whole units of its currency, and what is written before it."""
+    """An amount in whole units of its currency, after the currency's symbol."""
 
     units: int
     prefix: str
 
 
-def _money(amount: float, currency: str) -> _Money:
-    return _Money(units=whole_units(amount), prefix=currency_prefix(currency))
+def _money(amount: float, currency: str) -> _Figure:
+    """An amount in whole units, after its currency's symbol where it has
+    one. A currency without one is named in the label instead: `_priced`."""
+
+    units = whole_units(amount)
+    symbol = CURRENCY_SYMBOLS.get(currency)
+    return units if symbol is None else _Money(units=units, prefix=symbol)
+
+
+def _priced(label: str, currency: str) -> str:
+    """The label of an amount. A currency written by its code is named here,
+    SALES · CHF over 546, so its four characters cost the figure none of the
+    size the figures beside it have."""
+
+    return label if currency in CURRENCY_SYMBOLS else f"{label} · {currency}"
 
 
 # A figure is a count, an amount, or text already written out, such as 1.5×.
@@ -137,6 +150,7 @@ def _draw_compact(
         image.width,
         hero=("VIEWS", snapshot.today.views),
         trend=[point.views for point in snapshot.series],
+        trend_name="VIEWS",
         second=("VISITORS", snapshot.today.visitors),
     )
 
@@ -148,6 +162,7 @@ def _draw_compact_figures(
     *,
     hero: tuple[str, _Figure],
     trend: list[int],
+    trend_name: str,
     second: tuple[str, _Figure],
 ) -> None:
     """The hero figure beside its daily trend, which its caption names, and a
@@ -175,7 +190,10 @@ def _draw_compact_figures(
     )
     period = trend_period_label(trend[-drawn:] if drawn else [], compact=True)
     draw.text(
-        (chart_left, 20), f"{period} · {label}", fill=colors.muted, font=label_font
+        (chart_left, 20),
+        f"{period} · {trend_name}",
+        fill=colors.muted,
+        font=label_font,
     )
 
     label, value = second
@@ -253,8 +271,12 @@ def _draw_commerce_compact(
         draw,
         colors,
         image.width,
-        hero=("SALES", _money(commerce.sales, commerce.currency)),
+        hero=(
+            _priced("SALES", commerce.currency),
+            _money(commerce.sales, commerce.currency),
+        ),
         trend=[whole_units(row.sales) for row in commerce.series],
+        trend_name="SALES",
         second=("ORDERS", commerce.orders),
     )
 
@@ -408,7 +430,10 @@ def _draw_commerce_large(
     _draw_headlines(
         draw,
         [
-            ("SALES", _money(commerce.sales, commerce.currency)),
+            (
+                _priced("SALES", commerce.currency),
+                _money(commerce.sales, commerce.currency),
+            ),
             ("ORDERS", commerce.orders),
             # Orders can outnumber the visitors counted: a renewal, an order
             # taken by hand, a visit the stats missed. WooCommerce's apps stop
@@ -460,13 +485,13 @@ def _draw_commerce_large(
                 ("VISITORS", snapshot.today.visitors),
                 ("VIEWS", snapshot.today.views),
                 (
-                    "AVG ORDER",
+                    _priced("AVG ORDER", commerce.currency),
                     _money(commerce.sales / commerce.orders, commerce.currency)
                     if commerce.orders
                     else None,
                 ),
                 (
-                    "PERIOD SALES",
+                    _priced("PERIOD SALES", commerce.currency),
                     _money(sum(row.sales for row in drawn), commerce.currency)
                     if drawn
                     else None,

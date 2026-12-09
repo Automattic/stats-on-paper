@@ -52,9 +52,9 @@ def safe_percent(numerator: int, denominator: int) -> str:
     return f"{numerator / denominator:.1%}"
 
 
-# Symbols that name one currency to a reader of these English frames. Any
-# other currency is written by its code, so "$" never stands for the dollars
-# of a country the reader did not mean.
+# Symbols for the currencies most stores sell in. Every other currency is
+# written by its code, those sharing one of these symbols included, so on a
+# frame "$" only ever means US dollars and "¥" only yen.
 CURRENCY_SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
 
 

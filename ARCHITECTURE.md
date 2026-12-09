@@ -262,21 +262,23 @@ number, a sparkline, one secondary number). Larger panels get three aligned
 headline numbers over a grouped bar chart of views and visitors, and the
 1872×1404 panel adds a detail rail. Its high, average, and day count cover
 only the days the chart actually drew, and show "—" rather than a measured
-zero when it drew none; for WordPress.com, yesterday's views and today's
-likes and comments take three of its four cells. The store view leads, as
+zero when it drew none; for WordPress.com, yesterday's views and today's likes
+and comments take three of its four cells. The store view leads, as
 WooCommerce's own apps do, with today's sales, its orders, and the share of
 today's visitors who ordered, over a chart of daily sales. That share is
 orders over visitors, stopped at 100% as WooCommerce's apps stop it, since a
-renewal or an order taken by hand can outnumber the visitors counted; the compact layout
-keeps sales over their trend and orders. On the 1872×1404 panel its rail
-holds today's visitors and views, which the store screen otherwise leaves
-out, the average order today, and the sales over the days the chart drew.
-An amount is whole units of the
-store's currency, half a unit rounding up, after its symbol for USD, EUR,
-GBP, and JPY and after its code otherwise ("CHF 546"), so a dollar sign never
-stands for dollars the reader did not mean. The rows above a large chart are
-spaced in the units of their type, not as fractions of the panel's height,
-so a panel taller for its width gives the extra height to the chart.
+renewal or an order taken by hand can outnumber the visitors counted. The
+compact layout keeps sales over their trend and orders. On the 1872×1404 panel
+its rail holds today's visitors and views, which the store screen otherwise
+leaves out, the average order today, and the sales over the days the chart
+drew. An amount is whole units of the store's currency, half a unit rounding
+up, after its symbol for USD, EUR, GBP, and JPY. Any other currency is written
+by its code, so a dollar sign never stands for dollars the reader did not
+mean: in the figure's label ("SALES · CHF" over "546"), where its four
+characters cost the figure none of its size, and before each axis label
+("CHF 400"). The rows above a large chart are spaced in the units of their
+type, not as fractions of the panel's height, so a panel taller for its width
+gives the extra height to the chart.
 
 No frame says TODAY or YESTERDAY: e-ink keeps the last frame when the schedule
 stops. The site's day is named once, in the footer, which tells the fetch time

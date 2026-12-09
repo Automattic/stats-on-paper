@@ -814,7 +814,8 @@ def test_the_store_view_leads_with_sales_in_the_stores_currency(
     """Sales lead, as in WooCommerce's own apps, then orders and the share of
     today's visitors who ordered. An amount is whole units of the store's
     currency, half a unit rounding up, written after its symbol where one
-    names the currency and after its code where none does."""
+    names the currency. Where none does, the label names the currency's code,
+    so its four characters cost the figure none of its size."""
     drawn: list[str] = []
     real_text = ImageDraw.ImageDraw.text
 
@@ -831,10 +832,10 @@ def test_the_store_view_leads_with_sales_in_the_stores_currency(
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
     assert snapshot.commerce is not None
     today = replace(snapshot.commerce.series[-1], sales=546.5)
-    for currency, amount, tick in (
-        ("USD", "$547", "$0"),
-        ("EUR", "€547", "€0"),
-        ("CHF", "CHF 547", "CHF 0"),
+    for currency, label, amount, tick in (
+        ("USD", "SALES", "$547", "$0"),
+        ("EUR", "SALES", "€547", "€0"),
+        ("CHF", "SALES · CHF", "547", "CHF 0"),
     ):
         store = replace(
             snapshot.commerce,
@@ -845,11 +846,19 @@ def test_the_store_view_leads_with_sales_in_the_stores_currency(
         for panel in ("waveshare-2in13", "trmnl"):
             drawn.clear()
             render(replace(snapshot, commerce=store), PROFILES[panel], view="commerce")
-            assert {"SALES", amount, "ORDERS", "14"} <= set(drawn), (panel, drawn)
+            assert {label, amount, "ORDERS", "14"} <= set(drawn), (panel, drawn)
             if panel == "trmnl":
                 # 14 orders from 1,206 visitors, over a chart of daily sales.
                 assert {"CONVERSION", "1.2%", tick} <= set(drawn), drawn
                 assert any(text.endswith("· DAILY SALES") for text in drawn)
+
+    # Five digits stay exact, where "CHF 12,345" would not fit and shrank to
+    # "CHF 12.3k".
+    big_day = replace(today, sales=12345.0)
+    big = replace(store, sales=12345.0, series=[*store.series[:-1], big_day])
+    drawn.clear()
+    render(replace(snapshot, commerce=big), PROFILES["trmnl"], view="commerce")
+    assert {"SALES · CHF", "12,345"} <= set(drawn), drawn
 
     drawn.clear()
     unvisited = replace(snapshot, today=replace(snapshot.today, visitors=0))
