@@ -106,10 +106,15 @@ def test_screen_route_serves_the_panels_own_png_format(
 
 @responses.activate
 def test_a_dead_login_upstream_is_never_hidden_downstream(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: object, snapshot: object
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: object,
+    snapshot: object,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """When WordPress.com rejects the token of the machine running `sop
-    serve`, a `sop` reading from it must say so, not quietly show its cache."""
+    serve`, a `sop` reading from it must say so, not quietly show its cache.
+    `sop serve` reads the login only when it starts, so both say to restart
+    it after logging in again."""
 
     def rejected() -> object:
         raise AuthenticationError("WordPress.com rejected the token (401).")
@@ -121,6 +126,7 @@ def test_a_dead_login_upstream_is_never_hidden_downstream(
     ).test_client()
     answer = upstream.get("/v1/stats.json")
     assert answer.status_code == 502
+    assert "restart `sop serve`" in caplog.text
     assert answer.mimetype == "application/json"
     assert upstream.get("/v1/screen.png").status_code == 502
 
@@ -136,7 +142,7 @@ def test_a_dead_login_upstream_is_never_hidden_downstream(
         content_type="application/json",
     )
 
-    with pytest.raises(AuthenticationError, match="sop login"):
+    with pytest.raises(AuthenticationError, match=r"sop login.*restart"):
         downstream.get_snapshot(max_age=0)
 
 

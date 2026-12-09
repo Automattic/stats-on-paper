@@ -505,7 +505,8 @@ def _fetch_from_url(url: str, *, token: str | None) -> StatsSnapshot:
     if response.status_code == 502 and error_code(response) == UPSTREAM_LOGIN_REJECTED:
         raise AuthenticationError(
             f"The snapshot server at {url} can no longer read stats: WordPress.com "
-            "rejected its login. Run `sop login` on that machine."
+            "rejected its login. Run `sop login` on that machine, then restart "
+            "its `sop serve`, which reads the login only when it starts."
         )
     response.raise_for_status()
     return snapshot_from_public_json(response.json())

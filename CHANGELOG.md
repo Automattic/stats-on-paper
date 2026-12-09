@@ -127,6 +127,8 @@ All notable changes to this project are recorded here. The format follows
 - When WordPress.com rejects the login of the machine running `sop serve`,
   it answers 502 with `{"error": "wordpress_login_rejected"}`, and a `sop`
   reading from it stops with a login error instead of showing its cache.
+  Both say to restart `sop serve` after `sop login`, since it reads the
+  login only when it starts.
 - `sop serve` lets a client keep an answer only for what is left of its
   snapshot's freshness, never past the site's midnight, not a whole poll
   interval.

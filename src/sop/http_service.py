@@ -58,7 +58,10 @@ def create_app(
     def login_rejected(error: AuthenticationError) -> tuple[Response, int]:
         # A plain 500 would read downstream as a passing outage, and a `sop`
         # polling this one would show its cache instead of the dead login.
-        LOGGER.error("%s", error)
+        LOGGER.error(
+            "%s Then restart `sop serve`: it reads the login only when it starts.",
+            error,
+        )
         return jsonify({"error": UPSTREAM_LOGIN_REJECTED}), 502
 
     def require_token(function: _F) -> _F:

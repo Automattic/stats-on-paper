@@ -197,7 +197,8 @@ snapshot-content tag.
 When WordPress.com rejects the server's own token, both routes answer 502
 with `{"error": "wordpress_login_rejected"}`. A `sop` reading from it turns
 that back into an authentication error, so a dead login is never hidden
-behind the reader's cache, one hop away.
+behind the reader's cache, one hop away. `sop serve` reads its login only when
+it starts, so both messages say to restart it after `sop login`.
 
 `SOP_SOURCE=url` points one instance at another's `/v1/stats.json` and reuses
 `SOP_SERVE_TOKEN` as the outbound credential. That is fine for one hop between
