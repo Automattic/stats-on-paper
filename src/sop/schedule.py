@@ -123,7 +123,7 @@ def install(checkout: Path, host: Host, *, every: int = DEFAULT_EVERY) -> str:
         crontab = _crontab(host)
         if crontab is None:
             raise ConfigError(ANOTHER_WAY)
-        kept = [line for line in crontab.splitlines() if not _ours(line)]
+        kept = [line for line in _lines(crontab) if not _ours(line)]
         _write_crontab(host, [*kept, cron_line(checkout, every)])
         when = "It runs while this computer is on."
     else:
@@ -146,7 +146,7 @@ def remove(host: Host) -> str:
         agent.unlink()
         return f"Removed the schedule, {agent}."
     crontab = _crontab(host) if host.system == "Linux" else None
-    lines = (crontab or "").splitlines()
+    lines = _lines(crontab or "")
     if not any(_ours(line) for line in lines):
         return "No schedule was set up."
     _write_crontab(host, [line for line in lines if not _ours(line)])
@@ -185,10 +185,13 @@ def state(checkout: Path, host: Host) -> ScheduleState:
             f"launchd runs `sop push` {_cadence(every)}, and once the Mac wakes "
             "if it slept through one",
         )
-    crontab = _crontab(host) if host.system == "Linux" else None
+    try:
+        crontab = _crontab(host) if host.system == "Linux" else None
+    except ConfigError as error:
+        return ScheduleState(True, False, str(error))
     if crontab is None:
         return ScheduleState(False, False, ANOTHER_WAY)
-    pushes = [line for line in crontab.splitlines() if _ours(line)]
+    pushes = [line for line in _lines(crontab) if _ours(line)]
     if not pushes:
         return ScheduleState(True, False, TODO)
     if f"'{program(checkout)}'" not in pushes[0]:
@@ -255,30 +258,44 @@ def _service(host: Host) -> str:
 
 
 def _ours(line: str) -> bool:
-    """A crontab line this module wrote: it ends with the marker."""
+    """A crontab line this module wrote: it runs `sop push` and has the marker."""
 
-    return line.rstrip().endswith(MARKER)
+    return MARKER in line and "/.venv/bin/sop' push" in line
+
+
+def _lines(crontab: str) -> list[str]:
+    """A crontab's lines, split only where cron splits them: at a newline."""
+
+    return crontab.removesuffix("\n").split("\n") if crontab else []
 
 
 def _crontab(host: Host) -> str | None:
     """The user's crontab: empty when there is none, None without `crontab`.
 
-    Only cron's own "no crontab for" answer means there are no jobs. Any
-    other failure stops here, since writing back what was read would delete
-    every job that could not be read.
+    Only cron's own answer for someone without one means there are no jobs.
+    Any other failure stops here, since writing back what was read would
+    delete every job that could not be read.
     """
 
     try:
         listed = host.run(["crontab", "-l"], None)
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return None
+    except subprocess.TimeoutExpired as error:
+        raise ConfigError(
+            "Could not read your crontab: `crontab -l` did not answer in "
+            f"{error.timeout:g} seconds."
+        ) from error
     if listed.returncode == 0:
         return listed.stdout
-    if "no crontab for" in listed.stderr.lower():
+    said = listed.stderr.strip()
+    # cronie, Debian's cron, and macOS say "no crontab for <user>"; BusyBox
+    # cannot open the user's file.
+    if any(none in said.lower() for none in ("no crontab for", "no such file")):
         return ""
     raise ConfigError(
-        "Could not read your crontab, so it was left as it is: "
-        f"{listed.stderr.strip() or f'crontab -l exited with {listed.returncode}'}"
+        "Could not read your crontab: "
+        f"{said or f'crontab -l exited with {listed.returncode}'}"
     )
 
 

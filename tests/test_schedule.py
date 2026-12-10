@@ -13,6 +13,7 @@ from sop.schedule import (
     LABEL,
     MARKER,
     Host,
+    cron_line,
     install,
     launch_agent,
     remove,
@@ -26,9 +27,14 @@ class FakeSystem:
     """Records every command and answers the way launchctl and crontab do."""
 
     def __init__(
-        self, *, crontab: str | None = "", unreadable: str | None = None
+        self,
+        *,
+        crontab: str | None = "",
+        none_yet: str = "no crontab for pi\n",
+        unreadable: str | Exception | None = None,
     ) -> None:
         self.crontab = crontab
+        self.none_yet = none_yet
         self.unreadable = unreadable
         self.loaded = False
         self.commands: list[list[str]] = []
@@ -42,13 +48,14 @@ class FakeSystem:
         if command == ["crontab", "-l"]:
             if self.crontab is None:
                 raise FileNotFoundError("crontab")
+            if isinstance(self.unreadable, Exception):
+                raise self.unreadable
             if self.unreadable:
                 code, err = 1, self.unreadable
             elif self.crontab:
                 out = self.crontab
             else:
-                # cronie and Debian's cron both say this, with status 1.
-                code, err = 1, "no crontab for pi\n"
+                code, err = 1, self.none_yet
         elif command == ["crontab", "-"]:
             self.crontab = stdin or ""
         elif command[:2] == ["launchctl", "bootstrap"]:
@@ -124,18 +131,27 @@ def test_a_mac_schedule_is_set_up_checked_and_removed(tmp_path: Path) -> None:
 
 def test_linux_keeps_other_cron_jobs_and_one_push_line(tmp_path: Path) -> None:
     checkout = _checkout(tmp_path)
-    old = f"17 * * * * '/old/.venv/bin/sop' push >> '/old/push.log' 2>&1 {MARKER}\n"
+    # An earlier push line, with a note someone added after the marker.
+    old = (
+        f"17 * * * * '/old/.venv/bin/sop' push >> '/old/push.log' 2>&1 {MARKER}"
+        " (moved to the Pi)\n"
+    )
     # Someone else's job that only mentions the marker is not ours to remove.
     mention = f"0 4 * * * tar czf /backup/sop.tgz ~/stats-on-paper {MARKER} notes\n"
-    fake = FakeSystem(crontab=OTHER_JOB + mention + old)
+    # Read under a Latin-1 locale, UTF-8 Cyrillic (here U+0445) can hold
+    # U+0085, a line break to Python's splitlines but not to cron.
+    foreign = "0 5 * * * /usr/local/bin/backup /home/pi/\xd1\x85\n"
+    fake = FakeSystem(crontab=OTHER_JOB + foreign + mention + old)
     host = _host(tmp_path, "Linux", fake)
 
     message = install(checkout, host)
     install(checkout, host)
 
     assert fake.crontab is not None
-    lines = fake.crontab.splitlines()
-    assert lines[:2] == [OTHER_JOB.strip(), mention.strip()]
+    lines = fake.crontab.split("\n")
+    assert lines[:3] == [
+        job.removesuffix("\n") for job in (OTHER_JOB, foreign, mention)
+    ]
     pushes = [line for line in lines if line.endswith(MARKER)]
     assert pushes == [
         f"17 */3 * * * '{checkout}/.venv/bin/sop' push --wait-for-network "
@@ -147,24 +163,51 @@ def test_linux_keeps_other_cron_jobs_and_one_push_line(tmp_path: Path) -> None:
 
     remove(host)
 
-    assert fake.crontab == OTHER_JOB + mention
+    assert fake.crontab == OTHER_JOB + foreign + mention
 
 
-def test_a_crontab_that_cannot_be_read_is_never_rewritten(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "none_yet",
+    [
+        "no crontab for pi\n",  # cronie, Debian's cron, and macOS
+        "crontab: can't open 'pi': No such file or directory\n",  # BusyBox
+    ],
+)
+def test_a_first_schedule_starts_the_crontab(tmp_path: Path, none_yet: str) -> None:
+    checkout = _checkout(tmp_path)
+    fake = FakeSystem(none_yet=none_yet)
+    host = _host(tmp_path, "Linux", fake)
+
+    assert "No schedule" in remove(host)
+    install(checkout, host)
+
+    assert fake.crontab == f"{cron_line(checkout, DEFAULT_EVERY)}\n"
+
+
+@pytest.mark.parametrize(
+    ("trouble", "said"),
+    [
+        ("crontab: error reading crontab: I/O error\n", "I/O error"),
+        (subprocess.TimeoutExpired(["crontab", "-l"], 30), "did not answer"),
+    ],
+)
+def test_a_crontab_that_cannot_be_read_is_never_rewritten(
+    tmp_path: Path, trouble: str | Exception, said: str
+) -> None:
     """Only cron's own "no crontab" means there are no jobs. Any other failure
     to read it would have the schedule write back its one line and nothing
-    else, deleting every other job."""
+    else, deleting every other job, or say there was none to remove."""
     checkout = _checkout(tmp_path)
-    fake = FakeSystem(
-        crontab=OTHER_JOB, unreadable="crontab: error reading crontab: I/O error\n"
-    )
+    fake = FakeSystem(crontab=OTHER_JOB, unreadable=trouble)
     host = _host(tmp_path, "Linux", fake)
 
     for change in (lambda: install(checkout, host), lambda: remove(host)):
-        with pytest.raises(ConfigError, match="I/O error"):
+        with pytest.raises(ConfigError, match=said):
             change()
-    with pytest.raises(ConfigError, match="I/O error"):
-        state(checkout, host)
+    # `sop check` still lists every step, this one with the reason.
+    found = state(checkout, host)
+    assert found.supported and not found.installed
+    assert said in found.detail
 
     assert fake.crontab == OTHER_JOB
     assert ["crontab", "-"] not in fake.commands
