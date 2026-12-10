@@ -6,10 +6,20 @@ Jetpack or Parse.ly branding as every other panel this project supports.
 Nothing on your network has to be reachable from the internet, and the device
 needs no code from this repository.
 
-> **Status:** the pictures match each model's published size and inks, and
-> TRMNL's upload API has been followed to the letter, but no TRMNL has shown
-> one yet. Tell us how it goes in an
-> [issue](https://github.com/Automattic/stats-on-paper/issues).
+A working setup has three parts:
+
+1. **A login for your site**, so `sop` can read its stats.
+2. **The Webhook Image plugin's URL**, so `sop` can send the picture.
+3. **A schedule**, so your computer sends a fresh picture every few hours.
+   TRMNL shows the last picture it was sent, so without the schedule your
+   screen keeps the first one for good.
+
+`uv run sop check` shows which parts are done, and ends with `All set` once
+all three are.
+
+> **Status:** a TRMNL OG with red and yellow inks shows the picture as drawn.
+> The black-and-white OG and the TRMNL X have not been tried yet. Tell us how
+> it goes in an [issue](https://github.com/Automattic/stats-on-paper/issues).
 
 ![The stats screen as the four-colour TRMNL OG shows it](../assets/previews/trmnl-bwry.png)
 
@@ -19,13 +29,13 @@ needs no code from this repository.
    your site" in the [main README](../README.md). You are ready when
    `uv run sop fetch` prints your numbers.
 2. **A TRMNL**, any model in the table below.
-3. **A computer that is on most of the day.** The screen only changes when
-   that computer sends a new picture. A Mac, a Linux machine, or a Raspberry
-   Pi all work.
+3. **A Mac or Linux computer that is on most of the day.** It sends the
+   picture every few hours. A Mac that slept through a push sends one as soon
+   as it wakes. A Raspberry Pi works too.
 4. **On a Mac, the `stats-on-paper` folder outside Documents, Desktop, and
-   Downloads.** macOS does not let scheduled jobs read those folders, and step
-   4 would fail without telling you. If you cloned it there, move the folder
-   to your home folder, then run `uv sync --locked` inside it.
+   Downloads.** macOS does not let scheduled jobs read those folders, so step
+   4 refuses to set the schedule up there. If you cloned it there, move the
+   folder to your home folder, then run `uv sync --locked` inside it.
 
 | Your TRMNL | `SOP_PANEL` | Picture |
 | --- | --- | --- |
@@ -74,29 +84,44 @@ picture the next time it wakes and reaches this plugin, which depends on the
 refresh rate set for the device in TRMNL. Show it as a full-screen item, not
 inside a mashup, where TRMNL would have to shrink it.
 
-## 4. Keep it up to date
+## 4. Send a new picture every few hours
 
-The numbers are daily totals, so a new picture once an hour is plenty. On a
-Mac or Linux machine, run this once, from the `stats-on-paper` folder:
+TRMNL keeps showing the picture from step 2 until it gets another one, while
+today's views and visitors keep growing. So the last step has your computer
+push on a schedule. From the `stats-on-paper` folder, run:
 
 ```console
-(crontab -l 2>/dev/null | grep -v '# stats-on-paper'; echo "17 * * * * '$PWD/.venv/bin/sop' push >> '$PWD/push.log' 2>&1 # stats-on-paper") | crontab -
+uv run sop schedule
 ```
 
-From then on, your computer sends a new picture at 17 minutes past every hour
-while it is awake. Running the line again replaces the schedule rather than
-adding a second one. If the folder's path contains an apostrophe (`'`) or a
-percent sign (`%`), move the folder first; the schedule cannot run from there.
+On a Mac this adds a launchd job, and on Linux a line in your crontab. Either
+way, your computer sends a new picture every three hours, at 00:17, 03:17,
+06:17, and so on, on its own clock. The stats are daily
+counts, so that keeps today's numbers recent. For another interval, add
+`--every` and a number of hours: 1, 2, 3, 4, 6, or 12. For example,
+`uv run sop schedule --every 6` pushes at 00:17, 06:17, 12:17, and 18:17.
 
-Check the first scheduled run: after 17 minutes past the hour, open
-`push.log` in the `stats-on-paper` folder. Its last line should begin with
-`Sent the` and give a time from the last hour. Every run adds a line, so the
-file also shows when anything went wrong.
+A Mac that was asleep at a push time sends one as soon as it wakes, after
+waiting up to two minutes for its network. Running the command again replaces
+the schedule rather than adding a second one. `uv run sop check` now ends
+with `All set`.
+
+How often your TRMNL wakes, and so its battery life, is set separately: the
+device's refresh rate in TRMNL. Pushing more often does not wake it.
+
+On a Mac, a notification then says a background item was added. That is this
+schedule: System Settings → General → Login Items & Extensions lists it as
+`sop`. Leave it switched on.
+
+Check the first scheduled run: after the first time `sop schedule` names,
+open `push.log` in the `stats-on-paper` folder. Its last line should begin
+with `Sent the` and give that time. Every run adds a line, so the file also
+shows when anything went wrong.
 
 To stop the schedule:
 
 ```console
-crontab -l | grep -v '# stats-on-paper' | crontab -
+uv run sop schedule --remove
 ```
 
 ## What the screen shows
@@ -136,7 +161,8 @@ most likely to see:
 | `SOP_TRMNL_WEBHOOK_URL must start with https://` | Copy the whole Webhook URL again, including `https://`. |
 | `TRMNL does not recognise that address`, `TRMNL answered with a redirect`, or `not a usable address` | Copy the Webhook URL again from the Webhook Image plugin's settings. |
 | `SOP_PANEL is ..., which is not a TRMNL model` | Set `SOP_PANEL` to `trmnl`, `trmnl-bwry`, or `trmnl-x`. |
-| `TRMNL accepts a push about 12 times an hour` | Something is running `sop push` too often. Once an hour is enough. |
+| `push.log` gets no new lines | Run `uv run sop check`. On a Mac, check that `sop` is switched on in System Settings → General → Login Items & Extensions. |
+| `TRMNL accepts a push about 12 times an hour` | Something is running `sop push` too often. `uv run sop schedule` pushes every three hours, which is enough. |
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
 | `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |
 | `No token found at ...` | Run `uv run sop login` from the main README. |

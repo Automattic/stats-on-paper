@@ -409,3 +409,83 @@ def test_a_failed_panel_refresh_fails_the_run(
     with caplog.at_level(logging.ERROR):
         assert run(["display", "--panel", "impression-7in3"]) == 1
     assert "Panel refresh failed" in caplog.text
+
+
+def test_a_scheduled_push_waits_for_the_network_before_fetching(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    webhook = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("SOP_VIEW", raising=False)
+    monkeypatch.setenv("SOP_TRMNL_WEBHOOK_URL", webhook)
+    monkeypatch.setenv("SOP_PANEL", "trmnl")
+    events: list[str] = []
+
+    def get_snapshot(max_age: float) -> object:
+        events.append("fetch")
+        return snapshot
+
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=get_snapshot),
+    )
+
+    def wait_for_network(url: str) -> bool:
+        events.append(f"wait {url}")
+        return True
+
+    monkeypatch.setattr(sop.cli, "wait_for_network", wait_for_network)
+    monkeypatch.setattr(sop.cli, "push_png", lambda png, url: events.append("push"))
+
+    assert run(["push"]) == 0
+    assert run(["push", "--wait-for-network"]) == 0
+
+    assert events == ["fetch", "push", f"wait {webhook}", "fetch", "push"]
+
+
+def test_schedule_installs_for_this_folder_only_once_push_can_work(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SOP_PANEL", "trmnl-bwry")
+    monkeypatch.delenv("SOP_TRMNL_WEBHOOK_URL", raising=False)
+    host = SimpleNamespace(system="Darwin")
+    monkeypatch.setattr(sop.cli, "this_host", lambda: host)
+    calls: list[tuple[str, object]] = []
+
+    def install(checkout: Path, given: object, *, every: int) -> str:
+        calls.append(("install", checkout, every))
+        assert given is host
+        return "Scheduled."
+
+    def remove(given: object) -> str:
+        calls.append(("remove", given))
+        return "Removed."
+
+    monkeypatch.setattr(sop.cli, "install_schedule", install)
+    monkeypatch.setattr(sop.cli, "remove_schedule", remove)
+
+    with pytest.raises(ConfigError, match="SOP_TRMNL_WEBHOOK_URL"):
+        run(["schedule"])
+    assert calls == [], "a push that cannot work is never scheduled"
+
+    monkeypatch.setenv(
+        "SOP_TRMNL_WEBHOOK_URL",
+        "https://trmnl.com/api/plugin_settings/0123abcd-test/image",
+    )
+    assert run(["schedule"]) == 0
+    assert run(["schedule", "--every", "6"]) == 0
+    assert run(["schedule", "--remove"]) == 0
+
+    assert calls == [
+        ("install", tmp_path, 3),
+        ("install", tmp_path, 6),
+        ("remove", host),
+    ]
+    assert capsys.readouterr().out == "Scheduled.\nScheduled.\nRemoved.\n"
+    with pytest.raises(SystemExit):
+        run(["schedule", "--every", "5"])

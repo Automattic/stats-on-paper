@@ -13,7 +13,7 @@ from sop.models import StatsSnapshot
 from sop.render import render
 from sop.render.output import encode_png, pixel_values, quantize
 from sop.render.palette import PROFILES
-from sop.trmnl import TRMNL_PANELS, PushError, push_png
+from sop.trmnl import TRMNL_PANELS, PushError, push_png, wait_for_network
 
 WEBHOOK = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
 
@@ -207,3 +207,50 @@ def test_a_2xx_without_trmnls_acknowledgement_is_not_reported_as_sent(
 
     assert "may not have arrived" in str(caught.value)
     assert "maintenance" not in str(caught.value), "TRMNL's text is not repeated"
+
+
+class FakeNetwork:
+    """A network that comes up after a number of tries, on a fake clock."""
+
+    def __init__(self, failures: int) -> None:
+        self.failures = failures
+        self.now = 0.0
+        self.addresses: list[tuple[str, int]] = []
+
+    def connect(self, address: tuple[str, int], timeout: float) -> io.BytesIO:
+        self.addresses.append(address)
+        self.now += timeout if self.failures else 0
+        if self.failures:
+            self.failures -= 1
+            raise OSError("Network is unreachable")
+        return io.BytesIO()
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def clock(self) -> float:
+        return self.now
+
+
+def test_a_scheduled_push_waits_for_the_network_after_a_wake() -> None:
+    """A Mac runs a missed push the moment it wakes, before Wi-Fi is back."""
+    network = FakeNetwork(failures=3)
+
+    reached = wait_for_network(
+        WEBHOOK, connect=network.connect, sleep=network.sleep, clock=network.clock
+    )
+
+    assert reached
+    assert network.addresses == [("trmnl.com", 443)] * 4
+    assert network.now < 120
+
+
+def test_the_wait_for_the_network_gives_up_after_two_minutes() -> None:
+    network = FakeNetwork(failures=1_000)
+
+    reached = wait_for_network(
+        WEBHOOK, connect=network.connect, sleep=network.sleep, clock=network.clock
+    )
+
+    assert not reached
+    assert 120 <= network.now < 140

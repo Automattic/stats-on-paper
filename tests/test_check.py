@@ -13,11 +13,15 @@ from sop.check import push_setup
 from sop.cli import run
 from sop.config import Config, ConfigError
 from sop.files import write_private_json
+from sop.schedule import ScheduleState
 from sop.service import build_service
 
 SECRET = "s3cret-value"
 WEBHOOK = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
-SCHEDULE = "17 * * * * '/home/me/stats-on-paper/.venv/bin/sop' push # stats-on-paper\n"
+SCHEDULE = ScheduleState(supported=True, installed=True, detail="every 3 hours")
+UNSCHEDULED = ScheduleState(
+    supported=True, installed=False, detail="Not set up. Run `uv run sop schedule`."
+)
 
 
 def _blank(tmp_path: Path) -> Config:
@@ -58,7 +62,9 @@ def _complete(tmp_path: Path) -> Config:
 
 
 def test_a_fresh_install_lists_each_step_and_how_to_do_it(tmp_path: Path) -> None:
-    steps = {step.name: step for step in push_setup(_blank(tmp_path), schedule="")}
+    steps = {
+        step.name: step for step in push_setup(_blank(tmp_path), schedule=UNSCHEDULED)
+    }
 
     assert not any(
         step.done for name, step in steps.items() if step.required and name != "Screen"
@@ -72,7 +78,8 @@ def test_a_fresh_install_lists_each_step_and_how_to_do_it(tmp_path: Path) -> Non
     assert "Webhook Image" in steps["TRMNL plugin"].detail
     assert "trmnl-bwry" in steps["TRMNL model"].detail
     assert "Timezone" not in steps, "WordPress.com names the site's day"
-    assert not steps["Hourly schedule"].required
+    assert steps["Schedule"].required, "the screen never changes without it"
+    assert "sop schedule" in steps["Schedule"].detail
 
 
 def test_a_finished_install_is_ready(tmp_path: Path) -> None:
@@ -160,7 +167,9 @@ def test_a_stats_login_is_not_the_wider_login_asked_for(tmp_path: Path) -> None:
     )
 
     login = next(
-        s for s in push_setup(config, schedule="") if s.name == "WordPress.com login"
+        s
+        for s in push_setup(config, schedule=UNSCHEDULED)
+        if s.name == "WordPress.com login"
     )
 
     assert not login.done
@@ -201,7 +210,9 @@ def test_a_token_for_another_site_is_not_a_login(tmp_path: Path) -> None:
     config = replace(_complete(tmp_path), site="other.example")
 
     login = next(
-        s for s in push_setup(config, schedule="") if s.name == "WordPress.com login"
+        s
+        for s in push_setup(config, schedule=UNSCHEDULED)
+        if s.name == "WordPress.com login"
     )
 
     assert not login.done
@@ -290,14 +301,20 @@ def test_check_never_prints_a_secret_and_exits_by_readiness(
     monkeypatch.setattr(sop.cli, "read_schedule", lambda: SCHEDULE)
 
     assert run(["check"]) == 0
+    done = capsys.readouterr().out
+
+    monkeypatch.setattr(sop.cli, "read_schedule", lambda: UNSCHEDULED)
+    assert run(["check"]) == 1, "setup is not finished until it is scheduled"
     ready = capsys.readouterr().out
 
     monkeypatch.setattr(sop.cli, "load_config", lambda: replace(complete, panel=None))
     assert run(["check"]) == 1
     missing = capsys.readouterr().out
 
-    for output in (ready, missing):
+    for output in (done, ready, missing):
         assert SECRET not in output
         assert "0123abcd" not in output
-    assert "Ready" in ready
+    assert "All set" in done
+    assert "Ready to push" in ready and "uv run sop schedule" in ready
     assert "SOP_PANEL" in missing
+    assert "1 step left before `sop push` can work" in missing, "schedule not counted"

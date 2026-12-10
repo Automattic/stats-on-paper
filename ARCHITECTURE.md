@@ -53,9 +53,10 @@ remote server.
 | `src/sop/render/text.py`, `format.py` | Measuring, fitting, and formatting | Geometry and strings only, no drawing decisions. |
 | `src/sop/panels/` | Optional device adapters | Importing `sop` never needs GPIO or a vendor library. A failed refresh leaves the previous frame on the panel. |
 | `src/sop/http_service.py` | `/v1/stats.json` and `/v1/screen.png` | A non-loopback bind without `SOP_SERVE_TOKEN` is refused by the CLI. |
-| `src/sop/trmnl.py` | Uploading a frame to a TRMNL Webhook Image plugin | Only a profile in `TRMNL_PANELS` is uploaded. Only a 2xx without an error body counts as delivered, and redirects are never followed. The webhook URL is a credential: `https` only, never in a message, a chained exception, or a urllib3 log line. |
+| `src/sop/trmnl.py` | Uploading a frame to a TRMNL Webhook Image plugin | Only a profile in `TRMNL_PANELS` is uploaded. Only a 2xx without an error body counts as delivered, and redirects are never followed. The webhook URL is a credential: `https` only, never in a message, a chained exception, or a urllib3 log line. A scheduled push first waits up to two minutes for TRMNL to be reachable, because a Mac runs the hour it slept through before Wi-Fi is back. |
 | `src/sop/check.py` | `sop check`: what a TRMNL setup still needs | Reports each step as done or missing with the next action, and never prints a credential, so a person or an AI agent can verify a setup without reading `.env`. |
-| `src/sop/cli.py` | `login`, `check`, `fetch`, `push`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
+| `src/sop/schedule.py` | `sop schedule`: `sop push` every 1, 2, 3, 4, 6, or 12 hours, 3 by default | One schedule per computer user: a launchd job on macOS, which runs a push the Mac slept through once it wakes, or a crontab line on Linux. The intervals divide the day, so pushes fall at the same times every day. Other cron jobs are left alone. Folders a job cannot run from (macOS's Documents, Desktop, Downloads; a path cron cannot quote) are refused before anything is written. Tests never call the real `launchctl` or `crontab`. |
+| `src/sop/cli.py` | `login`, `check`, `fetch`, `push`, `schedule`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
 | `AGENTS.md` | The runbook an AI agent follows to set up a TRMNL with someone | The person does every account step; secrets go into `.env` by their hand, and progress is read from `sop check`. |
 | `trmnl/` | Liquid layouts for a TRMNL private plugin | Every variable a template reads is proved to exist in `to_public_json()` by `tests/test_trmnl_templates.py`, which also holds the markup to two of TRMNL's recipe lint rules. |
 | `tests/fixtures/render-hashes.json` | One hash per view and profile | The guard for refactors. Re-record only for an intended visual change, in the same commit as that change, so every commit passes. |
@@ -191,8 +192,10 @@ parse is logged and treated as absent; the next successful fetch replaces it.
 A fetch whose snapshot cannot be written, on a full or read-only disk, fails
 the command and names the cache path.
 
-There is no scheduler in the code. A cron job, systemd timer, or a TRMNL
-polling the server supplies the cadence.
+Nothing in the code runs on a timer. `sop schedule` asks launchd or cron to
+run `sop push` every few hours, three by default; for `display` and `serve`,
+a cron job, systemd
+timer, or a TRMNL polling the server supplies the cadence.
 
 ## Serving
 
@@ -277,7 +280,7 @@ against the renderer's two-hour threshold.
 | `impression-7in3` | 800×480 | Spectra 6 | Inky adapter, untested on hardware |
 | `waveshare-10in3` | 1872×1404 | four grey levels | none |
 | `trmnl` | 800×480 | black/white | TRMNL OG via `sop push`, untested on a device |
-| `trmnl-bwry` | 800×480 | black/white/red/yellow | TRMNL OG (B/W/R/Y) via `sop push`, untested on a device |
+| `trmnl-bwry` | 800×480 | black/white/red/yellow | TRMNL OG (B/W/R/Y) via `sop push`, shown on a device |
 | `trmnl-x` | 1872×1404 | sixteen grey levels | TRMNL X via `sop push`, untested on a device |
 
 Layouts: panels 160 pixels tall or less get the compact layout (one hero
@@ -344,7 +347,9 @@ panel's own inks, so the order of a profile's `colors` does not matter there.
 
 ## Hardware status
 
-Nothing in this repository has driven a physical panel yet. The Inky adapter
+A TRMNL OG (B/W/R/Y) has shown a `trmnl-bwry` frame uploaded by `sop push`;
+the other two TRMNL models have not been tried. No panel has been driven
+directly from this repository yet. The Inky adapter
 exists, but the `inky` extra pulls a source-only `spidev` and NumPy, which
 breaks the project's rule that everything installs from wheels on both
 `armv7l` and `aarch64`. The Waveshare 4.26" driver is not published on PyPI at

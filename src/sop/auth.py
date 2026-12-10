@@ -297,6 +297,21 @@ class _CallbackHandler(BaseHTTPRequestHandler):
         del format, args
 
 
+def _site_choice(config: Config) -> str:
+    """Say which site to choose on WordPress.com's approval page.
+
+    The page starts on the account's first site, whichever site the address
+    names, and its site list has no search box. A global login names no site.
+    """
+    if config.oauth_scope == "global" or not config.site:
+        return ""
+    return (
+        f"Choose {config.site} before you approve: WordPress.com may start on "
+        "another of your sites. With many sites, open the list and press "
+        "⌘F (Ctrl+F) to find it."
+    )
+
+
 def login(config: Config, *, manual: bool) -> Path:
     """Run OAuth login and return the token path."""
 
@@ -309,6 +324,8 @@ def login(config: Config, *, manual: bool) -> Path:
         )
         print("Open this URL in a browser:\n")
         print(authorize_url)
+        if choice := _site_choice(config):
+            print(f"\n{choice}")
         print("\nAfter approval, paste the complete redirected URL.")
         redirect_url = input("> ").strip()
     else:
@@ -326,6 +343,8 @@ def login(config: Config, *, manual: bool) -> Path:
             config, redirect_uri=redirect_uri, state=state
         )
         print("Opening WordPress.com in your browser. Approve access there.")
+        if choice := _site_choice(config):
+            print(choice)
         # Flushed, so whoever reads this through a pipe, such as an agent
         # running it in the background, sees the address before the wait.
         print(
