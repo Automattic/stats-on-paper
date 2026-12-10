@@ -29,7 +29,7 @@ this prompt:
 > first and follow it.
 
 The agent runs the commands; you sign in, approve access, add the TRMNL
-plugin, and paste two secrets into a file yourself.
+plugin, and paste its webhook URL into a file yourself.
 
 ## What you need
 
@@ -51,21 +51,18 @@ uv sync --locked
 [ -f .env ] || install -m 600 .env.example .env
 ```
 
-`.env` will hold your app's secret and your TRMNL webhook URL, so it is
-created readable only by you. The last line keeps one that already exists.
+`.env` will hold your TRMNL webhook URL, which works like a password, so it
+is created readable only by you. The last line keeps one that already exists.
 `.env.example` documents every setting.
 
 ## Connect your site
 
-Stats come from the WordPress.com REST API, which needs a free OAuth app.
+Stats come from the WordPress.com REST API. `sop login` signs in with
+Stats on Paper's own WordPress.com app, so there is no app to create.
 
-1. Open the [WordPress.com Applications Manager](https://developer.wordpress.com/apps/)
-   and create an application. Name and description are up to you. Set the
-   redirect URL to exactly `http://localhost:7670/callback`.
-2. In `.env`, fill in `WPCOM_CLIENT_ID`, `WPCOM_CLIENT_SECRET`, and
-   `WPCOM_SITE` (your site's domain or numeric ID). For a store's screen,
-   also set `SOP_VIEW=commerce`.
-3. Authorize once:
+1. In `.env`, fill in `WPCOM_SITE` (your site's domain or numeric ID). For a
+   store's screen, also set `SOP_VIEW=commerce`.
+2. Authorize once:
 
    ```console
    uv run sop login
@@ -75,7 +72,10 @@ Stats come from the WordPress.com REST API, which needs a free OAuth app.
    which may start on another of your sites (⌘F or Ctrl+F finds it in the
    open list), and approve. If the browser cannot reach this computer, for
    example over SSH, run `uv run sop login --manual`: it prints a URL to open
-   anywhere and asks for the address the browser ends up on.
+   anywhere and asks for the address the browser ends up on, which will not
+   load. That address holds a one-time login code, so paste it only into
+   that `sop`. If the page does load, another program on that computer
+   received the login: close it and log in again.
 
 The command prints `Token saved to` and the token's path,
 `~/.config/sop/token-<your site>.json` by default. For the traffic screen,
@@ -83,6 +83,11 @@ the default, the login reads that one site's stats. The store screen also
 needs the store's orders, which WordPress.com shares only with a login that
 has full access to the site, so with `SOP_VIEW=commerce` the login asks for
 that. Run `sop login` again after switching to it.
+
+To log in with an app of your own instead, create one at
+https://developer.wordpress.com/apps/new with the redirect URL
+`http://localhost:7670/callback`, and set `WPCOM_CLIENT_ID` to its Client ID,
+plus `WPCOM_CLIENT_SECRET` if its Type is Web.
 
 ## Show it on a TRMNL
 
