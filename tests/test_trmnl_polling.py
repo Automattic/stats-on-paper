@@ -124,6 +124,32 @@ def test_a_narrow_footer_keeps_the_date_over_the_name(
     assert ("Jetpack Stats" in output) is named
 
 
+@pytest.mark.parametrize(
+    ("layout", "portrait"),
+    [
+        # Three four-digit numbers overlap on a TRMNL OG turned upright, so
+        # the ratio moves under views and visitors.
+        ("full", {"portrait:grid--cols-2", "portrait:col--span-2"}),
+        # The chart beside the numbers would be a sliver; it goes below them.
+        ("half_horizontal", {"portrait:layout--col"}),
+        # A half or quarter of an upright OG is 240 pixels wide: one number
+        # to a row.
+        ("half_vertical", {"portrait:grid--cols-1"}),
+        ("quadrant", {"portrait:grid--cols-1"}),
+    ],
+)
+def test_an_upright_screen_stacks_what_would_collide(
+    variables: dict[str, Any], layout: str, portrait: set[str]
+) -> None:
+    """TRMNL's recipe review previews TRMNL X upright as well as landscape,
+    and a TRMNL OG can hang upright too."""
+    parser = _Elements()
+    parser.feed(_render(variables, layout))
+    parser.close()
+
+    assert portrait <= {name for classes, _ in parser.elements for name in classes}
+
+
 @pytest.mark.parametrize("layout", ["half_horizontal", "half_vertical"])
 def test_the_half_layouts_chart_daily_views(
     variables: dict[str, Any], layout: str

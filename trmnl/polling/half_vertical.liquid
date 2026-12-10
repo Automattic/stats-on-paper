@@ -6,12 +6,12 @@ shared.liquid assigns the variables.
 {%- if stats -%}
 <div class="layout layout--col layout--stretch-x gap--small">
   <span class="title title--small text--bold">{{ site }}</span>
-  <div class="grid grid--cols-2">
+  <div class="grid grid--cols-2 portrait:grid--cols-1">
     <div class="flex flex--col flex--left">
       <span class="label">VIEWS</span>
       <span class="value value--large value--tnums text--bold">{{ views | number_with_delimiter }}</span>
     </div>
-    <div class="flex flex--col flex--right">
+    <div class="flex flex--col flex--right portrait:flex--left">
       <span class="label">VISITORS</span>
       <span class="value value--large value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
     </div>

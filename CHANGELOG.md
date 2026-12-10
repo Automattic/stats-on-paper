@@ -11,7 +11,8 @@ All notable changes to this project are recorded here. The format follows
 - `trmnl/polling/` is a TRMNL plugin that asks WordPress.com for the stats
   itself, so no computer has to stay on. TRMNL signs in to WordPress.com
   with the `stats` scope and keeps the token; the person types their site's
-  address and chooses Connect. It draws all four of TRMNL's layouts, says
+  address and chooses Connect. It draws all four of TRMNL's layouts, on a
+  screen hung sideways or upright, says
   what to fix when WordPress.com refuses, and carries what a published
   recipe needs: the About text TRMNL shows on the recipe page, with the
   setup steps, and an icon.
