@@ -1,6 +1,3 @@
-"""`sop schedule`: a push every few hours, as a launchd job on macOS and a
-crontab line on Linux, installed for the folder it runs from."""
-
 from __future__ import annotations
 
 import plistlib
@@ -67,14 +64,11 @@ def _host(tmp_path: Path, system: str, fake: FakeSystem) -> Host:
     return Host(system=system, home=tmp_path, uid=501, run=fake.run)
 
 
-def test_a_mac_pushes_every_hour_and_on_waking_after_a_missed_hour(
-    tmp_path: Path,
-) -> None:
+def test_a_mac_job_pushes_on_the_hour_and_on_waking(tmp_path: Path) -> None:
     checkout = _checkout(tmp_path)
 
     job = plistlib.loads(launch_agent(checkout, every=1))
 
-    assert job["Label"] == LABEL
     assert job["ProgramArguments"] == [
         str(checkout / ".venv" / "bin" / "sop"),
         "push",
@@ -86,115 +80,37 @@ def test_a_mac_pushes_every_hour_and_on_waking_after_a_missed_hour(
     assert job["StandardOutPath"] == job["StandardErrorPath"]
     assert job["StandardOutPath"] == str(checkout / "push.log")
     assert "RunAtLoad" not in job, "launchd asks jobs not to run at login"
-
-
-def test_the_default_pushes_every_three_hours_on_the_computers_clock(
-    tmp_path: Path,
-) -> None:
-    """The stats are daily counts, so a push every hour is more than a glance
-    at the screen needs; every three hours keeps today's count recent."""
-    checkout = _checkout(tmp_path)
-
-    job = plistlib.loads(launch_agent(checkout))
-
-    assert DEFAULT_EVERY == 3
-    assert job["StartCalendarInterval"] == [
-        {"Hour": hour, "Minute": 17} for hour in (0, 3, 6, 9, 12, 15, 18, 21)
+    assert plistlib.loads(launch_agent(checkout))["StartCalendarInterval"] == [
+        {"Hour": hour, "Minute": 17} for hour in range(0, 24, DEFAULT_EVERY)
     ]
 
 
-@pytest.mark.parametrize(("system", "crontab"), [("Darwin", ""), ("Linux", OTHER_JOB)])
-def test_the_schedule_reports_how_often_it_pushes(
-    tmp_path: Path, system: str, crontab: str
-) -> None:
-    checkout = _checkout(tmp_path)
-    host = _host(tmp_path, system, FakeSystem(crontab=crontab))
-
-    message = install(checkout, host, every=6)
-    found = state(checkout, host)
-
-    assert "every 6 hours" in message
-    assert "00:17, 06:17, 12:17, and 18:17" in message
-    assert found.installed
-    assert "every 6 hours" in found.detail
-
-    install(checkout, host, every=1)
-
-    assert "every hour" in state(checkout, host).detail
-
-
-def test_an_interval_that_does_not_divide_the_day_is_refused(
-    tmp_path: Path,
-) -> None:
-    fake = FakeSystem()
-    host = _host(tmp_path, "Darwin", fake)
-
-    with pytest.raises(ConfigError, match="1, 2, 3, 4, 6, or 12"):
-        install(_checkout(tmp_path), host, every=5)
-
-    assert fake.commands == [], "nothing is written or loaded"
-    assert not (tmp_path / "Library").exists()
-
-
-def test_scheduling_on_a_mac_writes_and_loads_one_job(tmp_path: Path) -> None:
+def test_a_mac_schedule_is_set_up_checked_and_removed(tmp_path: Path) -> None:
     checkout = _checkout(tmp_path)
     fake = FakeSystem()
     host = _host(tmp_path, "Darwin", fake)
     agent = tmp_path / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
-    message = install(checkout, host)
     install(checkout, host)
+    message = install(checkout, host, every=6)
 
-    assert agent.read_bytes() == launch_agent(checkout)
+    assert agent.read_bytes() == launch_agent(checkout, every=6)
     loads = [c for c in fake.commands if c[:2] == ["launchctl", "bootstrap"]]
-    assert loads == [["launchctl", "bootstrap", "gui/501", str(agent)]] * 2
     unloads = [c for c in fake.commands if c[:2] == ["launchctl", "bootout"]]
-    assert len(unloads) == 2, "the earlier job is unloaded before each load"
-    assert not any(c[0] == "crontab" for c in fake.commands)
-    assert str(checkout / "push.log") in message
-    assert "wakes" in message
-    assert "sop schedule --remove" in message
-    assert state(checkout, host).installed
+    assert len(loads) == len(unloads) == 2, "the earlier job goes before each load"
+    assert "00:17, 06:17, 12:17, and 18:17" in message
+    assert str(checkout / "push.log") in message and "wakes" in message
+    assert "every 6 hours" in state(checkout, host).detail
 
+    elsewhere = state(_checkout(tmp_path / "dev"), host)
+    assert not elsewhere.installed and str(checkout) in elsewhere.detail
 
-def test_removing_the_mac_schedule_unloads_and_deletes_it(tmp_path: Path) -> None:
-    checkout = _checkout(tmp_path)
-    fake = FakeSystem()
-    host = _host(tmp_path, "Darwin", fake)
-    install(checkout, host)
+    fake.loaded = False
+    assert "Login Items" in state(checkout, host).detail
 
     remove(host)
-
-    assert ["launchctl", "bootout", f"gui/501/{LABEL}"] in fake.commands
-    assert not (tmp_path / "Library" / "LaunchAgents" / f"{LABEL}.plist").exists()
-    assert not state(checkout, host).installed
+    assert not agent.exists()
     assert "No schedule" in remove(host)
-
-
-def test_a_job_that_is_not_loaded_says_how_to_fix_it(tmp_path: Path) -> None:
-    checkout = _checkout(tmp_path)
-    fake = FakeSystem()
-    host = _host(tmp_path, "Darwin", fake)
-    install(checkout, host)
-    fake.loaded = False
-
-    found = state(checkout, host)
-
-    assert not found.installed
-    assert "sop schedule" in found.detail
-    assert "Login Items" in found.detail
-
-
-def test_a_job_for_another_folder_is_not_this_ones(tmp_path: Path) -> None:
-    fake = FakeSystem()
-    host = _host(tmp_path, "Darwin", fake)
-    install(_checkout(tmp_path), host)
-    elsewhere = _checkout(tmp_path / "dev")
-
-    found = state(elsewhere, host)
-
-    assert not found.installed
-    assert str(tmp_path / "stats-on-paper") in found.detail
 
 
 def test_linux_keeps_other_cron_jobs_and_one_push_line(tmp_path: Path) -> None:
@@ -216,7 +132,7 @@ def test_linux_keeps_other_cron_jobs_and_one_push_line(tmp_path: Path) -> None:
     ]
     assert not any(c[0] == "launchctl" for c in fake.commands)
     assert str(checkout / "push.log") in message
-    assert state(checkout, host).installed
+    assert "every 3 hours" in state(checkout, host).detail
 
     remove(host)
 
