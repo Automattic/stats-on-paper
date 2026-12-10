@@ -264,9 +264,17 @@ def test_a_cache_that_cannot_be_written_fails_the_command(
 
 def test_a_snapshot_dated_in_the_future_is_never_fresh(snapshot: StatsSnapshot) -> None:
     """A clock that was ahead when the snapshot was saved, such as a Pi's
-    before its time is set, must not keep that snapshot fresh for hours."""
+    before its time is set, must not keep that snapshot fresh for hours. The
+    snapshot's day is still open, so only its time in the future can make it
+    stale."""
     now = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
-    ahead = replace(snapshot, fetched_at=now + timedelta(minutes=30))
+    ahead = replace(
+        snapshot,
+        fetched_at=now + timedelta(minutes=30),
+        date=date(2026, 12, 7),
+        utc_offset=timedelta(0),
+    )
+    assert now < ahead.day_ends_at
 
     assert not SnapshotCache.is_fresh(ahead, max_age=3600, now=now)
 
