@@ -158,7 +158,7 @@ def test_a_setting_that_stops_the_fetch_upstream_stops_it_downstream(
     serve` must say so rather than push its cached sales every hour."""
 
     def refused() -> object:
-        raise ConfigError("WordPress.com refused it for orders. Set SOP_COMMERCE.")
+        raise ConfigError("WordPress.com refused it for orders. Set SOP_VIEW.")
 
     upstream = create_app(
         SnapshotService(cache=SnapshotCache(tmp_path, key="up"), fetch=refused),
@@ -168,7 +168,7 @@ def test_a_setting_that_stops_the_fetch_upstream_stops_it_downstream(
     answer = upstream.get("/v1/stats.json")
     assert answer.status_code == 502
     assert answer.json == {"error": UPSTREAM_SETUP_ERROR}
-    assert "SOP_COMMERCE" in caplog.text, "the server's log says which setting"
+    assert "SOP_VIEW" in caplog.text, "the server's log says which setting"
 
     monkeypatch.setenv("SOP_SOURCE", "url")
     monkeypatch.setenv("SOP_SOURCE_URL", "http://stats.lan:5000")

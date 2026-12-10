@@ -16,7 +16,7 @@ from PIL import Image
 import sop.cli
 from sop.cache import SnapshotCache
 from sop.cli import run
-from sop.config import ConfigError, load_config
+from sop.config import Config, ConfigError, load_config
 from sop.models import StatsSnapshot
 from sop.service import cache_key
 
@@ -98,26 +98,29 @@ def test_flags_override_configuration_and_config_fills_the_rest(
         run(["render", "-o", output])
 
 
-def test_a_store_less_site_is_told_what_to_set(
+def test_the_screen_decides_what_is_fetched(
     monkeypatch: pytest.MonkeyPatch, snapshot: object, tmp_path: Path
 ) -> None:
-    """The renderer cannot name a setting; the CLI knows one and should."""
+    """--view commerce fetches the store's orders. Only a snapshot from another
+    sop serve can lack them, and the error says where to set the screen."""
     from dataclasses import replace
 
     monkeypatch.setenv("WPCOM_SITE", "example.com")
     monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("SOP_VIEW", raising=False)
     monkeypatch.setenv("SOP_PANEL", "trmnl")
+    built: list[Config] = []
     storeless = replace(snapshot, commerce=None)
-    monkeypatch.setattr(
-        sop.cli,
-        "build_service",
-        lambda config: SimpleNamespace(get_snapshot=lambda max_age: storeless),
-    )
 
-    # A fetch with orders switched on either has them or fails, so a snapshot
-    # without them was fetched with orders off, perhaps before they were on.
-    with pytest.raises(ConfigError, match=r"SOP_COMMERCE=true.*sop fetch"):
+    def build(config: Config) -> object:
+        built.append(config)
+        return SimpleNamespace(get_snapshot=lambda max_age: storeless)
+
+    monkeypatch.setattr(sop.cli, "build_service", build)
+
+    with pytest.raises(ConfigError, match="SOP_VIEW=commerce on the sop serve"):
         run(["render", "--view", "commerce", "-o", str(tmp_path / "o.png")])
+    assert built[0].commerce
 
 
 def test_push_checks_every_setting_before_reading_a_token(
@@ -154,7 +157,6 @@ def test_push_checks_every_setting_before_reading_a_token(
         with pytest.raises(ConfigError, match=message) as caught:
             run(["push"])
         assert "0123abcd" not in str(caught.value)
-        assert "SOP_COMMERCE" not in str(caught.value)
     assert builds == 0
     assert "--panel" in _push_error(monkeypatch, "SOP_PANEL", "waveshare-4in26")
 

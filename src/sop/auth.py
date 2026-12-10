@@ -45,20 +45,6 @@ def load_token_payload(path: Path) -> dict[str, Any]:
     return payload
 
 
-def saved_token_path(config: Config) -> Path:
-    """The token file to read: the site's own, else the shared file.
-
-    A site that has never logged in with its own file reads the shared one.
-    If that token is for another site, the usual mismatch error asks for
-    `sop login`, which then writes the site's own file.
-    """
-
-    shared = config.shared_token_path
-    if config.token_path.exists() or shared is None or not shared.exists():
-        return config.token_path
-    return shared
-
-
 def load_access_token(path: Path) -> str:
     """Read the access token from the private token file."""
 
@@ -124,13 +110,11 @@ def granted_blog(payload: Mapping[str, Any]) -> str:
 
 
 def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str:
-    """Build the authorization URL for the configured scope.
+    """Build the authorization URL for one site.
 
-    `stats` requests a least-privilege single-site token and names the blog.
-    `site` requests no scope, which WordPress.com answers with full access to
-    the one site picked, and names the blog: its orders endpoint refuses a
-    stats token. `global` requests one token covering every site the account
-    can access, so no blog is named.
+    `stats` asks for that site's stats alone. `site` asks for no scope, which
+    WordPress.com answers with full access to the site: its orders endpoint
+    refuses a stats token.
     """
 
     if not config.client_id:
@@ -141,14 +125,11 @@ def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str
         "response_type": "code",
         "state": state,
     }
-    if config.oauth_scope != "site":
-        query["scope"] = config.oauth_scope
-    if config.oauth_scope != "global":
-        if not config.site:
-            raise AuthError(
-                f"OAuth login requires WPCOM_SITE for a {config.oauth_scope} token."
-            )
-        query["blog"] = config.site
+    if config.oauth_scope == "stats":
+        query["scope"] = "stats"
+    if not config.site:
+        raise AuthError("OAuth login requires WPCOM_SITE.")
+    query["blog"] = config.site
     return f"{AUTHORIZE_URL}?{urlencode(query)}"
 
 
@@ -301,9 +282,9 @@ def _site_choice(config: Config) -> str:
     """Say which site to choose on WordPress.com's approval page.
 
     The page starts on the account's first site, whichever site the address
-    names, and its site list has no search box. A global login names no site.
+    names, and its site list has no search box.
     """
-    if config.oauth_scope == "global" or not config.site:
+    if not config.site:
         return ""
     return (
         f"Choose {config.site} before you approve: WordPress.com may start on "
@@ -359,16 +340,13 @@ def login(config: Config, *, manual: bool) -> Path:
 
     code = _code_from_redirect(redirect_url, state)
     payload = exchange_code(config, code=code, redirect_uri=redirect_uri)
-    if config.oauth_scope != "global" and config.site:
-        if not token_matches_site(payload, config.site) and not can_read_stats(
-            payload, config.site
-        ):
-            raise AuthError(
-                f"The granted token (blog: {granted_blog(payload)}) cannot read "
-                f"stats for {config.site}, so it was not saved. Select "
-                f"{config.site} on the authorization screen, or confirm your "
-                "account can view its stats."
-            )
-        payload = {**payload, "verified_site": config.site}
+    site = config.site or ""
+    if not token_matches_site(payload, site) and not can_read_stats(payload, site):
+        raise AuthError(
+            f"The granted token (blog: {granted_blog(payload)}) cannot read "
+            f"stats for {site}, so it was not saved. Select {site} on the "
+            "authorization screen, or confirm your account can view its stats."
+        )
+    payload = {**payload, "verified_site": site}
     save_token(payload, config.token_path)
     return config.token_path

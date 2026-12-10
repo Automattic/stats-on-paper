@@ -33,8 +33,7 @@ TRMNL_FILTERS = {
 }
 # TRMNL defines shared partials as `{% template name %}…{% endtemplate %}` and
 # invokes them with `{% render "name" %}`. python-liquid has no `template`
-# tag, so the partials are lifted out and registered by name, as in
-# test_trmnl_templates.py.
+# tag, so the partials are lifted out and registered by name.
 _TEMPLATE_TAG = re.compile(
     r"{%-?\s*template\s+(\w+)\s*-?%}(.*?){%-?\s*endtemplate\s*-?%}", re.DOTALL
 )

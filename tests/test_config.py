@@ -41,10 +41,8 @@ def test_token_path_is_overridable(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_each_site_keeps_its_own_token(monkeypatch: pytest.MonkeyPatch) -> None:
     """Two Stats on Paper folders on one computer, for two sites, must not
-    overwrite each other's login. A global token covers every site, so it
-    keeps the one shared file."""
+    overwrite each other's login."""
     monkeypatch.delenv("SOP_TOKEN_PATH", raising=False)
-    monkeypatch.delenv("WPCOM_SCOPE", raising=False)
     tokens = Path.home() / ".config" / "sop"
 
     monkeypatch.setenv("WPCOM_SITE", "Example.com")
@@ -52,20 +50,9 @@ def test_each_site_keeps_its_own_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WPCOM_SITE", "data.blog")
     assert load_config().token_path == tokens / "token-data.blog.json"
 
-    monkeypatch.setenv("WPCOM_SCOPE", "site")
-    assert load_config().token_path == tokens / "token-data.blog.json"
-
-    monkeypatch.setenv("WPCOM_SCOPE", "global")
-    assert load_config().token_path == tokens / "token.json"
-
 
 def test_invalid_values_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value, message in (
-        (
-            "WPCOM_SCOPE",
-            "everything",
-            "WPCOM_SCOPE must be 'stats', 'site', or 'global'",
-        ),
         ("SOP_SERIES_DAYS", "many", "SOP_SERIES_DAYS must be a whole number"),
         # A pasted address would fail the login's site check and head every
         # frame with "https".
@@ -85,7 +72,6 @@ def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> 
     for name in (
         "SOP_TOKEN_PATH",
         "SOP_CACHE_DIR",
-        "WPCOM_SCOPE",
         "WPCOM_REDIRECT_URI",
     ):
         monkeypatch.setenv(name, "")
@@ -94,7 +80,7 @@ def test_blank_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert config.token_path == Path.home() / ".config" / "sop" / "token.json"
     assert config.cache_dir == Path.home() / ".cache" / "sop"
-    assert config.oauth_scope == "stats"
+    assert config.oauth_scope == "stats" and not config.commerce
     assert config.redirect_uri == "http://localhost:7670/callback"
 
 

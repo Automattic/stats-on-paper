@@ -18,7 +18,6 @@ from sop.auth import (
     granted_blog,
     load_access_token,
     load_token_payload,
-    saved_token_path,
     token_matches_site,
 )
 from sop.cache import CacheError, SnapshotCache
@@ -128,9 +127,9 @@ def cache_key(config: Config) -> str:
     numbers. A site name stays readable; a URL is hashed.
 
     A store's snapshot is kept apart too, under a name no site key can take,
-    since `site_key` never writes a "+": a setup without SOP_COMMERCE never
-    answers with the store's sales, and one with it never falls back to a
-    snapshot without them.
+    since `site_key` never writes a "+": the traffic screen never answers with
+    the store's sales, and the store screen never falls back to a snapshot
+    without them.
     """
 
     if config.source == "url":
@@ -156,12 +155,9 @@ def build_service(config: Config) -> SnapshotService:
 
     if not config.site:
         raise SnapshotUnavailable("Direct stats require WPCOM_SITE.")
-    token_path = saved_token_path(config)
-    token = load_access_token(token_path)
-    payload = load_token_payload(token_path)
-    if payload.get("scope") == "global":
-        site = SiteRef(id=None, name=config.site, url=f"https://{config.site}")
-    elif payload.get("verified_site") == config.site or token_matches_site(
+    token = load_access_token(config.token_path)
+    payload = load_token_payload(config.token_path)
+    if payload.get("verified_site") == config.site or token_matches_site(
         payload, config.site
     ):
         site = site_from_token(payload, configured_site=config.site)
@@ -336,20 +332,11 @@ def snapshot_from_client(
             # The stats calls just worked with this login, so it is not dead;
             # WordPress.com's orders endpoint refuses a login that reads only
             # stats.
-            if config.oauth_scope == "stats":
-                cause = (
-                    "A login made with WPCOM_SCOPE=stats reads only stats: set "
-                    "WPCOM_SCOPE=site in .env and run `sop login` again."
-                )
-            else:
-                cause = (
-                    "Run `sop login` again as an administrator or shop manager "
-                    "of the store."
-                )
             raise ConfigError(
                 "WordPress.com accepted this login for stats but refused it for "
-                f"orders. {cause} If the site has no WooCommerce store, set "
-                "SOP_COMMERCE=false and SOP_VIEW=stats instead."
+                "orders. Run `sop login` again as an administrator or shop "
+                "manager of the store. If the site has no WooCommerce store, set "
+                "SOP_VIEW=stats instead."
             ) from error
         except NoStoreData as error:
             if error.code == "woocommerce_stats_error":
@@ -358,13 +345,13 @@ def snapshot_from_client(
                 advice = (
                     "WordPress.com has no WooCommerce data for this site, which "
                     "reaches it through Jetpack. If the site has no store, set "
-                    "SOP_COMMERCE=false and SOP_VIEW=stats."
+                    "SOP_VIEW=stats."
                 )
             else:
                 advice = (
                     "This login may not read the store's data. If the site has "
-                    "no WooCommerce store, set SOP_COMMERCE=false and "
-                    "SOP_VIEW=stats. If it has one, run `sop login` again as an "
+                    "no WooCommerce store, set SOP_VIEW=stats. If it has one, "
+                    "run `sop login` again as an "
                     "administrator or shop manager whose WordPress.com account "
                     "is connected to the site through Jetpack."
                 )

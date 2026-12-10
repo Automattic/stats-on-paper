@@ -29,7 +29,6 @@ def _blank(tmp_path: Path) -> Config:
         client_id=None,
         client_secret=None,
         site=None,
-        oauth_scope="stats",
         redirect_uri="http://localhost:7670/callback",
         token_path=tmp_path / "token.json",
         cache_dir=tmp_path,
@@ -38,7 +37,6 @@ def _blank(tmp_path: Path) -> Config:
         source="direct",
         source_url=None,
         serve_token=None,
-        commerce=False,
         view="stats",
         panel=None,
         trmnl_webhook_url=None,
@@ -104,32 +102,8 @@ def test_check_says_which_screen_a_push_draws(tmp_path: Path) -> None:
     assert traffic.done and traffic.detail.startswith("traffic")
     assert "SOP_VIEW=commerce" in traffic.detail, "how a store shows its sales"
 
-    store = screen(
-        replace(_complete(tmp_path), view="commerce", commerce=True, oauth_scope="site")
-    )
+    store = screen(replace(_complete(tmp_path), view="commerce"))
     assert store.done and store.detail.startswith("store")
-
-    # WordPress.com's orders endpoint refuses a login that may only read
-    # stats, and SOP_COMMERCE=true fetches orders on either screen.
-    for view in ("commerce", "stats"):
-        stats_only = screen(replace(_complete(tmp_path), view=view, commerce=True))
-        assert not stats_only.done, view
-        assert "WPCOM_SCOPE=site" in stats_only.detail
-        assert "sop login" in stats_only.detail
-
-    # A login made for every site, such as the shared one copied from another
-    # machine, reads orders whatever WPCOM_SCOPE asks the next login for.
-    shared = replace(_complete(tmp_path), view="commerce", commerce=True)
-    save_token(
-        {"access_token": "t", "scope": "global", "blog_id": 0},
-        shared.token_path,
-    )
-    assert screen(shared).done
-
-    unfetched = screen(replace(_complete(tmp_path), view="commerce"))
-    assert not unfetched.done
-    assert "SOP_COMMERCE=true" in unfetched.detail
-    assert "SOP_VIEW=stats" in unfetched.detail, "the way back for a site with no store"
 
     upstream = screen(
         replace(
@@ -143,19 +117,14 @@ def test_check_says_which_screen_a_push_draws(tmp_path: Path) -> None:
     assert "sop serve" in upstream.detail
     assert "stats.example" not in upstream.detail, "the Stats source step names it"
 
-    upstream_traffic = screen(
-        replace(_complete(tmp_path), source="url", source_url="https://stats.example")
-    )
-    assert "sop serve" in upstream_traffic.detail, "where a store's data is fetched"
-
     mistyped = screen(replace(_complete(tmp_path), view="orders"))
     assert not mistyped.done and "stats or commerce" in mistyped.detail
 
 
-def test_a_stats_login_is_not_the_wider_login_asked_for(tmp_path: Path) -> None:
-    """Changing WPCOM_SCOPE does not change the saved token: until `sop login`
-    runs again, the old one still reads only stats."""
-    config = replace(_complete(tmp_path), oauth_scope="site")
+def test_a_stats_login_cannot_draw_the_store_screen(tmp_path: Path) -> None:
+    """WordPress.com's orders endpoint refuses a login that reads only stats,
+    so switching to the store screen needs `sop login` again."""
+    config = replace(_complete(tmp_path), view="commerce")
     save_token(
         {
             "access_token": "t",
@@ -173,7 +142,7 @@ def test_a_stats_login_is_not_the_wider_login_asked_for(tmp_path: Path) -> None:
     )
 
     assert not login.done
-    assert "WPCOM_SCOPE=site" in login.detail and "sop login" in login.detail
+    assert "store screen" in login.detail and "sop login" in login.detail
 
 
 def test_a_working_login_needs_no_app_settings(tmp_path: Path) -> None:

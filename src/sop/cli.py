@@ -7,6 +7,7 @@ import json
 import logging
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from sop.auth import login
@@ -128,6 +129,8 @@ def run(argv: Sequence[str] | None = None) -> int:
         # neither can be an argparse default.
         panel = args.panel or config.panel
         view = args.view or config.view
+        # The view decides what is fetched: the store screen needs the orders.
+        config = replace(config, view=view)
         if args.command == "push":
             _check_push_settings(config, panel)
         elif panel is None:
@@ -164,12 +167,10 @@ def run(argv: Sequence[str] | None = None) -> int:
         try:
             image = render(snapshot, profile, view=view)
         except UnsupportedView as error:
-            # The view's name was checked above, so this is a snapshot without
-            # the orders the commerce view draws. The renderer sits below the
-            # configuration seam and cannot name a variable; here we can.
+            # Only a snapshot from another sop serve can lack the orders: this
+            # one asked for them.
             raise ConfigError(
-                f"{error} Set SOP_COMMERCE=true where the stats are fetched, then "
-                "run `sop fetch` once to replace the cached snapshot."
+                f"{error} Set SOP_VIEW=commerce on the sop serve it reads from."
             ) from error
     else:
         image = None

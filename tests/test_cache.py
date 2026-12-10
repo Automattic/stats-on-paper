@@ -117,7 +117,7 @@ def test_a_login_or_setting_to_fix_never_hides_behind_cache(
 
     for error in (
         AuthenticationError("bad token"),
-        ConfigError("Set SOP_COMMERCE=false."),
+        ConfigError("Set SOP_VIEW=stats."),
     ):
 
         def failing(error: Exception = error) -> object:
@@ -191,10 +191,10 @@ def test_the_cache_is_named_after_where_the_numbers_come_from(
     # A store's sales stay out of a traffic setup's answers, even cached, and
     # a store's fallback always has its sales.
     monkeypatch.setenv("WPCOM_SITE", "example.com")
-    monkeypatch.setenv("SOP_COMMERCE", "true")
+    monkeypatch.setenv("SOP_VIEW", "commerce")
     assert cache_key(load_config()) == "example.com+store"
     monkeypatch.setenv("WPCOM_SITE", "example.com+store")
-    monkeypatch.setenv("SOP_COMMERCE", "false")
+    monkeypatch.setenv("SOP_VIEW", "stats")
     assert cache_key(load_config()) != "example.com+store", "no name can take it"
 
     monkeypatch.setenv("SOP_SOURCE", "url")

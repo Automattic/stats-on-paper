@@ -11,7 +11,6 @@ import urllib.error
 import urllib.request
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -25,12 +24,9 @@ from sop.auth import (
     load_access_token,
     login,
     save_token,
-    saved_token_path,
     token_matches_site,
 )
-from sop.check import push_setup
 from sop.config import Config, load_config
-from sop.schedule import ScheduleState
 from sop.service import build_service
 
 # Captured before the suite's network blocker patches it, so one test can
@@ -38,12 +34,11 @@ from sop.service import build_service
 _REAL_CONNECT = socket.socket.connect
 
 
-def _config(scope: Literal["stats", "site", "global"]) -> Config:
+def _config(view: str = "stats") -> Config:
     return Config(
         client_id="146320",
         client_secret="secret",
         site="example.com",
-        oauth_scope=scope,
         redirect_uri="http://localhost/callback",
         token_path=Path("/nonexistent/token.json"),
         cache_dir=Path("/nonexistent"),
@@ -52,31 +47,27 @@ def _config(scope: Literal["stats", "site", "global"]) -> Config:
         source="direct",
         source_url=None,
         serve_token=None,
-        commerce=False,
-        view="stats",
+        view=view,
         panel=None,
         trmnl_webhook_url=None,
     )
 
 
-def test_each_scope_asks_wordpress_com_for_its_login() -> None:
-    """`stats` asks for one site's stats and `global` for every site, so it
-    names no site. `site` asks for no scope, which WordPress.com answers with
-    full access to the one site picked: the narrowest login its orders
-    endpoint accepts."""
+def test_each_screen_asks_wordpress_com_for_the_login_it_needs() -> None:
+    """The traffic screen asks for one site's stats. The store screen asks for
+    no scope, which WordPress.com answers with full access to the one site:
+    the narrowest login its orders endpoint accepts."""
 
-    def query(scope: Literal["stats", "site", "global"]) -> dict[str, list[str]]:
+    def query(view: str) -> dict[str, list[str]]:
         url = build_authorize_url(
-            _config(scope), redirect_uri="http://localhost/callback", state="s1"
+            _config(view), redirect_uri="http://localhost/callback", state="s1"
         )
         return parse_qs(urlparse(url).query)
 
-    assert query("global")["scope"] == ["global"]
-    assert "blog" not in query("global")
     assert query("stats")["scope"] == ["stats"]
     assert query("stats")["blog"] == ["example.com"]
-    assert "scope" not in query("site")
-    assert query("site")["blog"] == ["example.com"]
+    assert "scope" not in query("commerce")
+    assert query("commerce")["blog"] == ["example.com"]
 
 
 def test_token_file_is_private(tmp_path: object) -> None:
@@ -229,7 +220,7 @@ def test_login_says_how_to_find_the_site_among_many(
     """WordPress.com's approval page starts on the account's first site,
     whichever site the address names, and its site list has no search box.
     Before the page opens, login says which site to choose and how to find
-    it among hundreds. A global login names no site, so it says nothing."""
+    it among hundreds."""
 
     class Stopped(Exception):
         pass
@@ -240,9 +231,9 @@ def test_login_says_how_to_find_the_site_among_many(
     monkeypatch.setattr(sop.auth.webbrowser, "open", stop)
     monkeypatch.setattr("builtins.input", stop)
 
-    for scope, hinted in (("stats", True), ("site", True), ("global", False)):
+    for view in ("stats", "commerce"):
         config = replace(
-            _config(scope),
+            _config(view),
             redirect_uri=f"http://localhost:{_free_port()}/callback",
             token_path=tmp_path / "token.json",
         )
@@ -250,40 +241,7 @@ def test_login_says_how_to_find_the_site_among_many(
             login(config, manual=manual)
 
         output = capsys.readouterr().out
-        assert ("Choose example.com" in output) is hinted, output
-        assert ("⌘F" in output) is hinted, output
-
-
-def test_a_token_in_the_shared_file_keeps_working(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """A site with no token file of its own reads the shared one, where a
-    login without a per-site file went. Its next login goes to the site's own
-    file and leaves the shared one for whichever site it belongs to."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    for name in ("SOP_TOKEN_PATH", "WPCOM_SCOPE", "SOP_SOURCE"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("WPCOM_SITE", "example.com")
-    shared = tmp_path / ".config" / "sop" / "token.json"
-    save_token({"access_token": "old", "verified_site": "example.com"}, shared)
-    config = load_config()
-
-    assert saved_token_path(config) == shared
-    login_step = next(
-        s
-        for s in push_setup(config, schedule=ScheduleState(True, False, ""))
-        if s.name == "WordPress.com login"
-    )
-    assert login_step.done
-    build_service(config)  # reads the same file `sop check` did
-
-    save_token({"access_token": "new"}, config.token_path)
-    assert saved_token_path(config) == config.token_path
-    assert load_access_token(shared) == "old"
-
-    monkeypatch.setenv("SOP_TOKEN_PATH", str(tmp_path / "mine.json"))
-    chosen = load_config()
-    assert saved_token_path(chosen) == tmp_path / "mine.json", "no fallback"
+        assert "Choose example.com" in output and "⌘F" in output, output
 
 
 def test_login_explains_an_address_it_cannot_listen_on() -> None:
@@ -410,7 +368,6 @@ def test_a_saved_token_for_another_site_is_refused(
     monkeypatch.setenv("SOP_TOKEN_PATH", str(token))
     monkeypatch.setenv("WPCOM_SITE", "example.com")
     monkeypatch.delenv("SOP_SOURCE", raising=False)
-    monkeypatch.delenv("WPCOM_SCOPE", raising=False)
 
     with pytest.raises(AuthError, match=r"other\.example"):
         build_service(load_config())

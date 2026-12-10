@@ -74,7 +74,6 @@ def _config(tmp_path: Path) -> Config:
         client_id=None,
         client_secret=None,
         site="example.com",
-        oauth_scope="stats",
         redirect_uri="http://localhost/callback",
         token_path=tmp_path / "token.json",
         cache_dir=tmp_path,
@@ -83,8 +82,7 @@ def _config(tmp_path: Path) -> Config:
         source="direct",
         source_url=None,
         serve_token=None,
-        commerce=True,
-        view="stats",
+        view="commerce",
         panel=None,
         trmnl_webhook_url=None,
     )
@@ -216,7 +214,7 @@ def test_commerce_parser_enforces_its_contract() -> None:
 def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     fixture_dir: Path, tmp_path: Path
 ) -> None:
-    """SOP_COMMERCE=true asks for orders, so a fetch that cannot read them
+    """The store screen asks for orders, so a fetch that cannot read them
     fails as a whole, and the last snapshot, orders included, is shown with
     its own age. A login refused for orders alone is not a dead login: the
     stats calls just worked with it, and it may read only stats. That, and a
@@ -256,29 +254,17 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
     refused = AuthenticationError(
         "WordPress.com rejected the token (403). Run `sop login` again."
     )
-    with pytest.raises(ConfigError, match="WPCOM_SCOPE=site") as raised:
+    with pytest.raises(ConfigError, match="SOP_VIEW=stats") as raised:
         snapshot_from_client(
             OrdersFail(refused),  # type: ignore[arg-type]
             config=_config(tmp_path),
             site=site,
             now=now,
         )
-    assert "sop login" in str(raised.value), "a stats-only login reads no orders"
-    assert "SOP_COMMERCE=false" in str(raised.value), "the way out without a store"
-
-    # A login already made with WPCOM_SCOPE=site is not told to set it.
-    with pytest.raises(ConfigError, match="SOP_COMMERCE=false") as raised:
-        snapshot_from_client(
-            OrdersFail(refused),  # type: ignore[arg-type]
-            config=replace(_config(tmp_path), oauth_scope="site"),
-            site=site,
-            now=now,
-        )
-    assert "WPCOM_SCOPE" not in str(raised.value)
     assert "administrator or shop manager" in str(raised.value)
 
     def no_store_message(status: int, code: str) -> str:
-        with pytest.raises(ConfigError, match="SOP_COMMERCE=false") as raised:
+        with pytest.raises(ConfigError, match="SOP_VIEW=stats") as raised:
             snapshot_from_client(
                 OrdersFail(NoStoreData(status, code)),  # type: ignore[arg-type]
                 config=_config(tmp_path),
@@ -447,7 +433,7 @@ def test_an_answer_for_another_day_fails_the_fetch(
         with pytest.raises(ApiShapeError, match=message):
             snapshot_from_client(
                 Client(wrong_yesterday, wrong_visits),  # type: ignore[arg-type]
-                config=replace(_config(tmp_path), commerce=False),
+                config=replace(_config(tmp_path), view="stats"),
                 site=SiteRef(id=1, name="example.com", url="https://example.com"),
                 now=datetime(2026, 7, 27, 12, 0, tzinfo=UTC),
             )

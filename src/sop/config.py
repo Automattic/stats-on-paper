@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 from dotenv import load_dotenv
 
@@ -22,9 +22,9 @@ class ConfigError(ValueError):
     """A configuration value is missing or invalid."""
 
 
-# What `sop login` asks WordPress.com for: one site's stats, full access to
-# one site (which reading a store's orders needs), or every site.
-Scope = Literal["stats", "site", "global"]
+# What `sop login` asks WordPress.com for: one site's stats, or full access to
+# one site, which its orders endpoint needs for the store screen.
+Scope = Literal["stats", "site"]
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,6 @@ class Config:
     client_id: str | None
     client_secret: str | None
     site: str | None
-    oauth_scope: Scope
     redirect_uri: str
     token_path: Path
     cache_dir: Path
@@ -43,13 +42,18 @@ class Config:
     source: Literal["direct", "url"]
     source_url: str | None
     serve_token: str | None
-    commerce: bool
     view: str
     panel: str | None
     trmnl_webhook_url: str | None
-    # The one token file every site shares when it has no file of its own.
-    # Read only while `token_path` does not exist; `sop login` never writes it.
-    shared_token_path: Path | None = None
+
+    @property
+    def commerce(self) -> bool:
+        """Whether to fetch the store's orders: only the store screen draws them."""
+        return self.view == "commerce"
+
+    @property
+    def oauth_scope(self) -> Scope:
+        return "site" if self.commerce else "stats"
 
 
 _ENV_FOR_FIELD = {
@@ -93,15 +97,6 @@ def _positive_int(name: str, default: int, *, maximum: int | None = None) -> int
     return value
 
 
-def _boolean(name: str, default: bool = False) -> bool:
-    raw = _setting(name, str(default)).lower()
-    if raw in {"1", "true", "yes", "on"}:
-        return True
-    if raw in {"0", "false", "no", "off"}:
-        return False
-    raise ConfigError(f"{name} must be true or false; got {raw!r}. See .env.example.")
-
-
 def site_key(site: str) -> str:
     """A site name made safe to use in a file name.
 
@@ -117,35 +112,20 @@ def site_key(site: str) -> str:
     return f"{safe}-{sha256(name.encode('utf-8')).hexdigest()[:8]}"
 
 
-def _token_paths(site: str | None, scope: Scope) -> tuple[Path, Path | None]:
-    """Where `sop login` saves the token, and the shared file to fall back on.
-
-    A stats or site token grants one site, so each site gets its own file and
-    two installs on one computer never overwrite each other's login. A global
-    token grants every site, so it keeps the one shared file.
-    """
+def _token_path(site: str | None) -> Path:
+    """One file per site, so two installs on one computer keep their logins."""
 
     chosen = _setting("SOP_TOKEN_PATH", "")
     if chosen:
-        return Path(chosen).expanduser(), None
-    directory = Path.home() / ".config" / "sop"
-    shared = directory / "token.json"
-    if scope == "global" or not site:
-        return shared, None
-    return directory / f"token-{site_key(site)}.json", shared
+        return Path(chosen).expanduser()
+    name = f"token-{site_key(site)}.json" if site else "token.json"
+    return Path.home() / ".config" / "sop" / name
 
 
 def load_config() -> Config:
     """Load configuration; each command then names what it needs with `require`."""
 
     load_dotenv()
-
-    scope_value = _setting("WPCOM_SCOPE", "stats").lower()
-    if scope_value not in {"stats", "site", "global"}:
-        raise ConfigError(
-            "WPCOM_SCOPE must be 'stats', 'site', or 'global'. See .env.example."
-        )
-    oauth_scope = cast(Scope, scope_value)
 
     source_value = _setting("SOP_SOURCE", "direct").lower()
     if source_value not in {"direct", "url"}:
@@ -160,16 +140,13 @@ def load_config() -> Config:
             "WPCOM_SITE is the site's address alone, such as example.com or "
             "example.wordpress.com, without https:// or a slash."
         )
-    token_path, shared_token_path = _token_paths(site, oauth_scope)
-
     config = Config(
         client_id=_optional("WPCOM_CLIENT_ID"),
         client_secret=_optional("WPCOM_CLIENT_SECRET"),
         site=site,
-        oauth_scope=oauth_scope,
         # `sop login` listens here for WordPress.com's answer, so it has a port.
         redirect_uri=_setting("WPCOM_REDIRECT_URI", "http://localhost:7670/callback"),
-        token_path=token_path,
+        token_path=_token_path(site),
         cache_dir=Path(
             _setting("SOP_CACHE_DIR", str(Path.home() / ".cache" / "sop"))
         ).expanduser(),
@@ -182,7 +159,6 @@ def load_config() -> Config:
         source=source,
         source_url=_optional("SOP_SOURCE_URL"),
         serve_token=_optional("SOP_SERVE_TOKEN"),
-        commerce=_boolean("SOP_COMMERCE"),
         # The view name is validated where the views live, at render time, so
         # there is one list of valid names rather than two.
         view=_setting("SOP_VIEW", "stats"),
@@ -190,7 +166,6 @@ def load_config() -> Config:
         # Checked by `sop push`, the only command that uses it, so a typo here
         # never stops `fetch`, `render`, or a wired panel.
         trmnl_webhook_url=_optional("SOP_TRMNL_WEBHOOK_URL"),
-        shared_token_path=shared_token_path,
     )
 
     if source == "url":
