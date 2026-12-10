@@ -150,6 +150,21 @@ def test_an_upright_screen_stacks_what_would_collide(
     assert portrait <= {name for classes, _ in parser.elements for name in classes}
 
 
+def test_the_title_bar_is_the_only_footer(variables: dict[str, Any]) -> None:
+    """TRMNL's title bar closes every layout; no rule of our own sits above it."""
+    for layout in LAYOUTS:
+        parser = _Elements()
+        parser.feed(_render(variables, layout))
+        parser.close()
+
+        assert not [
+            name
+            for classes, _ in parser.elements
+            for name in classes
+            if name.startswith("bg--")
+        ]
+
+
 @pytest.mark.parametrize("layout", ["half_horizontal", "half_vertical"])
 def test_the_half_layouts_chart_daily_views(
     variables: dict[str, Any], layout: str
