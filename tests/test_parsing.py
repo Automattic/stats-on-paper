@@ -184,6 +184,11 @@ def test_commerce_parser_enforces_its_contract() -> None:
     no_sales = {"fields": ["period", "orders"], "data": [["2026-07-27", 14]]}
     with pytest.raises(ApiShapeError, match="must include period, orders, total_sales"):
         parse_commerce(no_sales, expected_date=date(2026, 7, 27))
+    # A field that is not a name is a changed answer, like any other, so the
+    # cached frame is shown instead.
+    odd_fields = {"fields": [*fields, {"name": "tax"}], "data": []}
+    with pytest.raises(ApiShapeError, match="must include period, orders, total_sales"):
+        parse_commerce(odd_fields, expected_date=date(2026, 7, 27))
     for sales, problem in (
         (-5, "must not be negative"),
         ("546", "is not a number"),
@@ -191,6 +196,8 @@ def test_commerce_parser_enforces_its_contract() -> None:
         # then refuse the snapshot, and drawing it would fail.
         (float("nan"), "is not a number"),
         (float("inf"), "is not a number"),
+        # A whole number too large for a float, as JSON may carry.
+        (10**310, "is not a number"),
     ):
         wrong = {"fields": fields, "data": [["2026-07-27", 14, sales, "EUR"]]}
         with pytest.raises(ApiShapeError, match=f"total_sales {problem}"):

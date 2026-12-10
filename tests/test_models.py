@@ -77,6 +77,17 @@ def test_a_snapshot_whose_days_disagree_is_refused(snapshot: StatsSnapshot) -> N
             snapshot_from_public_json(wrong)
 
 
+def test_a_cached_sales_total_too_large_to_draw_is_refused(
+    snapshot: StatsSnapshot,
+) -> None:
+    """A cache the current build cannot read is replaced by the next fetch;
+    one that crashed the reader instead would block that fetch for good."""
+    payload = snapshot.to_public_json()
+    payload["commerce"]["sales"] = 10**310
+    with pytest.raises(SnapshotFormatError, match=r"commerce\.sales must be a number"):
+        snapshot_from_public_json(payload)
+
+
 def test_unknown_schema_fails_loudly(snapshot: object) -> None:
     """A schema-1 snapshot has no site day, so it is refused, not guessed at."""
     payload = snapshot.to_public_json()

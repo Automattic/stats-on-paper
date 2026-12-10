@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import math
 import socket
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -41,6 +40,7 @@ from sop.models import (
     SnapshotFormatError,
     StatsSnapshot,
     Totals,
+    is_finite_number,
     parse_currency,
     parse_utc_offset,
     snapshot_from_public_json,
@@ -472,7 +472,11 @@ def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
     fields = payload.get("fields")
     data = payload.get("data")
     required = ("period", "orders", "total_sales", "currency")
-    if not isinstance(fields, list) or not set(required).issubset(fields):
+    if (
+        not isinstance(fields, list)
+        or not all(isinstance(field, str) for field in fields)
+        or not set(required).issubset(fields)
+    ):
         raise ApiShapeError(
             "stats/orders fields must include period, orders, total_sales, "
             "and currency."
@@ -585,11 +589,7 @@ def _integer(payload: dict[str, Any], key: str, *, endpoint: str) -> int:
 
 
 def _row_amount(value: object, field: str, row_index: int) -> float:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not math.isfinite(value)
-    ):
+    if not is_finite_number(value):
         raise ApiShapeError(f"API data row {row_index} field {field} is not a number.")
     if value < 0:
         raise ApiShapeError(

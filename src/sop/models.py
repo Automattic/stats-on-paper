@@ -6,7 +6,7 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
-from typing import Any
+from typing import Any, TypeGuard
 
 SCHEMA = 2
 
@@ -378,14 +378,22 @@ def _count(value: object, name: str) -> int:
     return count
 
 
+def is_finite_number(value: object) -> TypeGuard[int | float]:
+    """Whether a JSON value is a number a float can hold: not a bool, NaN or
+    infinity, nor a whole number too large to convert."""
+
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _amount(value: object, name: str) -> float:
     """A sales total: like a count, a magnitude, but in currency, with cents."""
 
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not math.isfinite(value)
-    ):
+    if not is_finite_number(value):
         raise SnapshotFormatError(f"{name} must be a number")
     if value < 0:
         raise SnapshotFormatError(f"{name} must not be negative")

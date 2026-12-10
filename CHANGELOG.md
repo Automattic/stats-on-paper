@@ -122,6 +122,10 @@ All notable changes to this project are recorded here. The format follows
   first minutes as the latest bar, under the figures of the day that ended,
   and its footer no longer dates the new day's numbers by the day that
   ended.
+- An orders answer whose fields are not all names, or a sales figure too
+  large for a number, counts as a changed answer, so the cached frame is
+  shown, instead of crashing. A cache holding such a figure is replaced by
+  the next fetch instead of blocking it.
 - A snapshot read from the cache or another `sop serve` whose days disagree,
   such as a fetch time on another day than its figures', or a sales chart
   ending on another day, is refused instead of drawn. So is a UTC offset
