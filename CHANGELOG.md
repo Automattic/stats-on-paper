@@ -75,7 +75,9 @@ All notable changes to this project are recorded here. The format follows
   locked.
 - The install steps create `.env` readable only by you. On an existing
   install, run `chmod 600 .env`.
-- `sop serve` never starts Flask's debugger or reloader.
+- `sop serve` never starts Flask's debugger or reloader. Without
+  `SOP_SERVE_TOKEN`, it answers only requests addressed to localhost, so a
+  web page cannot read the stats by pointing its own name at this computer.
 - Errors give WordPress.com's short error code, never the response body.
 - With `SOP_SERVE_TOKEN` set, a `sop` reading from another `sop serve`
   refuses an `http://` address outside this network.

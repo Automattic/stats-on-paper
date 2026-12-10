@@ -49,6 +49,31 @@ def test_every_route_needs_the_exact_token(
         serve(tmp_path, lambda: snapshot, bearer_token="contraseña")
 
 
+def test_without_a_token_only_this_computer_may_ask(
+    tmp_path: Path, snapshot: StatsSnapshot
+) -> None:
+    """Without a token, sop serve listens on localhost only. A web page that
+    points its own name at 127.0.0.1 (DNS rebinding) reaches the port too,
+    but asks for its own name, so a request must name this computer."""
+    client = serve(tmp_path, lambda: snapshot)
+
+    for path in ("/v1/stats.json", "/v1/screen.png"):
+        for host in ("localhost:5000", "127.0.0.1:5000", "[::1]:5000", "LocalHost"):
+            assert client.get(path, headers={"Host": host}).status_code == 200, host
+        for host in ("rebind.example:5000", "localhost.rebind.example", "[::2]"):
+            answer = client.get(path, headers={"Host": host})
+            assert answer.status_code == 400, host
+            assert answer.json == {"error": "unknown_host"}
+
+    # A token holder may come through a proxy under any name.
+    guarded = serve(tmp_path, lambda: snapshot, bearer_token="serve-secret")
+    proxied = guarded.get(
+        "/v1/stats.json",
+        headers={"Host": "stats.example", "Authorization": "Bearer serve-secret"},
+    )
+    assert proxied.status_code == 200
+
+
 def test_the_screen_is_the_panels_own_png_with_an_etag(
     tmp_path: Path, snapshot: StatsSnapshot
 ) -> None:
