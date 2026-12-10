@@ -222,12 +222,19 @@ def test_check_refuses_the_plain_http_source_that_push_refuses(tmp_path: Path) -
 def test_check_and_push_refuse_a_source_url_they_cannot_use(tmp_path: Path) -> None:
     """An address without http:// or https:// cannot be fetched at all, so
     neither command may treat it as set. A host written as one number, or in
-    hex, is the internet address the system reads it as, not a local name."""
+    hex, is the internet address the system reads it as, not a local name.
+    A port that is not a number fails every request; a query or fragment
+    would swallow the path `sop push` adds; a password in the address would
+    be printed beside the step."""
     for url, token in (
         ("192.168.1.20:5000", None),
         ("stats.example.com", SECRET),
         ("http://134744072:5000", SECRET),
         ("http://0x08080808:5000", SECRET),
+        ("http://localhost:five", None),
+        ("https://stats.example/?site=1", None),
+        ("https://stats.example/#top", None),
+        (f"https://me:{SECRET}@stats.example", None),
     ):
         config = replace(
             _complete(tmp_path), source="url", source_url=url, serve_token=token
@@ -242,6 +249,7 @@ def test_check_and_push_refuse_a_source_url_they_cannot_use(tmp_path: Path) -> N
         assert not source.done, url
         assert source.detail == str(refused.value)
         assert "SOP_SOURCE_URL" in source.detail
+        assert SECRET not in source.detail
 
 
 def test_check_never_prints_a_secret_and_exits_by_readiness(

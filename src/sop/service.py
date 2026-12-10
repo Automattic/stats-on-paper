@@ -175,12 +175,32 @@ def source_url_refusal(config: Config) -> str | None:
     `sop push` refuses.
     """
 
+    unusable = (
+        "SOP_SOURCE_URL must be the other sop serve's whole address, starting "
+        "with http:// or https://, such as http://192.168.1.20:5000, with no "
+        "? or # part."
+    )
     parsed = urlparse(config.source_url or "")
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    try:
+        # Reading the port checks it: one that is not a number fails every
+        # request.
+        _ = parsed.port
+    except ValueError:
+        return unusable
+    # A query or fragment would swallow the path `sop push` adds.
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.query
+        or parsed.fragment
+    ):
+        return unusable
+    if parsed.username is not None or parsed.password is not None:
+        # The address is printed by `sop check` and in errors, so the
+        # refusal never repeats it.
         return (
-            "SOP_SOURCE_URL must be the other sop serve's whole address, "
-            "starting with http:// or https://, such as "
-            "http://192.168.1.20:5000."
+            "SOP_SOURCE_URL must not hold a user name or password: `sop check` "
+            "and its errors print the address. Use SOP_SERVE_TOKEN instead."
         )
     if config.serve_token and not _stays_private(config.source_url or ""):
         return (
