@@ -1,4 +1,4 @@
-"""Bundled fonts and provider marks, resolved from the wheel or the checkout."""
+"""Bundled fonts and provider marks, from the wheel or the checkout."""
 
 from __future__ import annotations
 
@@ -9,13 +9,11 @@ from typing import cast
 
 from PIL import Image, ImageFont
 
-from sop.render.format import provider, truncate
+from sop.render.format import provider
 from sop.render.output import pixel_values
 
 
 def _asset_path(kind: str, filename: str) -> Path:
-    """Find a bundled asset in the installed package, else the repository."""
-
     packaged = files("sop").joinpath("assets", kind, filename)
     if packaged.is_file():
         return Path(str(packaged))
@@ -29,19 +27,12 @@ def _asset_path(kind: str, filename: str) -> Path:
 
 @lru_cache(maxsize=256)
 def load_font(weight: str, size: int) -> ImageFont.FreeTypeFont:
-    """Load a bundled face once per weight and size.
-
-    Auto-sizing text probes many sizes per metric, so an uncached load reads the
-    same file from disk dozens of times per frame. One `serve` process renders
-    every panel, which needs well over a hundred distinct keys once counts run
-    to twelve digits; the bound is generous so nothing is evicted mid-frame.
-    """
+    """Cached generously: fitting text probes many sizes per figure, and one
+    `serve` process renders every panel."""
 
     filename = "Inter-Bold.otf" if weight == "bold" else "Inter-Regular.otf"
-    # Always the basic layout engine. Pillow prefers libraqm when a wheel
-    # bundles it, and not every wheel does, so the same font would otherwise
-    # be shaped differently from one interpreter or platform to the next and
-    # the recorded render reference could never hold everywhere.
+    # The basic engine, not libraqm, which only some Pillow wheels bundle: it
+    # keeps a frame byte-identical on every platform.
     return ImageFont.truetype(
         str(_asset_path("fonts", filename)),
         size=size,
@@ -55,18 +46,18 @@ def logo_image(
     *,
     height: int,
     color: tuple[int, int, int],
-    crisp: bool = False,
+    crisp: bool,
 ) -> Image.Image | None:
-    """The provider mark at `height`, recoloured to the brand ink.
+    """The provider's mark at `height`, in `color`.
 
-    With `crisp`, edge alpha is snapped to opaque or clear so compositing can
-    never produce a blend the panel's palette cannot show.
+    With `crisp`, edge alpha is snapped to opaque or clear, so compositing
+    never makes a blend the panel's palette cannot show.
     """
 
-    filename = _logo_filename(source)
-    if filename is None:
+    branded = provider(source)
+    if branded is None:
         return None
-    with Image.open(_asset_path("logos", filename)) as opened:
+    with Image.open(_asset_path("logos", f"{branded}-mark.png")) as opened:
         raw = opened.convert("RGBA")
     target_width = max(1, round(raw.width * height / raw.height))
     resized = raw.resize((target_width, height), Image.Resampling.LANCZOS)
@@ -85,15 +76,3 @@ def logo_image(
     output = Image.new("RGBA", resized.size)
     output.putdata(recolored)
     return output
-
-
-def _logo_filename(source: str) -> str | None:
-    return {"jetpack": "jetpack-mark.png", "parsely": "parsely-mark.png"}.get(
-        provider(source) or ""
-    )
-
-
-def source_label(source: str) -> str:
-    return {"jetpack": "Jetpack Stats", "parsely": "Parse.ly"}.get(
-        provider(source) or "", truncate(source, 18)
-    )
