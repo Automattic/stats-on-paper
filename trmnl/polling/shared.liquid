@@ -94,7 +94,7 @@ chart in its own element.
       TRMNLCharts.watch(el, function () {
         var px = function (value) { return TRMNLPaint.px(value, { el: el }); };
         return Highcharts.chart(el, TRMNLCharts.merge(TRMNLCharts.options({ el: el }), {
-          chart: { type: "column", animation: false, height: null, spacing: px([4, 0, 0, 0]) },
+          chart: { type: "column", animation: false, height: null, spacing: px([10, 0, 2, 4]) },
           legend: { enabled: false },
           plotOptions: { series: { animation: false, borderWidth: 0, groupPadding: 0.1, pointPadding: 0.04 } },
           xAxis: {

@@ -178,6 +178,22 @@ def test_a_trmnl_x_half_and_quarter_fill_with_bigger_numbers(
     assert all("lg:landscape:value--xxlarge" in classes for classes in values)
 
 
+def test_the_chart_keeps_its_axis_labels_inside(variables: dict[str, Any]) -> None:
+    """Highcharts centres the top y-axis label on the top gridline, and the
+    chart's box clips whatever reaches past it. With a 4-pixel top margin and
+    none elsewhere, TRMNL's editor cut the top off "2k" on TRMNL OG and X,
+    and on TRMNL X its left edge and the bottom of the dates too."""
+    spacing = re.search(
+        r"spacing: px\(\[(\d+), (\d+), (\d+), (\d+)\]\)", _render(variables)
+    )
+
+    assert spacing is not None
+    top, _right, bottom, left = (int(side) for side in spacing.groups())
+    assert top >= 10
+    assert bottom >= 2
+    assert left >= 4
+
+
 def test_the_title_bar_is_the_only_footer(variables: dict[str, Any]) -> None:
     """TRMNL's title bar closes every layout; no rule of our own sits above it."""
     for layout in LAYOUTS:
