@@ -59,6 +59,7 @@ remote server.
 | `src/sop/cli.py` | `login`, `check`, `fetch`, `push`, `schedule`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
 | `AGENTS.md` | The runbook an AI agent follows to set up a TRMNL with someone | The person does every account step; secrets go into `.env` by their hand, and progress is read from `sop check`. |
 | `trmnl/` | Liquid layouts for a TRMNL private plugin | Every variable a template reads is proved to exist in `to_public_json()` by `tests/test_trmnl_templates.py`, which also holds the markup to two of TRMNL's recipe lint rules. |
+| `trmnl/polling/` | A TRMNL plugin that polls WordPress.com itself, signed in through TRMNL | The token is TRMNL's, from its WordPress.com connection with the `stats` scope; no template, file, or form field holds one. `tests/test_trmnl_polling.py` renders all four layouts against the variables TRMNL hands the markup, with a strict Liquid engine, and holds them to TRMNL's recipe lint rules. |
 | `tests/fixtures/render-hashes.json` | One hash per view and profile | The guard for refactors. Re-record only for an intended visual change, in the same commit as that change, so every commit passes. |
 
 ## The snapshot
@@ -393,6 +394,10 @@ display` as experimental until this section changes.
 - A TRMNL gets the rendered PNG through the Webhook Image plugin, so it shows
   the same design and branding as every other panel and no one has to expose
   a server. The Liquid templates stay for polling a public `sop serve`.
+- The polling plugin in `trmnl/polling/` is the other way onto a TRMNL: TRMNL
+  fetches WordPress.com and draws the screen from Liquid, so nothing of the
+  person's has to stay on. TRMNL's framework draws it, not `sop`'s renderer,
+  so its tests check the numbers and the layout rules, not pixels.
 - Parse.ly is recognised in a snapshot and gets its own mark, but there is no
   Parse.ly fetch path. A future adapter needs a capability-aware contract,
   not Jetpack's likes and comments wearing a Parse.ly logo.
