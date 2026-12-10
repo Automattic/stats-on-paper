@@ -31,7 +31,7 @@ all three are.
 2. **A TRMNL**, any model in the table below.
 3. **A Mac or Linux computer that is on most of the day.** It sends the
    picture every few hours. A Mac that slept through a push sends one as soon
-   as it wakes. A Raspberry Pi works too.
+   as it wakes. A Raspberry Pi running 64-bit Raspberry Pi OS works too.
 4. **On a Mac, the `stats-on-paper` folder outside Documents, Desktop, and
    Downloads.** macOS does not let scheduled jobs read those folders, so step
    4 refuses to set the schedule up there. If you cloned it there, move the

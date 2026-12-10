@@ -350,10 +350,9 @@ panel's own inks, so the order of a profile's `colors` does not matter there.
 
 A TRMNL OG (B/W/R/Y) has shown a `trmnl-bwry` frame uploaded by `sop push`;
 the other two TRMNL models have not been tried. No panel has been driven
-directly from this repository yet. The Inky adapter
-exists, but the `inky` extra pulls a source-only `spidev` and NumPy, which
-breaks the project's rule that everything installs from wheels on both
-`armv7l` and `aarch64`. The Waveshare 4.26" driver is not published on PyPI at
+directly from this repository yet. The Inky adapter exists; on a Pi its
+`inky` extra builds `spidev` from source, the one dependency without an
+`aarch64` wheel. The Waveshare 4.26" driver is not published on PyPI at
 all. Both adapters raise a clear error naming the next step. Treat `sop
 display` as experimental until this section changes.
 
@@ -379,8 +378,11 @@ display` as experimental until this section changes.
 - The repository is public, the default branch is `main`.
 - Base runtime dependencies are Flask, Pillow, python-dotenv, and requests.
   No pandas, Matplotlib, browser renderer, or validation framework.
-- Everything, extras included, must install from prebuilt wheels on `armv7l`
-  and `aarch64`.
+- On a Raspberry Pi the target is 64-bit Raspberry Pi OS (`aarch64`).
+  Everything, extras included, must install from prebuilt `aarch64` wheels,
+  except `spidev`, which the `inky` extra builds from source. 32-bit Pi OS
+  (`armv6l`, `armv7l`) is not supported: PyPI has no wheels there for
+  Pillow, NumPy, MarkupSafe, or gpiod.
 - No `omni-epd`: it is git-only, lacks the Waveshare 4.26", and the `Panel`
   protocol already is the abstraction it would provide.
 - The default poll interval is an hour. Views are `stats` and `commerce`; the

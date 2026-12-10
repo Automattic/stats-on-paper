@@ -75,10 +75,12 @@ together. An incompatible shape is schema 3, not a tolerant schema 2.
 
 ## Dependencies
 
-The base runtime stays at Flask, Pillow, python-dotenv, and requests. The
-target machines are Raspberry Pis, so everything, extras included, has to
-install from prebuilt wheels on both `armv7l` and `aarch64`. Check that
-before proposing a new dependency.
+The base runtime stays at Flask, Pillow, python-dotenv, and requests. On a
+Raspberry Pi the target is 64-bit Raspberry Pi OS, so everything, extras
+included, has to install from prebuilt wheels on `aarch64`. The one
+exception is `spidev`, which the `inky` extra pulls and which builds from
+source on the Pi. Before proposing a new dependency, check that it has
+`aarch64` wheels.
 
 ## Documentation
 
