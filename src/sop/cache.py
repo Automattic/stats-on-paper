@@ -50,12 +50,8 @@ class SnapshotCache:
     def is_fresh(
         snapshot: StatsSnapshot, *, max_age: float, now: datetime | None = None
     ) -> bool:
-        """Whether a cached snapshot may still be shown as today's numbers.
-
-        It must be young enough, and the site's day it covers must not have
-        ended. A snapshot fetched at 23:50 holds the day that just ended; ten
-        minutes later it would be drawn as the new day's.
-        """
+        """Whether a snapshot is young enough and its site's day has not
+        ended: at 00:10, one fetched at 23:50 holds the day before."""
 
         current = now or datetime.now(UTC)
         age = (current - snapshot.fetched_at).total_seconds()
@@ -65,11 +61,7 @@ class SnapshotCache:
     def seconds_fresh(
         snapshot: StatsSnapshot, *, max_age: float, now: datetime | None = None
     ) -> float:
-        """How much longer a snapshot may be shown as today's numbers.
-
-        Zero once `is_fresh` says no; otherwise whichever comes first, the end
-        of `max_age` or the site's midnight.
-        """
+        """Seconds until `is_fresh` turns false, or zero once it has."""
 
         current = now or datetime.now(UTC)
         if not SnapshotCache.is_fresh(snapshot, max_age=max_age, now=current):
