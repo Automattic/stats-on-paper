@@ -22,8 +22,10 @@ def write_private_json(path: Path, payload: object, *, sort_keys: bool = False) 
             mode="w",
             encoding="utf-8",
             dir=path.parent,
-            prefix=f".{path.stem}-",
-            suffix=".json",
+            # Short and fixed: the file's own name may already be as long as
+            # the system allows.
+            prefix=".sop-",
+            suffix=".tmp",
             delete=False,
         ) as temporary:
             temporary_name = temporary.name

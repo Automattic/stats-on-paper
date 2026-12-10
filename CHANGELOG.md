@@ -160,6 +160,9 @@ All notable changes to this project are recorded here. The format follows
   proxy's 200 page no longer counts as delivered.
 - Two sites whose names differ only in accents, such as café.example and
   cafè.example, no longer share a snapshot cache or a token file.
+- A site whose address is close to the 253-character limit can save its
+  cache and token: the temporary file written first has a short name of its
+  own.
 - Turning `SOP_COMMERCE` on or off starts a separate snapshot cache, so
   `sop serve` never answers a traffic setup with the store's cached sales,
   and a store's fallback is never a snapshot without them.
