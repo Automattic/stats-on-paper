@@ -82,7 +82,8 @@ Until `All set` it exits with status 1; that is expected, not a failure.
    store screen (question 4), also set `SOP_VIEW=commerce`. WordPress.com
    shares a store's orders only with a login that has full access to the
    site, so in step 4 the approval page asks for that; tell the person why.
-   If step 1 created `.env`, you can edit it yourself. If it already existed,
+   If step 1 created `.env`, nothing in it is secret yet, so you can edit it
+   yourself. If it already existed,
    it may hold secrets: do not open it, but ask the person to set these
    lines, and open the file for them. `sop check` shows the screen it will
    draw.

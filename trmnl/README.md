@@ -121,10 +121,7 @@ most likely to see:
 
 | Message | What to do |
 | --- | --- |
-| `Missing SOP_TRMNL_WEBHOOK_URL` or `Missing SOP_PANEL` | Do step 2. |
-| `SOP_TRMNL_WEBHOOK_URL must start with https://` | Copy the whole Webhook URL again, including `https://`. |
 | `TRMNL does not recognise that address`, `TRMNL answered with a redirect`, or `not a usable address` | Copy the Webhook URL again from the Webhook Image plugin's settings. |
-| `SOP_PANEL is ..., which is not a TRMNL model` | Set `SOP_PANEL` to `trmnl`, `trmnl-bwry`, or `trmnl-x`. |
 | `push.log` gets no new lines | Run `uv run sop check`. On a Mac, check that `sop` is switched on in System Settings → General → Login Items & Extensions. |
 | `TRMNL accepts a push about 12 times an hour` | Something is running `sop push` too often. `uv run sop schedule` pushes every three hours, which is enough. |
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
