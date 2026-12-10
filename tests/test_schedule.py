@@ -25,8 +25,11 @@ OTHER_JOB = "0 3 * * * /usr/local/bin/backup\n"
 class FakeSystem:
     """Records every command and answers the way launchctl and crontab do."""
 
-    def __init__(self, *, crontab: str | None = "") -> None:
+    def __init__(
+        self, *, crontab: str | None = "", unreadable: str | None = None
+    ) -> None:
         self.crontab = crontab
+        self.unreadable = unreadable
         self.loaded = False
         self.commands: list[list[str]] = []
 
@@ -35,11 +38,17 @@ class FakeSystem:
     ) -> subprocess.CompletedProcess[str]:
         command = list(args)
         self.commands.append(command)
-        code, out = 0, ""
+        code, out, err = 0, "", ""
         if command == ["crontab", "-l"]:
             if self.crontab is None:
                 raise FileNotFoundError("crontab")
-            code, out = (0, self.crontab) if self.crontab else (1, "")
+            if self.unreadable:
+                code, err = 1, self.unreadable
+            elif self.crontab:
+                out = self.crontab
+            else:
+                # cronie and Debian's cron both say this, with status 1.
+                code, err = 1, "no crontab for pi\n"
         elif command == ["crontab", "-"]:
             self.crontab = stdin or ""
         elif command[:2] == ["launchctl", "bootstrap"]:
@@ -49,7 +58,7 @@ class FakeSystem:
             self.loaded = False
         elif command[:2] == ["launchctl", "print"]:
             code = 0 if self.loaded else 113
-        return subprocess.CompletedProcess(command, code, out, "")
+        return subprocess.CompletedProcess(command, code, out, err)
 
 
 def _checkout(parent: Path) -> Path:
@@ -116,7 +125,9 @@ def test_a_mac_schedule_is_set_up_checked_and_removed(tmp_path: Path) -> None:
 def test_linux_keeps_other_cron_jobs_and_one_push_line(tmp_path: Path) -> None:
     checkout = _checkout(tmp_path)
     old = f"17 * * * * '/old/.venv/bin/sop' push >> '/old/push.log' 2>&1 {MARKER}\n"
-    fake = FakeSystem(crontab=OTHER_JOB + old)
+    # Someone else's job that only mentions the marker is not ours to remove.
+    mention = f"0 4 * * * tar czf /backup/sop.tgz ~/stats-on-paper {MARKER} notes\n"
+    fake = FakeSystem(crontab=OTHER_JOB + mention + old)
     host = _host(tmp_path, "Linux", fake)
 
     message = install(checkout, host)
@@ -124,8 +135,8 @@ def test_linux_keeps_other_cron_jobs_and_one_push_line(tmp_path: Path) -> None:
 
     assert fake.crontab is not None
     lines = fake.crontab.splitlines()
-    assert lines[0] == OTHER_JOB.strip()
-    pushes = [line for line in lines if MARKER in line]
+    assert lines[:2] == [OTHER_JOB.strip(), mention.strip()]
+    pushes = [line for line in lines if line.endswith(MARKER)]
     assert pushes == [
         f"17 */3 * * * '{checkout}/.venv/bin/sop' push --wait-for-network "
         f">> '{checkout}/push.log' 2>&1 {MARKER}"
@@ -136,7 +147,27 @@ def test_linux_keeps_other_cron_jobs_and_one_push_line(tmp_path: Path) -> None:
 
     remove(host)
 
+    assert fake.crontab == OTHER_JOB + mention
+
+
+def test_a_crontab_that_cannot_be_read_is_never_rewritten(tmp_path: Path) -> None:
+    """Only cron's own "no crontab" means there are no jobs. Any other failure
+    to read it would have the schedule write back its one line and nothing
+    else, deleting every other job."""
+    checkout = _checkout(tmp_path)
+    fake = FakeSystem(
+        crontab=OTHER_JOB, unreadable="crontab: error reading crontab: I/O error\n"
+    )
+    host = _host(tmp_path, "Linux", fake)
+
+    for change in (lambda: install(checkout, host), lambda: remove(host)):
+        with pytest.raises(ConfigError, match="I/O error"):
+            change()
+    with pytest.raises(ConfigError, match="I/O error"):
+        state(checkout, host)
+
     assert fake.crontab == OTHER_JOB
+    assert ["crontab", "-"] not in fake.commands
 
 
 def test_folders_a_schedule_cannot_run_from_are_refused(tmp_path: Path) -> None:
@@ -148,6 +179,9 @@ def test_folders_a_schedule_cannot_run_from_are_refused(tmp_path: Path) -> None:
         install(_checkout(tmp_path / "Documents"), mac)
     with pytest.raises(ConfigError, match="apostrophe"):
         install(_checkout(tmp_path / "it's"), linux)
+    # A line break would end the cron line early and start a job of its own.
+    with pytest.raises(ConfigError, match="line break"):
+        install(_checkout(tmp_path / "stats\n* * * * * touch /tmp/x #"), linux)
     with pytest.raises(ConfigError, match="stats-on-paper folder"):
         install(tmp_path / "empty", mac)
 

@@ -123,7 +123,7 @@ def install(checkout: Path, host: Host, *, every: int = DEFAULT_EVERY) -> str:
         crontab = _crontab(host)
         if crontab is None:
             raise ConfigError(ANOTHER_WAY)
-        kept = [line for line in crontab.splitlines() if MARKER not in line]
+        kept = [line for line in crontab.splitlines() if not _ours(line)]
         _write_crontab(host, [*kept, cron_line(checkout, every)])
         when = "It runs while this computer is on."
     else:
@@ -146,9 +146,10 @@ def remove(host: Host) -> str:
         agent.unlink()
         return f"Removed the schedule, {agent}."
     crontab = _crontab(host) if host.system == "Linux" else None
-    if not crontab or MARKER not in crontab:
+    lines = (crontab or "").splitlines()
+    if not any(_ours(line) for line in lines):
         return "No schedule was set up."
-    _write_crontab(host, [line for line in crontab.splitlines() if MARKER not in line])
+    _write_crontab(host, [line for line in lines if not _ours(line)])
     return "Removed the schedule from your crontab."
 
 
@@ -187,7 +188,7 @@ def state(checkout: Path, host: Host) -> ScheduleState:
     crontab = _crontab(host) if host.system == "Linux" else None
     if crontab is None:
         return ScheduleState(False, False, ANOTHER_WAY)
-    pushes = [line for line in crontab.splitlines() if MARKER in line]
+    pushes = [line for line in crontab.splitlines() if _ours(line)]
     if not pushes:
         return ScheduleState(True, False, TODO)
     if f"'{program(checkout)}'" not in pushes[0]:
@@ -236,11 +237,12 @@ def _require_folder(checkout: Path, host: Host) -> None:
                     "folder to your home folder, run `uv sync --locked` in it, "
                     "then run `uv run sop schedule` there."
                 )
-    if host.system == "Linux" and any(mark in str(checkout) for mark in "'%"):
+    # A line break would end the cron line early and start a line of its own.
+    if host.system == "Linux" and any(mark in str(checkout) for mark in "'%\n\r"):
         raise ConfigError(
-            "cron cannot run from a folder whose path has an apostrophe (') or a "
-            "percent sign (%). Move the folder, then run `uv run sop schedule` "
-            "there."
+            "cron cannot run from a folder whose path has an apostrophe ('), a "
+            "percent sign (%), or a line break. Move the folder, then run "
+            "`uv run sop schedule` there."
         )
 
 
@@ -252,14 +254,32 @@ def _service(host: Host) -> str:
     return f"gui/{host.uid}/{LABEL}"
 
 
+def _ours(line: str) -> bool:
+    """A crontab line this module wrote: it ends with the marker."""
+
+    return line.rstrip().endswith(MARKER)
+
+
 def _crontab(host: Host) -> str | None:
-    """The user's crontab: empty when there is none, None without `crontab`."""
+    """The user's crontab: empty when there is none, None without `crontab`.
+
+    Only cron's own "no crontab for" answer means there are no jobs. Any
+    other failure stops here, since writing back what was read would delete
+    every job that could not be read.
+    """
 
     try:
         listed = host.run(["crontab", "-l"], None)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
-    return listed.stdout if listed.returncode == 0 else ""
+    if listed.returncode == 0:
+        return listed.stdout
+    if "no crontab for" in listed.stderr.lower():
+        return ""
+    raise ConfigError(
+        "Could not read your crontab, so it was left as it is: "
+        f"{listed.stderr.strip() or f'crontab -l exited with {listed.returncode}'}"
+    )
 
 
 def _write_crontab(host: Host, lines: list[str]) -> None:

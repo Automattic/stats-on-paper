@@ -15,7 +15,9 @@ All notable changes to this project are recorded here. The format follows
 - `sop schedule` has the computer run `sop push` every 3 hours, or every 1,
   2, 4, 6, or 12 with `--every`: a launchd job on macOS, which also pushes
   when the Mac wakes after sleeping through a push, or a crontab line on
-  Linux. `--remove` stops it.
+  Linux. `--remove` stops it, even when a setting in `.env` is wrong. On
+  Linux it changes only the crontab line it wrote, and leaves a crontab it
+  cannot read untouched.
 - `sop check` lists what a TRMNL setup still needs without printing a
   secret, and `AGENTS.md` is a runbook for an AI agent doing that setup with
   someone.
