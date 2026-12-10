@@ -32,8 +32,6 @@ class AuthError(RuntimeError):
 
 
 def load_token_payload(path: Path) -> dict[str, Any]:
-    """Read the private token file as a JSON object."""
-
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
@@ -46,8 +44,6 @@ def load_token_payload(path: Path) -> dict[str, Any]:
 
 
 def load_access_token(path: Path) -> str:
-    """Read the access token from the private token file."""
-
     payload = load_token_payload(path)
     token = payload.get("access_token")
     if not isinstance(token, str) or not token:
@@ -56,7 +52,7 @@ def load_access_token(path: Path) -> str:
 
 
 def save_token(payload: Mapping[str, Any], path: Path) -> None:
-    """Atomically write a token file with mode ``0600``."""
+    """Write the token file, readable only by its owner."""
 
     token = payload.get("access_token")
     if not isinstance(token, str) or not token:
@@ -74,23 +70,23 @@ def save_token(payload: Mapping[str, Any], path: Path) -> None:
     }
     safe_payload = {key: payload[key] for key in allowed if key in payload}
 
-    # A folder that already exists keeps its permissions: it may be shared,
-    # such as the home folder, and the file's own 0600 is what protects it.
+    # An existing folder, such as the home folder, keeps its permissions: the
+    # file's own 0600 protects the token.
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_private_json(path, safe_payload, sort_keys=True)
 
 
 def token_matches_site(payload: Mapping[str, Any], site: str) -> bool:
-    """Whether a token payload grants the configured site.
+    """Whether a token grants the site.
 
-    The authorization screen's `blog` parameter is a request, not a
-    guarantee: the user can approve a different blog, and the token response
-    names the blog that was actually granted. Matches on the numeric blog id
-    or the blog URL hostname; a mapped custom domain can make the hostname
-    comparison fail for the right blog, so callers must name the granted
-    blog in their error message.
+    The approval page lets the person pick another site than the one asked
+    for, and the token names the one granted. A mapped custom domain hides
+    the right site behind its wordpress.com address; `sop login` then asks
+    the API and records the answer as `verified_site`.
     """
 
+    if payload.get("verified_site") == site:
+        return True
     expected = site.strip().lower()
     if expected.isdigit() and str(payload.get("blog_id")) == expected:
         return True
@@ -103,7 +99,7 @@ def token_matches_site(payload: Mapping[str, Any], site: str) -> bool:
 
 
 def granted_blog(payload: Mapping[str, Any]) -> str:
-    """Name the blog a token payload was granted for, for error messages."""
+    """The site a token was granted for, for error messages."""
 
     blog = payload.get("blog_url") or payload.get("blog_id")
     return str(blog) if blog else "an unknown blog"
@@ -134,12 +130,8 @@ def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str
 
 
 def can_read_stats(payload: Mapping[str, Any], site: str) -> bool:
-    """Ask WordPress.com whether a token can read a site's stats.
-
-    A mapped custom domain makes the token's `blog_url` report the internal
-    ``*.wordpress.com`` address, so a textual comparison can reject a correct
-    grant. The API resolves domain aliases itself; its answer is the truth.
-    """
+    """Ask WordPress.com whether a token can read a site's stats: the API
+    resolves mapped domains that `token_matches_site` cannot."""
 
     token = payload.get("access_token")
     if not isinstance(token, str) or not token:
@@ -279,11 +271,8 @@ class _CallbackHandler(BaseHTTPRequestHandler):
 
 
 def _site_choice(config: Config) -> str:
-    """Say which site to choose on WordPress.com's approval page.
-
-    The page starts on the account's first site, whichever site the address
-    names, and its site list has no search box.
-    """
+    """The approval page starts on the account's first site, whichever site
+    the address names, and its site list has no search box."""
     if not config.site:
         return ""
     return (

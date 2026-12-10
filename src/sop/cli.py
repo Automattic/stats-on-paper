@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from sop.auth import login
-from sop.check import SCHEDULE_STEP, push_setup
+from sop.check import SCHEDULE_STEP, push_refusal, push_setup
 from sop.config import Config, ConfigError, load_config, require
 from sop.http_service import create_app
 from sop.models import zone_label
@@ -115,7 +115,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         if args.remove:
             print(remove_schedule(this_host()))
             return 0
-        # A scheduled push that cannot work would only fill push.log with errors.
+        # A push that cannot work would only fill push.log with errors.
         _check_push_settings(config, config.panel)
         print(install_schedule(Path.cwd(), this_host(), every=args.every))
         return 0
@@ -123,10 +123,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     panel: str | None = None
     view = config.view
     if args.command in {"render", "display", "push"}:
-        # Everything these commands need from the configuration is checked
-        # before a token is read or a request is made. Flags override
-        # configuration; the parser is built before the config is loaded, so
-        # neither can be an argparse default.
+        # Flags override .env. Every setting is checked before a token is read.
         panel = args.panel or config.panel
         view = args.view or config.view
         # The view decides what is fetched: the store screen needs the orders.
@@ -152,10 +149,8 @@ def run(argv: Sequence[str] | None = None) -> int:
     if args.command in {"render", "display", "push"}:
         assert panel is not None
         profile = get_profile(panel)
-        # A push or a display is what changes the screen, so it always asks
-        # for the latest numbers. Run hourly, the last run's snapshot is an
-        # hour old give or take a second, and reusing it would redraw the
-        # previous hour's numbers on about every other run.
+        # A push or a display changes the screen, so it never reuses the last
+        # run's snapshot: on a schedule, that is a whole interval old.
         max_age = (
             0 if args.command in {"push", "display"} else config.poll_interval_seconds
         )
@@ -230,9 +225,8 @@ def run(argv: Sequence[str] | None = None) -> int:
             cache_max_age=config.poll_interval_seconds,
             default_view=config.view,
         )
-        # Flask would otherwise switch on its interactive debugger and reloader
-        # when FLASK_DEBUG is set, and read a second .env from the current
-        # directory to find it. Settings come from `load_config` alone.
+        # Otherwise FLASK_DEBUG, or a second .env, could switch on Flask's
+        # interactive debugger.
         app.run(host=args.host, port=args.port, debug=False, load_dotenv=False)
         return 0
 
@@ -276,31 +270,9 @@ def _print_check(config: Config) -> int:
 
 
 def _check_push_settings(config: Config, panel: str | None) -> None:
-    """Refuse a push that could not show correctly, before any request.
-
-    TRMNL shows an uploaded picture as it is, so the panel must be one drawn
-    for a TRMNL screen; nothing downstream would resize or recolour it.
-    """
-
-    require(config, "trmnl_webhook_url")
-    url = config.trmnl_webhook_url or ""
-    if not url.lower().startswith("https://"):
-        # The URL is the plugin's only credential, so it is not echoed.
-        raise ConfigError(
-            "SOP_TRMNL_WEBHOOK_URL must start with https://. Copy the whole "
-            "Webhook URL from the Webhook Image plugin's settings."
-        )
-    if panel not in TRMNL_PANELS:
-        models = ", ".join(f"{name} ({label})" for name, label in TRMNL_PANELS.items())
-        found = (
-            f"SOP_PANEL is {panel}, which is not a TRMNL model."
-            if panel
-            else "Missing SOP_PANEL."
-        )
-        raise ConfigError(
-            f"{found} `sop push` draws for your TRMNL model; set SOP_PANEL in .env "
-            f"or pass --panel: {models}."
-        )
+    refusal = push_refusal(replace(config, panel=panel))
+    if refusal is not None:
+        raise ConfigError(refusal)
 
 
 def main() -> None:

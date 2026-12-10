@@ -1,10 +1,5 @@
-"""What a `sop push` setup still needs, without showing any secret.
-
-`sop check` exists for the person setting Stats on Paper up and for an AI agent
-helping them: each step says whether it is done and, if not, exactly what to
-do next. Values that are credentials are reported as set or missing, never
-printed.
-"""
+"""What a `sop push` setup still needs: each step is done or says what to do
+next. Credentials show as set or missing, never their values."""
 
 from __future__ import annotations
 
@@ -34,11 +29,7 @@ class Step:
 
 
 def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
-    """Each step of a TRMNL setup, in the order a person does them.
-
-    The last is the schedule: `sop push` works without it, but the
-    screen never changes again.
-    """
+    """Each step of a TRMNL setup, in the order a person does them."""
 
     if config.source == "url":
         steps = [_source(config)]
@@ -49,13 +40,19 @@ def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
     return steps
 
 
+def push_refusal(config: Config) -> str | None:
+    """Why `sop push` cannot draw for a TRMNL as configured, or None.
+
+    TRMNL shows an uploaded picture as it is, so the panel must be a TRMNL's.
+    """
+
+    for step in (_plugin(config), _model(config)):
+        if not step.done:
+            return step.detail
+    return None
+
+
 def _source(config: Config) -> Step:
-    if not config.source_url:
-        return Step(
-            "Stats source",
-            False,
-            "Set SOP_SOURCE_URL in .env to the other sop serve's address.",
-        )
     refusal = source_url_refusal(config)
     if refusal is not None:
         return Step("Stats source", False, refusal)
@@ -106,9 +103,7 @@ def _login(config: Config) -> Step:
             "The saved token reads only stats, and the store screen needs full "
             f"access to the site. {todo}",
         )
-    if payload.get("verified_site") == site or (
-        site and token_matches_site(payload, site)
-    ):
+    if site and token_matches_site(payload, site):
         return Step("WordPress.com login", True, f"token for {site}")
     return Step(
         "WordPress.com login",
@@ -136,7 +131,10 @@ def _model(config: Config) -> Step:
             "TRMNL model", True, f"{config.panel} ({TRMNL_PANELS[config.panel]})"
         )
     models = ", ".join(f"{name} ({label})" for name, label in TRMNL_PANELS.items())
-    return Step("TRMNL model", False, f"Set SOP_PANEL in .env to one of: {models}.")
+    found = f"SOP_PANEL is {config.panel}, not a TRMNL model. " if config.panel else ""
+    return Step(
+        "TRMNL model", False, f"{found}Set SOP_PANEL in .env to one of: {models}."
+    )
 
 
 def _screen(config: Config) -> Step:
@@ -161,7 +159,6 @@ def _screen(config: Config) -> Step:
 
 
 def _schedule(schedule: ScheduleState) -> Step:
-    # Required wherever `sop schedule` can set it up.
     return Step(
         SCHEDULE_STEP, schedule.installed, schedule.detail, required=schedule.supported
     )
