@@ -133,9 +133,7 @@ def build_service(config: Config) -> SnapshotService:
         raise SnapshotUnavailable("Direct stats require WPCOM_SITE.")
     token = load_access_token(config.token_path)
     payload = load_token_payload(config.token_path)
-    if payload.get("verified_site") != config.site and not token_matches_site(
-        payload, config.site
-    ):
+    if not token_matches_site(payload, config.site):
         raise AuthError(
             f"The saved token grants {granted_blog(payload)}, but WPCOM_SITE "
             f"is {config.site}. Run `sop login` to authorize "
@@ -302,9 +300,9 @@ def _orders(client: StatsClient, day: date, quantity: int) -> Commerce:
         # refuses one that may read only stats.
         raise ConfigError(
             "WordPress.com accepted this login for stats but refused it for "
-            "orders. Run `sop login` again as an administrator or shop "
-            "manager of the store. If the site has no WooCommerce store, set "
-            "SOP_VIEW=stats instead."
+            "orders. With SOP_VIEW=commerce in .env, run `sop login` again as "
+            "an administrator or shop manager of the store. If the site has no "
+            "WooCommerce store, set SOP_VIEW=stats instead."
         ) from error
     except NoStoreData as error:
         if error.code == "woocommerce_stats_error":
