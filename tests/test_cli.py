@@ -64,6 +64,25 @@ def test_fetch_prints_the_snapshot(
     assert run(["fetch"]) == 0, "a second sop needs no site"
 
 
+def test_login_needs_only_the_site(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Stats on Paper's shared app logs in, so a fresh .env needs no app."""
+    for name in ("WPCOM_CLIENT_ID", "WPCOM_CLIENT_SECRET", "SOP_SOURCE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    used: list[Config] = []
+
+    def fake_login(config: Config, *, manual: bool) -> Path:
+        used.append(config)
+        return tmp_path / "token.json"
+
+    monkeypatch.setattr(sop.cli, "login", fake_login)
+
+    assert run(["login"]) == 0
+    assert used[0].uses_shared_app
+
+
 def test_flags_override_settings_and_the_screen_decides_the_fetch(
     monkeypatch: pytest.MonkeyPatch, service: FakeService, tmp_path: Path
 ) -> None:

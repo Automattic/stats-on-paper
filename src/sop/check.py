@@ -12,7 +12,7 @@ from sop.auth import (
     load_token_payload,
     token_matches_site,
 )
-from sop.config import Config
+from sop.config import Config, app_refusal
 from sop.schedule import ScheduleState
 from sop.service import source_url_refusal
 from sop.trmnl import TRMNL_PANELS
@@ -70,20 +70,19 @@ def _site(config: Config) -> Step:
 
 
 def _app(config: Config, *, logged_in: bool) -> Step:
-    if config.client_id and config.client_secret:
-        return Step(
-            "WordPress.com app", True, "WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET are set"
-        )
-    if logged_in:
+    if refusal := app_refusal(config):
         # Only `sop login` uses the app; a push needs just the saved login.
-        return Step("WordPress.com app", True, "not needed while the saved login works")
-    return Step(
-        "WordPress.com app",
-        False,
-        "Create an app at https://developer.wordpress.com/apps/new with the "
-        f"redirect URL {config.redirect_uri}, then put its Client ID and Client "
-        "Secret in .env as WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET.",
-    )
+        return Step("WordPress.com app", False, refusal, required=not logged_in)
+    if config.uses_shared_app:
+        detail = "Stats on Paper's shared app"
+    elif config.client_secret:
+        detail = "your own: WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET are set"
+    else:
+        detail = (
+            "your own: WPCOM_CLIENT_ID is set with no secret, as a Native app "
+            "needs; a Web app also needs WPCOM_CLIENT_SECRET"
+        )
+    return Step("WordPress.com app", True, detail)
 
 
 def _login(config: Config) -> Step:

@@ -11,7 +11,7 @@ import sop.cli
 from sop.auth import AuthError, save_token
 from sop.check import Step, push_setup
 from sop.cli import run
-from sop.config import Config, ConfigError
+from sop.config import SHARED_CLIENT_ID, Config, ConfigError
 from sop.files import write_private_json
 from sop.schedule import ScheduleState
 from sop.service import build_service
@@ -26,7 +26,7 @@ UNSCHEDULED = ScheduleState(
 
 def _blank(tmp_path: Path) -> Config:
     return Config(
-        client_id=None,
+        client_id=SHARED_CLIENT_ID,
         client_secret=None,
         site=None,
         redirect_uri="http://localhost:7670/callback",
@@ -66,27 +66,39 @@ def _steps(config: Config, schedule: ScheduleState = SCHEDULE) -> dict[str, Step
 def test_a_fresh_install_lists_each_step_and_how_to_do_it(tmp_path: Path) -> None:
     steps = _steps(_blank(tmp_path), UNSCHEDULED)
 
-    assert [name for name, step in steps.items() if step.done] == ["Screen"]
-    app = steps["WordPress.com app"].detail
-    assert "http://localhost:7670/callback" in app, "the exact URL to register"
+    done = [name for name, step in steps.items() if step.done]
+    assert done == ["WordPress.com app", "Screen"], "the shared app logs in"
     assert "sop login" in steps["WordPress.com login"].detail
     assert "Webhook Image" in steps["TRMNL plugin"].detail
     assert "trmnl-bwry" in steps["TRMNL model"].detail
     assert steps["Schedule"].required, "the screen never changes without it"
 
 
-def test_a_finished_install_is_ready_without_the_app(tmp_path: Path) -> None:
-    """`sop push` reads only the saved login, never the app's ID and secret."""
-    config = replace(_complete(tmp_path), client_id=None, client_secret=None)
+def test_check_names_the_app_and_a_push_never_needs_it(tmp_path: Path) -> None:
+    """`sop push` reads only the saved login. A secret left beside the shared
+    app's ID stops `sop login`, so it blocks only while there is no login."""
+    own = _complete(tmp_path)
+    shared = replace(own, client_id=SHARED_CLIENT_ID, client_secret=None)
+    leftover = replace(shared, client_secret=SECRET)
 
-    steps = _steps(config)
+    for config in (own, shared):
+        assert all(step.done for step in _steps(config).values())
+    assert "TRMNL OG (B/W/R/Y)" in _steps(own)["TRMNL model"].detail
+    assert "shared" in _steps(shared)["WordPress.com app"].detail
+    detail = _steps(own)["WordPress.com app"].detail
+    assert "WPCOM_CLIENT_SECRET" in detail and SECRET not in detail
+    native = _steps(replace(own, client_secret=None))["WordPress.com app"]
+    assert "a Web app also needs WPCOM_CLIENT_SECRET" in native.detail
 
-    assert all(step.done for step in steps.values()), steps
-    assert "TRMNL OG (B/W/R/Y)" in steps["TRMNL model"].detail
+    refused = _steps(leftover)["WordPress.com app"]
+    assert not refused.done and not refused.required
+    assert "WPCOM_CLIENT_SECRET" in refused.detail and SECRET not in refused.detail
+    leftover.token_path.unlink()
+    assert _steps(leftover)["WordPress.com app"].required
 
 
 def test_a_token_that_cannot_push_is_not_a_login(tmp_path: Path) -> None:
-    config = replace(_complete(tmp_path), client_id=None, client_secret=None)
+    config = _complete(tmp_path)
 
     other_site = _steps(replace(config, site="other.example"))["WordPress.com login"]
     assert not other_site.done and "other.example" in other_site.detail
@@ -100,9 +112,7 @@ def test_a_token_that_cannot_push_is_not_a_login(tmp_path: Path) -> None:
     write_private_json(
         config.token_path, {"blog_id": 1, "verified_site": "example.com"}
     )
-    steps = _steps(config)
-    assert not steps["WordPress.com login"].done
-    assert not steps["WordPress.com app"].done, "the app is needed to log in again"
+    assert not _steps(config)["WordPress.com login"].done
     with pytest.raises(AuthError, match="access_token"):
         build_service(config)
 
