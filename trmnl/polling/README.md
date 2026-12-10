@@ -40,11 +40,12 @@ draws the screen instead of `sop`'s renderer.
 4. In the plugin, choose **Configure OAuth Settings**, paste the app's
    **Client ID** and **Client Secret**, and choose **Save** in that panel and
    then **Save** on the page.
-5. Set **Site address** to your site, such as `example.com`, and save.
-6. Choose **Connect with OAuth**, at the top of the right-hand column. On
-   WordPress.com, pick the same site and approve. The preview shows your
-   stats once TRMNL has fetched them; **Click here** under **Refresh now**
-   fetches them at once.
+5. Choose **Connect with OAuth**, at the top of the right-hand column. On
+   WordPress.com, pick your site and approve.
+6. Set **Site address** to the same site, such as `example.com`, and choose
+   **Save**. TRMNL fetches the stats when you save, not when you connect, so
+   if you saved an address before connecting, save again. The preview then
+   shows your stats.
 7. Open **Playlists** and check that the plugin is a full-screen item of its
    own, not part of a mashup.
 

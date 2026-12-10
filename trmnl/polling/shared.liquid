@@ -139,11 +139,12 @@ chart in its own element.
   {%- endif %}
   {%- comment -%}
   WordPress.com answers "unauthorized" both before anyone connects and when
-  the connection is for another site; connecting again fixes both.
+  the connection is for another site; connecting again fixes both. TRMNL
+  fetches again when the settings are saved, not when a connection is made.
   {%- endcomment %}
   <span class="description">
     {%- if site == nil or site == blank -%}Add your site's address in this plugin's settings.
-    {%- elsif error == "unauthorized" -%}Connect WordPress.com in this plugin's settings and choose {{ site }}.
+    {%- elsif error == "unauthorized" -%}Connect WordPress.com in this plugin's settings, pick {{ site }}, then choose Save.
     {%- elsif error == "unknown_blog" -%}WordPress.com has no site at {{ site }}. Check the site address in this plugin's settings.
     {%- elsif error == "invalid_token" or error == "authorization_required" -%}Connect WordPress.com again in this plugin's settings.
     {%- else -%}Check the site address and the WordPress.com connection in this plugin's settings.
