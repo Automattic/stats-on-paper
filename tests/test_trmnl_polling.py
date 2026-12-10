@@ -238,19 +238,32 @@ def test_the_chart_keeps_room_for_its_axis_labels(variables: dict[str, Any]) -> 
     assert all(re.fullmatch(r"px\([1-9]\d*\)", side) for side in others)
 
 
-def test_the_title_bar_is_the_only_footer(variables: dict[str, Any]) -> None:
-    """TRMNL's title bar closes every layout; no rule of our own sits above it."""
-    for layout in LAYOUTS:
-        parser = _Elements()
-        parser.feed(_render(variables, layout))
-        parser.close()
+@pytest.mark.parametrize(
+    ("layout", "last"),
+    [
+        # The chart's box stretches to the height the layout leaves it.
+        ("full", "stretch-y"),
+        ("half_horizontal", "stretch-y"),
+        ("half_vertical", "stretch-y"),
+        ("quadrant", "value"),
+    ],
+)
+def test_the_title_bar_is_the_only_footer(
+    variables: dict[str, Any], layout: str, last: str
+) -> None:
+    """TRMNL's title bar closes every layout: what the layout shows, the chart
+    or else today's numbers, ends right above it, with no rule of our own
+    between."""
+    parser = _Elements()
+    parser.feed(_render(variables, layout))
+    parser.close()
+    inside = [
+        classes
+        for classes, ancestors in parser.elements
+        if any("layout" in outer for outer in ancestors)
+    ]
 
-        assert not [
-            name
-            for classes, _ in parser.elements
-            for name in classes
-            if name.startswith("bg--")
-        ]
+    assert last in inside[-1]
 
 
 @pytest.mark.parametrize("layout", ["half_horizontal", "half_vertical"])
