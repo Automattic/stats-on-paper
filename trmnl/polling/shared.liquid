@@ -20,6 +20,14 @@ UTC offset. The footer's time is when TRMNL fetched them, on the site's clock.
 {%- assign views = today[views_at] -%}
 {%- assign visitors = today[visitors_at] -%}
 {%- comment -%}
+A tall half or quarter of a TRMNL OG is 400 pixels wide, too narrow for
+five digits of views beside visitors at value--large. From ten thousand
+views, which visitors never exceed, both take TRMNL's default size on an OG
+and keep value--large on a large screen, whose column has room for it.
+{%- endcomment -%}
+{%- assign narrow_size = "value--large" -%}
+{%- if views >= 10000 -%}{%- assign narrow_size = "lg:value--large" -%}{%- endif -%}
+{%- comment -%}
 The site's clock: summary.utc_offset is "+HH:MM", and data_fetched_utc is a
 Unix time, so the arithmetic below needs no time zone support from Liquid.
 {%- endcomment -%}

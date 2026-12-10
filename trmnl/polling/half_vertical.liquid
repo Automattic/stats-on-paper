@@ -1,7 +1,7 @@
 {%- comment -%}
 Half of a mashup, down the screen: today's numbers above 30 days of daily
 views, since a narrow column has no room to set them side by side.
-shared.liquid assigns the variables.
+shared.liquid assigns the variables, among them the numbers' size.
 {%- endcomment -%}
 {%- if stats -%}
 <div class="layout layout--col layout--stretch-x gap--small">
@@ -9,11 +9,11 @@ shared.liquid assigns the variables.
   <div class="grid grid--cols-2 portrait:grid--cols-1">
     <div class="flex flex--col flex--left">
       <span class="label">VIEWS</span>
-      <span class="value value--large value--tnums text--bold">{{ views | number_with_delimiter }}</span>
+      <span class="value {{ narrow_size }} value--tnums text--bold">{{ views | number_with_delimiter }}</span>
     </div>
     <div class="flex flex--col flex--right portrait:flex--left">
       <span class="label">VISITORS</span>
-      <span class="value value--large value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
+      <span class="value {{ narrow_size }} value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
     </div>
   </div>
   <span class="label">LAST {{ visits.data.size }} DAYS · DAILY VIEWS</span>

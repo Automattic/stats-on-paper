@@ -219,6 +219,34 @@ def test_beside_stacked_numbers_the_chart_takes_the_width(
     assert not any(keeps in outer for outer in charts[0])
 
 
+@pytest.mark.parametrize("layout", ["half_vertical", "quadrant"])
+@pytest.mark.parametrize(
+    ("today", "size"),
+    [
+        (["2026-07-27", 9999, 9999], "value--large"),
+        (["2026-07-27", 12480, 3912], "lg:value--large"),
+    ],
+)
+def test_a_narrow_column_sets_five_digits_a_size_down(
+    variables: dict[str, Any], layout: str, today: list[Any], size: str
+) -> None:
+    """A tall half or quarter of a TRMNL OG lying sideways is 400 pixels
+    wide, and five digits of views beside four of visitors overlap there at
+    the larger size. From ten thousand views, which visitors never exceed,
+    both numbers drop to TRMNL's default size on an OG and keep the larger
+    one on a large screen, whose column has room for it."""
+    variables["IDX_0"]["data"][-1] = today
+    parser = _Elements()
+    parser.feed(_render(variables, layout))
+    parser.close()
+    values = [set(classes) for classes, _ in parser.elements if "value" in classes]
+
+    assert len(values) == 2
+    assert all(
+        classes & {"value--large", "lg:value--large"} == {size} for classes in values
+    )
+
+
 def test_the_chart_keeps_room_for_its_axis_labels(variables: dict[str, Any]) -> None:
     """Highcharts centres the top y-axis label on the top gridline, and the
     chart's box clips whatever reaches past it. So the chart keeps a label's
