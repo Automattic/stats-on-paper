@@ -4,15 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "stats-on-paper"
-version = "0.1.0"
+version = "0.2.0"
 description = "Put your WordPress.com or Jetpack site's stats on Waveshare, Inky, and TRMNL e-ink displays."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "GPL-2.0-or-later"
+# The code is GPL; the bundled Inter fonts are OFL. COPYRIGHT.md covers the
+# product marks.
+license = "GPL-2.0-or-later AND OFL-1.1"
+license-files = ["LICENSE", "COPYRIGHT.md", "assets/fonts/OFL.txt"]
 authors = [{ name = "Automattic" }]
 classifiers = [
   "Development Status :: 3 - Alpha",
-  "License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",

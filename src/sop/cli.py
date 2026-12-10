@@ -100,6 +100,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "schedule" and args.remove:
+        # Before .env is read: a typo there must not keep the schedule running.
+        print(remove_schedule(this_host()))
+        return 0
     config = load_config()
 
     if args.command == "login":
@@ -112,9 +116,6 @@ def run(argv: Sequence[str] | None = None) -> int:
         return _print_check(config)
 
     if args.command == "schedule":
-        if args.remove:
-            print(remove_schedule(this_host()))
-            return 0
         # A push that cannot work would only fill push.log with errors.
         _check_push_settings(config, config.panel)
         print(install_schedule(Path.cwd(), this_host(), every=args.every))

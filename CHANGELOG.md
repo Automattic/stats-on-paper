@@ -6,6 +6,8 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Added
 
 - `sop push` draws the screen for your TRMNL model and uploads it to TRMNL's
@@ -15,7 +17,9 @@ All notable changes to this project are recorded here. The format follows
 - `sop schedule` has the computer run `sop push` every 3 hours, or every 1,
   2, 4, 6, or 12 with `--every`: a launchd job on macOS, which also pushes
   when the Mac wakes after sleeping through a push, or a crontab line on
-  Linux. `--remove` stops it.
+  Linux. `--remove` stops it, even when a setting in `.env` is wrong. On
+  Linux it changes only the crontab line it wrote, and leaves a crontab it
+  cannot read untouched.
 - `sop check` lists what a TRMNL setup still needs without printing a
   secret, and `AGENTS.md` is a runbook for an AI agent doing that setup with
   someone.
@@ -48,6 +52,8 @@ All notable changes to this project are recorded here. The format follows
   of the `sop serve` being read from, `sop` stops and names what to change
   instead of showing old numbers.
 - On a Raspberry Pi, only 64-bit Raspberry Pi OS is supported.
+- The package's licence is `GPL-2.0-or-later AND OFL-1.1`, for the bundled
+  Inter fonts, and the wheel carries `COPYRIGHT.md` and the fonts' licence.
 
 ### Removed
 
@@ -73,7 +79,9 @@ All notable changes to this project are recorded here. The format follows
   locked.
 - The install steps create `.env` readable only by you. On an existing
   install, run `chmod 600 .env`.
-- `sop serve` never starts Flask's debugger or reloader.
+- `sop serve` never starts Flask's debugger or reloader. Without
+  `SOP_SERVE_TOKEN`, it answers only requests addressed to localhost, so a
+  web page cannot read the stats by pointing its own name at this computer.
 - Errors give WordPress.com's short error code, never the response body.
 - With `SOP_SERVE_TOKEN` set, a `sop` reading from another `sop serve`
   refuses an `http://` address outside this network.
@@ -96,5 +104,6 @@ First public release.
 
 The Inky and Waveshare adapters had not been run against physical panels.
 
-[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Automattic/stats-on-paper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Automattic/stats-on-paper/releases/tag/v0.1.0

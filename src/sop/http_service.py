@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import re
 from hashlib import sha256
 from io import BytesIO
 from typing import cast
@@ -26,6 +27,8 @@ from sop.service import (
 )
 
 LOGGER = logging.getLogger(__name__)
+# The Host a browser on this computer sends to a tokenless `sop serve`.
+THIS_COMPUTER = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", re.IGNORECASE)
 
 
 def create_app(
@@ -85,6 +88,17 @@ def create_app(
             if hmac.compare_digest(supplied, expected):
                 return None
             return jsonify({"error": "unauthorized"}), 401
+
+    else:
+
+        @app.before_request
+        def require_this_computer() -> tuple[Response, int] | None:
+            # The CLI binds a tokenless server to localhost, but a web page can
+            # point its own name at 127.0.0.1 (DNS rebinding) and read the
+            # stats. Its requests still carry its own name.
+            if THIS_COMPUTER.fullmatch(request.host):
+                return None
+            return jsonify({"error": "unknown_host"}), 400
 
     def conditional(response: Response, snapshot: StatsSnapshot) -> Response:
         response.direct_passthrough = False

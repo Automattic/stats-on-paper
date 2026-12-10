@@ -156,7 +156,8 @@ at `http://127.0.0.1:5000`. `panel` defaults to `trmnl`, and `&view=` picks
 the screen, `SOP_VIEW` by default; the store screen needs
 `SOP_VIEW=commerce` on the server. `--host` and `--port` change the address.
 `SOP_SERVE_TOKEN` makes both routes require a bearer token; without it, the
-server listens only on localhost. It is Flask's development server: put
+server listens only on localhost and answers only requests addressed to it.
+It is Flask's development server: put
 an HTTPS proxy in front of it before anything on the internet can reach it,
 and set `SOP_SERVE_TOKEN` then too, since the proxy reaches it on localhost.
 

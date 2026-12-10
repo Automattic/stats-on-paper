@@ -29,7 +29,9 @@ TRMNL_SCREENS = {
 
 def bwry_ink(red: int, green: int, blue: int) -> str:
     """The colour reduction in TRMNL's B/W/R/Y firmware (GetBWYRPixel), as
-    the firmware's simulator in usetrmnl/trmnl-firmware mirrors it."""
+    the firmware's simulator in usetrmnl/trmnl-firmware mirrors it. Restated
+    from that GPL-3.0 project's src/color_reduce.cpp, so the tests can see
+    each ink as the device does."""
     gray = (blue + red + green * 2) >> 2
     if red > blue or green > blue:
         if gray < 90 and red < 80 and green < 80:

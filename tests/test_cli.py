@@ -326,3 +326,22 @@ def test_schedule_installs_for_this_folder_only_once_push_can_work(
     assert capsys.readouterr().out == "Scheduled.\nScheduled.\nRemoved.\n"
     with pytest.raises(SystemExit):
         run(["schedule", "--every", "5"])
+
+
+def test_a_broken_setting_never_keeps_the_schedule_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Removing the schedule needs no setting, so a typo in .env, the likely
+    reason push.log fills with errors, cannot stop it being removed."""
+    monkeypatch.setenv("SOP_SERIES_DAYS", "thirty")
+    host = SimpleNamespace(system="Linux")
+    monkeypatch.setattr(sop.cli, "this_host", lambda: host)
+    removed: list[object] = []
+    monkeypatch.setattr(
+        sop.cli, "remove_schedule", lambda given: removed.append(given) or "Removed."
+    )
+
+    assert run(["schedule", "--remove"]) == 0
+    assert removed == [host]
+    with pytest.raises(ConfigError, match="SOP_SERIES_DAYS"):
+        run(["schedule"])
