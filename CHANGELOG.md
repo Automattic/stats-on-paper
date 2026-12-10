@@ -160,6 +160,8 @@ All notable changes to this project are recorded here. The format follows
   proxy's 200 page no longer counts as delivered.
 - Two sites whose names differ only in accents, such as café.example and
   cafè.example, no longer share a snapshot cache or a token file.
+- On the 250×122 panel, a long provider name from another `sop serve` is
+  shortened to fit beside the footer's time instead of printing over it.
 - Daily sales bars keep a pixel between days whenever a day is two pixels
   wide, so a long `SOP_SERIES_DAYS` no longer draws a solid block.
 - The sales over the days drawn, on the 1872×1404 store screen, are added

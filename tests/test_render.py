@@ -997,6 +997,41 @@ def test_the_store_views_lower_row_keeps_the_traffic_beside_the_store(
     assert "$2" in drawn, drawn
 
 
+def test_a_long_provider_name_never_runs_into_the_compact_footer_time(
+    snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another sop serve may name any provider, up to 18 characters. On the
+    250x122 panel the time, its date and offset now fill half the footer, so
+    the name gives way to them rather than printing over them."""
+    boxes: dict[str, tuple[float, float]] = {}
+    real_text = ImageDraw.ImageDraw.text
+
+    def recording(
+        self: ImageDraw.ImageDraw,
+        xy: tuple[float, float],
+        text: str,
+        *args: object,
+        **kwargs: object,
+    ) -> None:
+        left, _, right, _ = self.textbbox(xy, text, font=kwargs.get("font"))  # type: ignore[arg-type]
+        boxes[text] = (left, right)
+        real_text(self, xy, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
+    # 23:59 at UTC+12:45, the widest time the footer prints.
+    late = replace(
+        snapshot,
+        source="W" * 18,
+        fetched_at=datetime(2026, 7, 27, 11, 14, 56, tzinfo=UTC),
+        utc_offset=timedelta(hours=12, minutes=45),
+    )
+    render(late, PROFILES["waveshare-2in13"], view="stats", now=late.fetched_at)
+
+    time_left = boxes["27 Jul 23:59 UTC+12:45"][0]
+    name = next(text for text in boxes if text.startswith("WW"))
+    assert boxes[name][1] < time_left, (name, boxes[name], time_left)
+
+
 def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) -> None:
     """Branding, colours, and the detail rail read the provider from one list,
     so a source the logo calls Jetpack never gets another provider's rail."""

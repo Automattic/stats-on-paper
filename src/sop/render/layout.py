@@ -240,9 +240,14 @@ def _draw_compact_chrome(
     if logo is not None:
         image.paste(logo, (brand_x, footer_top + 2), logo)
         brand_x += logo.width + 4
+    updated = updated_label(snapshot, age_seconds, compact=True)
+    updated_font = footer_font if age_seconds > AGED_AFTER_SECONDS else time_font
+    # The time, with its date and offset, comes first; the provider's name
+    # gives way to it.
+    name_room = right - text_width(draw, updated, updated_font) - 6 - brand_x
     draw.text(
         (brand_x, footer_top + 7),
-        source_label(snapshot.source),
+        fit_middle_text(draw, source_label(snapshot.source), footer_font, name_room),
         fill=colors.ink,
         font=footer_font,
     )
@@ -250,8 +255,8 @@ def _draw_compact_chrome(
         draw,
         right,
         footer_top + 7,
-        updated_label(snapshot, age_seconds, compact=True),
-        font=footer_font if age_seconds > AGED_AFTER_SECONDS else time_font,
+        updated,
+        font=updated_font,
         fill=colors.alert if age_seconds > AGED_AFTER_SECONDS else colors.muted,
     )
 
