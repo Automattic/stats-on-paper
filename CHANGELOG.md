@@ -216,6 +216,10 @@ All notable changes to this project are recorded here. The format follows
   included. One with a user name or password is refused without printing
   it. `sop push` now names `SOP_SOURCE_URL`
   for the first instead of failing to connect.
+- `sop display` puts the panel to sleep even when the refresh fails or is
+  interrupted with Ctrl+C. When a Waveshare panel cannot take the sleep
+  command, its power is switched off instead. A panel that does not go to
+  sleep after a good refresh is reported as that, not as a failed refresh.
 
 ### Security
 

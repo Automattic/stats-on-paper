@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import logging
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -409,6 +410,101 @@ def test_a_failed_panel_refresh_fails_the_run(
     with caplog.at_level(logging.ERROR):
         assert run(["display", "--panel", "impression-7in3"]) == 1
     assert "Panel refresh failed" in caplog.text
+
+
+def _display_with(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: object,
+    show: Callable[[object], None],
+    sleep: Callable[[], None],
+) -> None:
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("SOP_VIEW", raising=False)
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=lambda max_age: snapshot),
+    )
+    panel = SimpleNamespace(show=show, sleep=sleep)
+    monkeypatch.setattr(sop.cli, "open_panel", lambda name: panel)
+
+
+def test_a_failed_panel_refresh_still_puts_the_panel_to_sleep(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    """Waveshare warns that a panel left powered between refreshes can be
+    damaged, so a refresh that fails halfway must not skip the sleep."""
+    slept: list[bool] = []
+
+    def broken(image: object) -> None:
+        raise OSError("SPI bus busy")
+
+    _display_with(monkeypatch, snapshot, broken, lambda: slept.append(True))
+
+    assert run(["display", "--panel", "waveshare-4in26"]) == 1
+    assert slept == [True]
+
+
+@pytest.mark.parametrize("interruption", [KeyboardInterrupt, SystemExit])
+def test_an_interrupted_refresh_still_puts_the_panel_to_sleep(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: object,
+    interruption: type[BaseException],
+) -> None:
+    """Ctrl+C or a SystemExit must not skip the sleep either, and still ends
+    the run."""
+    slept: list[bool] = []
+
+    def interrupted(image: object) -> None:
+        raise interruption
+
+    _display_with(monkeypatch, snapshot, interrupted, lambda: slept.append(True))
+
+    with pytest.raises(interruption):
+        run(["display", "--panel", "waveshare-4in26"])
+    assert slept == [True]
+
+
+def test_a_panel_that_does_not_go_to_sleep_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The new frame is up, so the log says the sleep failed, not the
+    refresh, and cron and systemd still hear that the panel may be left
+    powered."""
+    shown: list[bool] = []
+
+    def stuck() -> None:
+        raise OSError("SPI write failed")
+
+    _display_with(monkeypatch, snapshot, lambda image: shown.append(True), stuck)
+
+    with caplog.at_level(logging.ERROR):
+        assert run(["display", "--panel", "waveshare-4in26"]) == 1
+    assert shown == [True]
+    assert "did not go to sleep" in caplog.text
+    assert "Panel refresh failed" not in caplog.text
+
+
+def test_a_failed_refresh_and_a_failed_sleep_are_both_logged(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(image: object) -> None:
+        raise OSError("SPI bus busy")
+
+    def stuck() -> None:
+        raise OSError("SPI write failed")
+
+    _display_with(monkeypatch, snapshot, broken, stuck)
+
+    with caplog.at_level(logging.ERROR):
+        assert run(["display", "--panel", "waveshare-4in26"]) == 1
+    assert "Panel refresh failed" in caplog.text
+    assert "did not go to sleep" in caplog.text
 
 
 def test_a_scheduled_push_waits_for_the_network_before_fetching(

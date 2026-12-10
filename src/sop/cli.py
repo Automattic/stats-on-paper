@@ -195,15 +195,23 @@ def run(argv: Sequence[str] | None = None) -> int:
     if args.command == "display":
         assert image is not None
         panel_device = open_panel(str(panel))
+        status = 0
         try:
             panel_device.show(image)
-            panel_device.sleep()
         except Exception:
             LOGGER.exception(
                 "Panel refresh failed; leaving the previous e-ink frame untouched."
             )
-            return 1
-        return 0
+            status = 1
+        finally:
+            # Waveshare warns that a panel left powered between refreshes can
+            # be damaged, so it goes to sleep whether or not the refresh worked.
+            try:
+                panel_device.sleep()
+            except Exception:
+                LOGGER.exception("The panel did not go to sleep.")
+                status = 1
+        return status
 
     if args.command == "serve":
         if not config.serve_token and args.host not in {
