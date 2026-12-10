@@ -32,8 +32,6 @@ class AuthError(RuntimeError):
 
 
 def load_token_payload(path: Path) -> dict[str, Any]:
-    """Read the private token file as a JSON object."""
-
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
@@ -45,23 +43,7 @@ def load_token_payload(path: Path) -> dict[str, Any]:
     return payload
 
 
-def saved_token_path(config: Config) -> Path:
-    """The token file to read: the site's own, else the shared file.
-
-    A site that has never logged in with its own file reads the shared one.
-    If that token is for another site, the usual mismatch error asks for
-    `sop login`, which then writes the site's own file.
-    """
-
-    shared = config.shared_token_path
-    if config.token_path.exists() or shared is None or not shared.exists():
-        return config.token_path
-    return shared
-
-
 def load_access_token(path: Path) -> str:
-    """Read the access token from the private token file."""
-
     payload = load_token_payload(path)
     token = payload.get("access_token")
     if not isinstance(token, str) or not token:
@@ -70,7 +52,7 @@ def load_access_token(path: Path) -> str:
 
 
 def save_token(payload: Mapping[str, Any], path: Path) -> None:
-    """Atomically write a token file with mode ``0600``."""
+    """Write the token file, readable only by its owner."""
 
     token = payload.get("access_token")
     if not isinstance(token, str) or not token:
@@ -88,23 +70,23 @@ def save_token(payload: Mapping[str, Any], path: Path) -> None:
     }
     safe_payload = {key: payload[key] for key in allowed if key in payload}
 
-    # A folder that already exists keeps its permissions: it may be shared,
-    # such as the home folder, and the file's own 0600 is what protects it.
+    # An existing folder, such as the home folder, keeps its permissions: the
+    # file's own 0600 protects the token.
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_private_json(path, safe_payload, sort_keys=True)
 
 
 def token_matches_site(payload: Mapping[str, Any], site: str) -> bool:
-    """Whether a token payload grants the configured site.
+    """Whether a token grants the site.
 
-    The authorization screen's `blog` parameter is a request, not a
-    guarantee: the user can approve a different blog, and the token response
-    names the blog that was actually granted. Matches on the numeric blog id
-    or the blog URL hostname; a mapped custom domain can make the hostname
-    comparison fail for the right blog, so callers must name the granted
-    blog in their error message.
+    The approval page lets the person pick another site than the one asked
+    for, and the token names the one granted. A mapped custom domain hides
+    the right site behind its wordpress.com address; `sop login` then asks
+    the API and records the answer as `verified_site`.
     """
 
+    if payload.get("verified_site") == site:
+        return True
     expected = site.strip().lower()
     if expected.isdigit() and str(payload.get("blog_id")) == expected:
         return True
@@ -117,20 +99,18 @@ def token_matches_site(payload: Mapping[str, Any], site: str) -> bool:
 
 
 def granted_blog(payload: Mapping[str, Any]) -> str:
-    """Name the blog a token payload was granted for, for error messages."""
+    """The site a token was granted for, for error messages."""
 
     blog = payload.get("blog_url") or payload.get("blog_id")
     return str(blog) if blog else "an unknown blog"
 
 
 def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str:
-    """Build the authorization URL for the configured scope.
+    """Build the authorization URL for one site.
 
-    `stats` requests a least-privilege single-site token and names the blog.
-    `site` requests no scope, which WordPress.com answers with full access to
-    the one site picked, and names the blog: its orders endpoint refuses a
-    stats token. `global` requests one token covering every site the account
-    can access, so no blog is named.
+    `stats` asks for that site's stats alone. `site` asks for no scope, which
+    WordPress.com answers with full access to the site: its orders endpoint
+    refuses a stats token.
     """
 
     if not config.client_id:
@@ -141,24 +121,17 @@ def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str
         "response_type": "code",
         "state": state,
     }
-    if config.oauth_scope != "site":
-        query["scope"] = config.oauth_scope
-    if config.oauth_scope != "global":
-        if not config.site:
-            raise AuthError(
-                f"OAuth login requires WPCOM_SITE for a {config.oauth_scope} token."
-            )
-        query["blog"] = config.site
+    if config.oauth_scope == "stats":
+        query["scope"] = "stats"
+    if not config.site:
+        raise AuthError("OAuth login requires WPCOM_SITE.")
+    query["blog"] = config.site
     return f"{AUTHORIZE_URL}?{urlencode(query)}"
 
 
 def can_read_stats(payload: Mapping[str, Any], site: str) -> bool:
-    """Ask WordPress.com whether a token can read a site's stats.
-
-    A mapped custom domain makes the token's `blog_url` report the internal
-    ``*.wordpress.com`` address, so a textual comparison can reject a correct
-    grant. The API resolves domain aliases itself; its answer is the truth.
-    """
+    """Ask WordPress.com whether a token can read a site's stats: the API
+    resolves mapped domains that `token_matches_site` cannot."""
 
     token = payload.get("access_token")
     if not isinstance(token, str) or not token:
@@ -298,12 +271,9 @@ class _CallbackHandler(BaseHTTPRequestHandler):
 
 
 def _site_choice(config: Config) -> str:
-    """Say which site to choose on WordPress.com's approval page.
-
-    The page starts on the account's first site, whichever site the address
-    names, and its site list has no search box. A global login names no site.
-    """
-    if config.oauth_scope == "global" or not config.site:
+    """The approval page starts on the account's first site, whichever site
+    the address names, and its site list has no search box."""
+    if not config.site:
         return ""
     return (
         f"Choose {config.site} before you approve: WordPress.com may start on "
@@ -359,16 +329,13 @@ def login(config: Config, *, manual: bool) -> Path:
 
     code = _code_from_redirect(redirect_url, state)
     payload = exchange_code(config, code=code, redirect_uri=redirect_uri)
-    if config.oauth_scope != "global" and config.site:
-        if not token_matches_site(payload, config.site) and not can_read_stats(
-            payload, config.site
-        ):
-            raise AuthError(
-                f"The granted token (blog: {granted_blog(payload)}) cannot read "
-                f"stats for {config.site}, so it was not saved. Select "
-                f"{config.site} on the authorization screen, or confirm your "
-                "account can view its stats."
-            )
-        payload = {**payload, "verified_site": config.site}
+    site = config.site or ""
+    if not token_matches_site(payload, site) and not can_read_stats(payload, site):
+        raise AuthError(
+            f"The granted token (blog: {granted_blog(payload)}) cannot read "
+            f"stats for {site}, so it was not saved. Select {site} on the "
+            "authorization screen, or confirm your account can view its stats."
+        )
+    payload = {**payload, "verified_site": site}
     save_token(payload, config.token_path)
     return config.token_path

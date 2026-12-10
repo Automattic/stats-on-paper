@@ -1,14 +1,13 @@
-"""Native-size render targets and their physical panel palettes."""
+"""Native-size render targets, their physical palettes, and the layout's inks."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from sop.render.format import provider
 
-# Layout inks. Panel palettes are the physical colours a panel can show; these
-# are the colours the layout asks for, and quantization snaps one to the other.
+# The colours the layout asks for; quantization snaps them to a panel's own.
 BACKGROUND = (255, 255, 255)
 INK = (17, 17, 17)
 BLACK = (0, 0, 0)
@@ -21,10 +20,9 @@ PARSELY_GREEN = (89, 170, 71)
 
 PaletteKind = Literal["mono", "four-color", "spectra", "grayscale"]
 
-COMPACT_SIZE = (250, 122)
-INKY_4_SIZE = (600, 400)
-LANDSCAPE_SIZE = (800, 480)
-LARGE_SIZE = (1872, 1404)
+MONO = ((255, 255, 255), (0, 0, 0))
+FOUR_COLOR = ((255, 255, 255), (0, 0, 0), RED, YELLOW)
+SPECTRA_6 = ((0, 0, 0), (255, 255, 255), RED, YELLOW, BLUE, (48, 135, 74))
 
 
 @dataclass(frozen=True)
@@ -49,103 +47,32 @@ class PanelProfile:
 
 
 PROFILES: dict[str, PanelProfile] = {
-    "waveshare-2in13": PanelProfile(
-        name="waveshare-2in13",
-        size=COMPACT_SIZE,
-        colors=((255, 255, 255), (0, 0, 0)),
-        output_mode="1",
-    ),
-    "waveshare-2in13-four-color": PanelProfile(
-        name="waveshare-2in13-four-color",
-        size=COMPACT_SIZE,
-        colors=(
-            (255, 255, 255),
-            (0, 0, 0),
-            (220, 38, 38),
-            (245, 196, 0),
+    profile.name: profile
+    for profile in (
+        PanelProfile("waveshare-2in13", (250, 122), MONO, "1"),
+        PanelProfile("waveshare-2in13-four-color", (250, 122), FOUR_COLOR, "P"),
+        PanelProfile("impression-4in0", (600, 400), SPECTRA_6, "P"),
+        PanelProfile("waveshare-4in26", (800, 480), MONO, "1"),
+        PanelProfile("waveshare-4in26-four-color", (800, 480), FOUR_COLOR, "P"),
+        PanelProfile("impression-7in3", (800, 480), SPECTRA_6, "P"),
+        PanelProfile(
+            "waveshare-10in3",
+            (1872, 1404),
+            ((0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)),
+            "P",
         ),
-        output_mode="P",
-    ),
-    "impression-4in0": PanelProfile(
-        name="impression-4in0",
-        size=INKY_4_SIZE,
-        colors=(
-            (0, 0, 0),
-            (255, 255, 255),
-            (220, 38, 38),
-            (245, 196, 0),
-            (35, 82, 170),
-            (48, 135, 74),
+        PanelProfile("trmnl", (800, 480), MONO, "1"),
+        # The four-colour OG's firmware maps each pixel to an ink itself, and
+        # these four land on white, black, red, and yellow there.
+        PanelProfile("trmnl-bwry", (800, 480), FOUR_COLOR, "P"),
+        # Sixteen greys, so anti-aliased text keeps its smooth edges.
+        PanelProfile(
+            "trmnl-x",
+            (1872, 1404),
+            tuple((level, level, level) for level in range(0, 256, 17)),
+            "P",
         ),
-        output_mode="P",
-    ),
-    "waveshare-4in26": PanelProfile(
-        name="waveshare-4in26",
-        size=LANDSCAPE_SIZE,
-        colors=((255, 255, 255), (0, 0, 0)),
-        output_mode="1",
-    ),
-    "waveshare-4in26-four-color": PanelProfile(
-        name="waveshare-4in26-four-color",
-        size=LANDSCAPE_SIZE,
-        colors=(
-            (255, 255, 255),
-            (0, 0, 0),
-            (220, 38, 38),
-            (245, 196, 0),
-        ),
-        output_mode="P",
-    ),
-    "impression-7in3": PanelProfile(
-        name="impression-7in3",
-        size=LANDSCAPE_SIZE,
-        colors=(
-            (0, 0, 0),
-            (255, 255, 255),
-            (220, 38, 38),
-            (245, 196, 0),
-            (35, 82, 170),
-            (48, 135, 74),
-        ),
-        output_mode="P",
-    ),
-    "waveshare-10in3": PanelProfile(
-        name="waveshare-10in3",
-        size=LARGE_SIZE,
-        colors=(
-            (0, 0, 0),
-            (85, 85, 85),
-            (170, 170, 170),
-            (255, 255, 255),
-        ),
-        output_mode="P",
-    ),
-    "trmnl": PanelProfile(
-        name="trmnl",
-        size=LANDSCAPE_SIZE,
-        colors=((255, 255, 255), (0, 0, 0)),
-        output_mode="1",
-    ),
-    # The firmware of the four-colour OG maps each pixel's colour to an ink
-    # itself, and these four land on white, black, red, and yellow there.
-    "trmnl-bwry": PanelProfile(
-        name="trmnl-bwry",
-        size=LANDSCAPE_SIZE,
-        colors=(
-            (255, 255, 255),
-            (0, 0, 0),
-            (220, 38, 38),
-            (245, 196, 0),
-        ),
-        output_mode="P",
-    ),
-    # The X draws sixteen greys, so anti-aliased text keeps its smooth edges.
-    "trmnl-x": PanelProfile(
-        name="trmnl-x",
-        size=LARGE_SIZE,
-        colors=tuple((level, level, level) for level in range(0, 256, 17)),
-        output_mode="P",
-    ),
+    )
 }
 
 
@@ -173,57 +100,45 @@ class LayoutColors:
 
 
 def layout_colors(profile: PanelProfile, source: str) -> LayoutColors:
-    branded = provider(source)
-    brand_green = PARSELY_GREEN if branded == "parsely" else JETPACK_GREEN
-
+    if profile.kind == "grayscale":
+        # True black: sixteen greys have an exact match for INK one step
+        # above black, and every stroke would land there.
+        return LayoutColors(
+            ink=BLACK,
+            muted=MUTED,
+            views=BLACK,
+            visitors=MUTED,
+            latest=BLACK,
+            brand=BLACK,
+            footer_rule=BLACK,
+            divider=(168, 164, 153),
+            alert=BLACK,
+        )
+    mono = LayoutColors(
+        ink=INK,
+        muted=INK,
+        views=INK,
+        visitors=INK,
+        latest=INK,
+        brand=INK,
+        footer_rule=INK,
+        divider=INK,
+        alert=INK,
+    )
     if profile.kind == "mono":
-        return LayoutColors(
-            ink=INK,
-            muted=INK,
-            views=INK,
-            visitors=INK,
-            latest=INK,
-            brand=INK,
-            footer_rule=INK,
-            divider=INK,
-            alert=INK,
-        )
+        return mono
     if profile.kind == "four-color":
-        return LayoutColors(
-            ink=INK,
-            muted=INK,
-            views=INK,
-            visitors=INK,
-            latest=YELLOW,
-            brand=INK,
-            footer_rule=YELLOW,
-            divider=INK,
-            alert=RED,
-        )
-    if profile.kind == "spectra":
-        views = brand_green if branded else INK
-        brand = brand_green if branded else INK
-        return LayoutColors(
-            ink=INK,
-            muted=INK,
-            views=views,
-            visitors=BLUE,
-            latest=views,
-            brand=brand,
-            footer_rule=brand,
-            divider=INK,
-            alert=RED,
-        )
-    # Grey panels get true black: with sixteen greys the near-black INK has an
-    # exact match one step above black, and every stroke would land there.
-    return LayoutColors(
-        ink=BLACK,
-        muted=MUTED,
-        views=BLACK,
-        visitors=MUTED,
-        latest=BLACK,
-        brand=BLACK,
-        footer_rule=BLACK,
-        divider=(168, 164, 153),
-        alert=BLACK,
+        # Yellow for structure; red only warns of a delayed refresh.
+        return replace(mono, latest=YELLOW, footer_rule=YELLOW, alert=RED)
+    branded = provider(source)
+    green = PARSELY_GREEN if branded == "parsely" else JETPACK_GREEN
+    brand = green if branded else INK
+    return replace(
+        mono,
+        views=brand,
+        visitors=BLUE,
+        latest=brand,
+        brand=brand,
+        footer_rule=brand,
+        alert=RED,
     )

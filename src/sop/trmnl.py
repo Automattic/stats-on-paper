@@ -1,9 +1,7 @@
 """Upload a rendered frame to a TRMNL Webhook Image plugin.
 
-TRMNL passes the image to the device untouched, so the frame must already be
-the model's exact size and inks; the renderer makes it, `encode_png` writes
-it, and this module only sends it. The webhook URL is the plugin's only
-credential and never appears in a message.
+TRMNL passes the image to the device untouched. The webhook URL is the
+plugin's only credential, so it never appears in a message.
 """
 
 from __future__ import annotations
@@ -30,9 +28,7 @@ _COPY_AGAIN = (
     "SOP_TRMNL_WEBHOOK_URL again."
 )
 
-# Shown to the person running `sop push`; each names the setting or step that
-# fixes the refusal. TRMNL's own response text is never repeated, because it
-# may quote the URL.
+# TRMNL's own response text is never repeated, because it may quote the URL.
 _REFUSALS = {
     401: f"TRMNL does not recognise that address (401). {_COPY_AGAIN}",
     403: (
@@ -59,9 +55,8 @@ class PushError(RuntimeError):
 def push_png(png: bytes, webhook_url: str, *, timeout: float = 20) -> None:
     """Upload a PNG as the request body, the way the plugin's docs show.
 
-    Only a 2xx carrying TRMNL's acknowledgement counts as delivered. A redirect is
-    never followed: it would turn the upload into a GET of some page and report
-    success, or carry the picture to another host.
+    A redirect is never followed: it would turn the upload into a GET of some
+    page and report success, or carry the picture to another host.
     """
 
     failure: str | None
@@ -77,7 +72,7 @@ def push_png(png: bytes, webhook_url: str, *, timeout: float = 20) -> None:
             allow_redirects=False,
         )
     except requests.exceptions.InvalidURL:
-        # Raised outside the handler so the original, which names the URL, is
+        # Raised outside the handler, so the original, which names the URL, is
         # not chained to the error a cron job logs.
         failure = f"SOP_TRMNL_WEBHOOK_URL is not a usable address. {_COPY_AGAIN}"
     except requests.RequestException as error:
@@ -92,8 +87,6 @@ def push_png(png: bytes, webhook_url: str, *, timeout: float = 20) -> None:
 
 
 def _refusal(response: requests.Response) -> str | None:
-    """Why TRMNL did not take the image, or None when it did."""
-
     status = response.status_code
     if 300 <= status < 400:
         return f"TRMNL answered with a redirect ({status}). {_COPY_AGAIN}"
@@ -110,8 +103,8 @@ def _refusal(response: requests.Response) -> str | None:
         payload = None
     if isinstance(payload, dict) and (payload.get("error") or payload.get("errors")):
         return f"TRMNL answered {status} but did not accept the image. {_COPY_AGAIN}"
-    # TRMNL acknowledges an upload with a `data` object. Anything else, such as
-    # a proxy's maintenance page, is not proof that the picture arrived.
+    # TRMNL acknowledges an upload with a `data` object; a proxy's page is no
+    # proof that the picture arrived.
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
         return (
             f"TRMNL answered {status}, but not with its usual acknowledgement, so "
@@ -132,12 +125,10 @@ def wait_for_network(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> bool:
-    """Wait until TRMNL accepts a connection, for at most `limit` seconds.
+    """Wait up to `limit` seconds for TRMNL to accept a connection.
 
     A Mac runs the push it slept through the moment it wakes, usually before
-    Wi-Fi is back; without this wait that push would fail and the screen would
-    keep the old numbers for another hour. Whether TRMNL was reached or not,
-    the push then goes ahead and reports its own error.
+    Wi-Fi is back.
     """
 
     parts = urlsplit(webhook_url)

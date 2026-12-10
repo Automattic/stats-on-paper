@@ -11,9 +11,8 @@ from pathlib import Path
 def write_private_json(path: Path, payload: object, *, sort_keys: bool = False) -> None:
     """Replace `path` with `payload` as JSON, readable only by its owner.
 
-    The JSON goes to a temporary file beside `path`, which replaces it only
-    once it is on disk, so a power cut or a full disk leaves the old file
-    whole. The temporary file is created with mode 0600 and keeps it.
+    A 0600 temporary file beside `path` replaces it only once it is on disk,
+    so a power cut or a full disk leaves the old file whole.
     """
 
     temporary_name: str | None = None

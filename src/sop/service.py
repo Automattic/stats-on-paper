@@ -1,4 +1,4 @@
-"""Build and refresh ``StatsSnapshot`` objects."""
+"""Fetch a snapshot from WordPress.com or another `sop serve`, through the cache."""
 
 from __future__ import annotations
 
@@ -6,10 +6,11 @@ import ipaddress
 import logging
 import socket
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from hashlib import sha256
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import ParseResult, urlparse
 
 import requests
 
@@ -18,7 +19,6 @@ from sop.auth import (
     granted_blog,
     load_access_token,
     load_token_payload,
-    saved_token_path,
     token_matches_site,
 )
 from sop.cache import CacheError, SnapshotCache
@@ -49,13 +49,9 @@ from sop.models import (
 
 LOGGER = logging.getLogger(__name__)
 
-
-# What `sop serve` answers, with status 502, when WordPress.com rejects its own
-# token, so a `sop` reading from it can raise an authentication error too.
+# What `sop serve` answers, with a 502, when its fetch stops on a dead login or
+# on a setting, so a `sop` reading from it stops too rather than show its cache.
 UPSTREAM_LOGIN_REJECTED = "wordpress_login_rejected"
-# What it answers, also with 502, when its fetch stops on a setting that needs
-# changing there, such as a store login refused for orders: that holds until
-# someone changes it, so a reader must not hide it behind its own cache.
 UPSTREAM_SETUP_ERROR = "setup_error"
 
 
@@ -64,36 +60,31 @@ class SnapshotUnavailable(RuntimeError):
 
 
 class ApiShapeError(RuntimeError):
-    """A live API response contradicted the recorded contract."""
+    """A WordPress.com answer contradicted the recorded contract."""
 
 
+@dataclass(frozen=True, kw_only=True)
 class SnapshotService:
     """Cache policy around a callable that performs I/O."""
 
-    def __init__(
-        self,
-        *,
-        cache: SnapshotCache,
-        fetch: Callable[[], StatsSnapshot],
-    ) -> None:
-        self.cache = cache
-        self.fetch = fetch
+    cache: SnapshotCache
+    fetch: Callable[[], StatsSnapshot]
 
     def get_snapshot(self, *, max_age: float = 0) -> StatsSnapshot:
         try:
             cached = self.cache.load()
         except CacheError as error:
-            # A file an older build wrote, or a half-written one, must not stop
-            # every command; the next successful fetch replaces it.
+            # The next successful fetch replaces it, so it must not stop every
+            # command.
             LOGGER.warning("Ignoring unreadable snapshot cache: %s", error)
             cached = None
         if cached is not None and self.cache.is_fresh(cached, max_age=max_age):
             return cached
 
+        # Not AuthenticationError or ConfigError: a dead login or a setting to
+        # fix holds until someone acts, and an old frame would only hide it.
         try:
             fresh = self.fetch()
-        except AuthenticationError:
-            raise
         except (
             ApiShapeError,
             ResponseError,
@@ -101,37 +92,27 @@ class SnapshotService:
             TransientClientError,
             requests.RequestException,
         ) as error:
-            if cached is not None:
-                # Say why the numbers are old: a scheduled job's log is often
-                # the only place anyone will look.
-                LOGGER.warning(
-                    "Could not fetch fresh stats, so using the snapshot fetched "
-                    "at %s %s: %s",
-                    f"{cached.site_fetched_at:%Y-%m-%d %H:%M}",
-                    zone_label(cached.utc_offset),
-                    error,
-                )
-                return cached
-            raise SnapshotUnavailable(
-                f"Could not fetch stats and no cached snapshot exists: {error}"
-            ) from error
+            if cached is None:
+                raise SnapshotUnavailable(
+                    f"Could not fetch stats and no cached snapshot exists: {error}"
+                ) from error
+            LOGGER.warning(
+                "Could not fetch fresh stats, so using the snapshot fetched "
+                "at %s %s: %s",
+                f"{cached.site_fetched_at:%Y-%m-%d %H:%M}",
+                zone_label(cached.utc_offset),
+                error,
+            )
+            return cached
 
         self.cache.save(fresh)
         return fresh
 
 
 def cache_key(config: Config) -> str:
-    """Name the cache after where its numbers come from.
-
-    Changing WPCOM_SITE or SOP_SOURCE_URL then starts a new file, so a failed
-    first fetch can never answer, or push to a TRMNL, with another site's
-    numbers. A site name stays readable; a URL is hashed.
-
-    A store's snapshot is kept apart too, under a name no site key can take,
-    since `site_key` never writes a "+": a setup without SOP_COMMERCE never
-    answers with the store's sales, and one with it never falls back to a
-    snapshot without them.
-    """
+    """Name the cache after where its numbers come from, so no site answers
+    with another's. A store's ends in "+store", which `site_key` never writes,
+    so the traffic and store screens never share a fallback."""
 
     if config.source == "url":
         source_url = config.source_url or ""
@@ -143,34 +124,22 @@ def cache_key(config: Config) -> str:
 def build_service(config: Config) -> SnapshotService:
     cache = SnapshotCache(config.cache_dir, key=cache_key(config))
     if config.source == "url":
-        if not config.source_url:
-            raise SnapshotUnavailable("SOP_SOURCE=url requires SOP_SOURCE_URL.")
-        source_url = config.source_url
         refusal = source_url_refusal(config)
         if refusal is not None:
             raise ConfigError(refusal)
-        return SnapshotService(
-            cache=cache,
-            fetch=lambda: _fetch_from_url(source_url, token=config.serve_token),
-        )
+        return SnapshotService(cache=cache, fetch=lambda: _fetch_from_url(config))
 
     if not config.site:
         raise SnapshotUnavailable("Direct stats require WPCOM_SITE.")
-    token_path = saved_token_path(config)
-    token = load_access_token(token_path)
-    payload = load_token_payload(token_path)
-    if payload.get("scope") == "global":
-        site = SiteRef(id=None, name=config.site, url=f"https://{config.site}")
-    elif payload.get("verified_site") == config.site or token_matches_site(
-        payload, config.site
-    ):
-        site = site_from_token(payload, configured_site=config.site)
-    else:
+    token = load_access_token(config.token_path)
+    payload = load_token_payload(config.token_path)
+    if not token_matches_site(payload, config.site):
         raise AuthError(
             f"The saved token grants {granted_blog(payload)}, but WPCOM_SITE "
             f"is {config.site}. Run `sop login` to authorize "
             f"{config.site}."
         )
+    site = site_from_token(payload, configured_site=config.site)
     client = StatsClient(token=token, site=config.site)
     return SnapshotService(
         cache=cache,
@@ -179,11 +148,7 @@ def build_service(config: Config) -> SnapshotService:
 
 
 def source_url_refusal(config: Config) -> str | None:
-    """Why SOP_SOURCE_URL may not be fetched as configured, or None if it may.
-
-    `sop check` asks the same question, so it never calls ready a setup that
-    `sop push` refuses.
-    """
+    """Why SOP_SOURCE_URL cannot be fetched as configured, or None if it can."""
 
     unusable = (
         "SOP_SOURCE_URL must be the other sop serve's whole address, starting "
@@ -192,12 +157,11 @@ def source_url_refusal(config: Config) -> str | None:
     )
     parsed = urlparse(config.source_url or "")
     try:
-        # Reading the port checks it: one that is not a number fails every
-        # request.
+        # A port that is not a number only raises when read.
         _ = parsed.port
     except ValueError:
         return unusable
-    # A query or fragment would swallow the path `sop push` adds.
+    # A query or fragment would swallow the path the fetch adds.
     if (
         parsed.scheme not in {"http", "https"}
         or not parsed.hostname
@@ -206,13 +170,11 @@ def source_url_refusal(config: Config) -> str | None:
     ):
         return unusable
     if parsed.username is not None or parsed.password is not None:
-        # The address is printed by `sop check` and in errors, so the
-        # refusal never repeats it.
         return (
             "SOP_SOURCE_URL must not hold a user name or password: `sop check` "
             "and its errors print the address. Use SOP_SERVE_TOKEN instead."
         )
-    if config.serve_token and not _stays_private(config.source_url or ""):
+    if config.serve_token and not _stays_private(parsed):
         return (
             "SOP_SOURCE_URL must start with https://, or name an address on "
             "this network such as http://192.168.1.20:5000: SOP_SERVE_TOKEN "
@@ -221,15 +183,14 @@ def source_url_refusal(config: Config) -> str | None:
     return None
 
 
-def _stays_private(url: str) -> bool:
-    """Whether a header sent to `url` is encrypted or stays on this network.
+def _stays_private(parsed: ParseResult) -> bool:
+    """Whether a header sent there is encrypted or stays on this network.
 
-    localhost, and a name ending in .local, are looked up on this machine or
-    network. Any other name may resolve to anywhere, one with no dot too: the
-    system may add its search domain to it.
+    Only localhost and .local names are sure to be looked up here; any other
+    name may resolve anywhere, one with no dot too, since the system may add
+    its search domain to it.
     """
 
-    parsed = urlparse(url)
     if parsed.scheme == "https":
         return True
     host = parsed.hostname or ""
@@ -238,8 +199,8 @@ def _stays_private(url: str) -> bool:
     except ValueError:
         pass
     try:
-        # The system also reads a bare number, such as 134744072, or a hex
-        # one as an IPv4 address.
+        # The system also reads a bare or hex number, such as 134744072, as an
+        # IPv4 address.
         packed = socket.inet_aton(host)
     except OSError:
         return host == "localhost" or host.endswith(".local")
@@ -247,34 +208,24 @@ def _stays_private(url: str) -> bool:
 
 
 def site_from_token(payload: Mapping[str, Any], *, configured_site: str) -> SiteRef:
-    """Build the site reference from the login payload.
+    """The site as the token response names it.
 
-    Reading `GET /sites/{site}` requires the broader `sites` API scope, which
-    the least-privilege `stats` token deliberately does not carry. The token
-    response already identifies the authorized blog.
+    `GET /sites/{site}` needs the `sites` scope, which a stats login lacks.
     """
 
-    raw_id = payload.get("blog_id")
-    site_id: int | None = None
-    if isinstance(raw_id, int) and not isinstance(raw_id, bool):
-        site_id = raw_id
-    elif isinstance(raw_id, str) and raw_id.isdigit():
-        site_id = int(raw_id)
-
-    expected = configured_site.strip().lower()
+    blog_id = str(payload.get("blog_id"))
     url = payload.get("blog_url")
-    keep_url = False
-    if isinstance(url, str) and url:
-        host = urlparse(url).hostname or ""
-        # A mapped custom domain makes blog_url report the internal
-        # *.wordpress.com address; display identity follows the configured
-        # site unless the two agree.
-        keep_url = host.lower() == expected or (
-            expected.isdigit() and str(raw_id) == expected
-        )
-    if not keep_url or not isinstance(url, str):
-        url = f"https://{expected}"
-    return SiteRef(id=site_id, name=configured_site, url=url)
+    # A mapped domain's blog_url is its internal *.wordpress.com address, so
+    # the configured site names it unless the two agree.
+    if not (
+        isinstance(url, str) and url and token_matches_site(payload, configured_site)
+    ):
+        url = f"https://{configured_site.strip().lower()}"
+    return SiteRef(
+        id=int(blog_id) if blog_id.isdigit() else None,
+        name=configured_site,
+        url=url,
+    )
 
 
 def snapshot_from_client(
@@ -284,28 +235,28 @@ def snapshot_from_client(
     site: SiteRef,
     now: datetime | None = None,
 ) -> StatsSnapshot:
-    """Turn thin endpoint responses into the stable model."""
-
-    # Asked for no day, WordPress.com answers for the site's own today and
-    # names it, in the UTC offset it counts the site's days in.
+    # Asked for no day, WordPress.com answers for the site's own today, names
+    # it, and gives the UTC offset it counts the site's days in.
     today_payload = client.summary()
     site_today = _summary_day(today_payload)
-    utc_offset = _summary_utc_offset(today_payload)
-    site_yesterday = site_today - timedelta(days=1)
-    # The footer dates the frame by the fetch time on the site's clock, so the
-    # time is taken once the day is named and kept within that day: a fetch
-    # begun before the site's midnight and answered after it, or a clock a few
-    # seconds off, would otherwise print the other day beside these numbers.
+    try:
+        utc_offset = parse_utc_offset(today_payload.get("utc_offset"))
+    except ValueError as error:
+        raise ApiShapeError(f"stats/summary utc_offset: {error}.") from error
+    today = parse_summary(today_payload)
+    # The footer dates the numbers by the fetch time on the site's clock, so
+    # that time is kept within the named day: a fetch that straddles the
+    # site's midnight, or a clock a few seconds off, would print the other day.
     day_starts = datetime.combine(site_today, time(), tzinfo=timezone(utc_offset))
-    current = min(
+    fetched_at = min(
         max(now or datetime.now(UTC), day_starts),
         day_starts + timedelta(days=1, seconds=-1),
     )
 
-    today = parse_summary(today_payload)
-    yesterday_payload = client.summary(date=site_yesterday.isoformat())
-    # Each answer names the days it covers; one for another day would put its
+    # Every later answer names its days; one for another day would put its
     # numbers under this day's.
+    site_yesterday = site_today - timedelta(days=1)
+    yesterday_payload = client.summary(date=site_yesterday.isoformat())
     answered = _summary_day(yesterday_payload)
     if answered != site_yesterday:
         raise ApiShapeError(
@@ -316,260 +267,193 @@ def snapshot_from_client(
     series = parse_visits(
         client.visits(date=site_today.isoformat(), quantity=config.series_days)
     )
-    later = [point.date for point in series if point.date > site_today]
-    if later:
+    if series and series[-1].date > site_today:
         raise ApiShapeError(
-            f"stats/visits answered {min(later).isoformat()}, after "
+            f"stats/visits answered {series[-1].date.isoformat()}, after "
             f"{site_today.isoformat()}, the day it was asked to end on."
         )
-
-    commerce: Commerce | None = None
-    if config.commerce:
-        try:
-            orders = client.commerce_orders(
-                date=site_today.isoformat(), quantity=config.series_days
-            )
-        # These answers hold until a setting or the login changes, so they
-        # stop the command: falling back to the cache would only hide them
-        # under an old frame.
-        except AuthenticationError as error:
-            # The stats calls just worked with this login, so it is not dead;
-            # WordPress.com's orders endpoint refuses a login that reads only
-            # stats.
-            if config.oauth_scope == "stats":
-                cause = (
-                    "A login made with WPCOM_SCOPE=stats reads only stats: set "
-                    "WPCOM_SCOPE=site in .env and run `sop login` again."
-                )
-            else:
-                cause = (
-                    "Run `sop login` again as an administrator or shop manager "
-                    "of the store."
-                )
-            raise ConfigError(
-                "WordPress.com accepted this login for stats but refused it for "
-                f"orders. {cause} If the site has no WooCommerce store, set "
-                "SOP_COMMERCE=false and SOP_VIEW=stats instead."
-            ) from error
-        except NoStoreData as error:
-            if error.code == "woocommerce_stats_error":
-                # WooCommerce's own permission check passed before this, so
-                # logging in again would not help.
-                advice = (
-                    "WordPress.com has no WooCommerce data for this site, which "
-                    "reaches it through Jetpack. If the site has no store, set "
-                    "SOP_COMMERCE=false and SOP_VIEW=stats."
-                )
-            else:
-                advice = (
-                    "This login may not read the store's data. If the site has "
-                    "no WooCommerce store, set SOP_COMMERCE=false and "
-                    "SOP_VIEW=stats. If it has one, run `sop login` again as an "
-                    "administrator or shop manager whose WordPress.com account "
-                    "is connected to the site through Jetpack."
-                )
-            raise ConfigError(f"{error} {advice}") from error
-        commerce = parse_commerce(orders, expected_date=site_today)
 
     return StatsSnapshot(
         schema=SCHEMA,
         site=site,
-        fetched_at=current.astimezone(UTC),
+        fetched_at=fetched_at.astimezone(UTC),
         date=site_today,
         utc_offset=utc_offset,
         today=today,
         yesterday=yesterday,
-        series=sorted(series, key=lambda point: point.date),
-        commerce=commerce,
+        series=series,
+        commerce=(
+            _orders(client, site_today, config.series_days) if config.commerce else None
+        ),
         source="wpcom",
     )
 
 
+def _orders(client: StatsClient, day: date, quantity: int) -> Commerce:
+    """The store's orders. A refusal holds until a setting or the login
+    changes, so it is a ConfigError, which the cache never hides."""
+
+    try:
+        payload = client.commerce_orders(date=day.isoformat(), quantity=quantity)
+    except AuthenticationError as error:
+        # The stats calls just worked with this login; the orders endpoint
+        # refuses one that may read only stats.
+        raise ConfigError(
+            "WordPress.com accepted this login for stats but refused it for "
+            "orders. With SOP_VIEW=commerce in .env, run `sop login` again as "
+            "an administrator or shop manager of the store. If the site has no "
+            "WooCommerce store, set SOP_VIEW=stats instead."
+        ) from error
+    except NoStoreData as error:
+        if error.code == "woocommerce_stats_error":
+            # WooCommerce's permission check passed before this answer, so
+            # logging in again would not help.
+            advice = (
+                "WordPress.com has no WooCommerce data for this site, which "
+                "reaches it through Jetpack. If the site has no store, set "
+                "SOP_VIEW=stats."
+            )
+        else:
+            advice = (
+                "This login may not read the store's data. If the site has "
+                "no WooCommerce store, set SOP_VIEW=stats. If it has one, "
+                "run `sop login` again as an "
+                "administrator or shop manager whose WordPress.com account "
+                "is connected to the site through Jetpack."
+            )
+        raise ConfigError(f"{error} {advice}") from error
+    return parse_commerce(payload, expected_date=day)
+
+
 def _summary_day(payload: dict[str, Any]) -> date:
-    value = payload.get("date")
-    wrong = ApiShapeError(f"stats/summary date {value!r} is not a YYYY-MM-DD day.")
-    if not isinstance(value, str):
-        raise wrong
+    value: Any = payload.get("date")
     try:
         return date.fromisoformat(value)
-    except ValueError as error:
-        raise wrong from error
-
-
-def _summary_utc_offset(payload: dict[str, Any]) -> timedelta:
-    try:
-        return parse_utc_offset(payload.get("utc_offset"))
-    except ValueError as error:
-        raise ApiShapeError(f"stats/summary utc_offset: {error}.") from error
+    except (TypeError, ValueError) as error:
+        raise ApiShapeError(
+            f"stats/summary date {value!r} is not a YYYY-MM-DD day."
+        ) from error
 
 
 def parse_summary(payload: dict[str, Any]) -> Totals:
     return Totals(
-        views=_integer(payload, "views", endpoint="stats/summary"),
-        visitors=_integer(payload, "visitors", endpoint="stats/summary"),
-        likes=_integer(payload, "likes", endpoint="stats/summary"),
-        comments=_integer(payload, "comments", endpoint="stats/summary"),
+        views=_count(payload.get("views"), "stats/summary views"),
+        visitors=_count(payload.get("visitors"), "stats/summary visitors"),
+        likes=_count(payload.get("likes"), "stats/summary likes"),
+        comments=_count(payload.get("comments"), "stats/summary comments"),
     )
 
 
 def parse_visits(payload: dict[str, Any]) -> list[DayPoint]:
-    fields = payload.get("fields")
-    data = payload.get("data")
-    if not isinstance(fields, list) or not all(
-        isinstance(field, str) for field in fields
-    ):
-        raise ApiShapeError("stats/visits response is missing string fields.")
-    if not isinstance(data, list):
-        raise ApiShapeError("stats/visits response is missing data.")
-    required = {"period", "views", "visitors"}
-    if not required.issubset(fields):
-        raise ApiShapeError(
-            "stats/visits fields must include period, views, and visitors."
+    return [
+        DayPoint(
+            date=day,
+            views=_count(views, f"stats/visits {day} views"),
+            visitors=_count(visitors, f"stats/visits {day} visitors"),
         )
-    indexes = {field: fields.index(field) for field in required}
-
-    points: list[DayPoint] = []
-    for row_index, row in enumerate(data):
-        if not isinstance(row, list):
-            raise ApiShapeError(f"stats/visits data row {row_index} is not an array.")
-        try:
-            raw_period = row[indexes["period"]]
-            raw_views = row[indexes["views"]]
-            raw_visitors = row[indexes["visitors"]]
-        except IndexError as error:
-            raise ApiShapeError(
-                f"stats/visits data row {row_index} is shorter than fields."
-            ) from error
-        if not isinstance(raw_period, str):
-            raise ApiShapeError(f"stats/visits row {row_index} period is not a string.")
-        try:
-            period = date.fromisoformat(raw_period)
-        except ValueError as error:
-            raise ApiShapeError(
-                f"stats/visits row {row_index} has unknown day {raw_period!r}."
-            ) from error
-        points.append(
-            DayPoint(
-                date=period,
-                views=_row_integer(raw_views, "views", row_index),
-                visitors=_row_integer(raw_visitors, "visitors", row_index),
-            )
+        for day, (views, visitors) in _daily_rows(
+            payload, "stats/visits", ("views", "visitors")
         )
-    _one_row_per_day([point.date for point in points], endpoint="stats/visits")
-    return points
+    ]
 
 
 def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:
-    """Parse the daily orders and sales; today is the row for `expected_date`.
+    """The daily orders and sales; today's is the row for `expected_date`.
 
-    Rows are sorted by date before that row is taken, mirroring what
-    `snapshot_from_client` does for the visits series, so the parser and the
-    wire reader agree on ordering. The requested day must be present: this
-    endpoint has never been captured live, and taking whatever row came last
-    would silently label yesterday's orders as today's.
+    That row must be there: the endpoint has never been captured live, and the
+    last row could be yesterday's.
     """
 
-    fields = payload.get("fields")
-    data = payload.get("data")
-    required = ("period", "orders", "total_sales", "currency")
-    if (
-        not isinstance(fields, list)
-        or not all(isinstance(field, str) for field in fields)
-        or not set(required).issubset(fields)
-    ):
-        raise ApiShapeError(
-            "stats/orders fields must include period, orders, total_sales, "
-            "and currency."
-        )
-    if not isinstance(data, list) or not data:
-        raise ApiShapeError("stats/orders response is missing data.")
-    period_index, orders_index, sales_index, currency_index = (
-        fields.index(field) for field in required
-    )
-
-    rows: list[DayOrders] = []
+    rows = _daily_rows(payload, "stats/orders", ("orders", "total_sales", "currency"))
+    if not rows or rows[-1][0] != expected_date:
+        raise ApiShapeError(f"stats/orders does not cover {expected_date.isoformat()}.")
+    series: list[DayOrders] = []
     currencies: set[str] = set()
-    for row_index, row in enumerate(data):
-        if not isinstance(row, list) or len(row) <= max(
-            period_index, orders_index, sales_index, currency_index
-        ):
-            raise ApiShapeError(
-                f"stats/orders data row {row_index} does not match fields."
-            )
-        raw_period = row[period_index]
-        if not isinstance(raw_period, str):
-            raise ApiShapeError(f"stats/orders row {row_index} period is not a string.")
+    for day, (orders, sales, currency) in rows:
         try:
-            period = date.fromisoformat(raw_period)
-        except ValueError as error:
-            raise ApiShapeError(
-                f"stats/orders row {row_index} has unknown day {raw_period!r}."
-            ) from error
-        try:
-            currencies.add(parse_currency(row[currency_index]))
+            currencies.add(parse_currency(currency))
         except ValueError as error:
             raise ApiShapeError(f"stats/orders currency {error}.") from error
-        rows.append(
+        series.append(
             DayOrders(
-                date=period,
-                orders=_row_integer(row[orders_index], "orders", row_index),
-                sales=_row_amount(row[sales_index], "total_sales", row_index),
+                date=day,
+                orders=_count(orders, f"stats/orders {day} orders"),
+                sales=_amount(sales, f"stats/orders {day} total_sales"),
             )
         )
+    # WordPress.com stamps every row with the store's one currency; two could
+    # not share the chart's axis.
     if len(currencies) > 1:
-        # WordPress.com stamps every row with the store's one currency; two
-        # would mean sales that cannot be drawn on one axis.
         raise ApiShapeError(
             f"stats/orders names more than one currency: "
             f"{', '.join(sorted(currencies))}."
         )
-    _one_row_per_day([row.date for row in rows], endpoint="stats/orders")
-    rows.sort(key=lambda row: row.date)
-    if rows[-1].date != expected_date:
-        raise ApiShapeError(
-            f"stats/orders does not cover {expected_date.isoformat()}; "
-            f"its latest day is {rows[-1].date.isoformat()}."
-        )
     return Commerce(
-        orders=rows[-1].orders,
-        sales=rows[-1].sales,
+        orders=series[-1].orders,
+        sales=series[-1].sales,
         currency=currencies.pop(),
-        series=rows,
+        series=series,
     )
 
 
-def _one_row_per_day(days: list[date], *, endpoint: str) -> None:
-    """Reject a day reported twice.
+def _daily_rows(
+    payload: dict[str, Any], endpoint: str, columns: tuple[str, ...]
+) -> list[tuple[date, list[Any]]]:
+    """A fields-and-data answer as each day's values of `columns`, oldest
+    first. A day reported twice is refused: the chart would draw it twice."""
 
-    The chart would draw it twice, and the snapshot reader refuses it, so a
-    cached copy could never be read back.
-    """
+    fields = payload.get("fields")
+    data = payload.get("data")
+    wanted = ("period", *columns)
+    if (
+        not isinstance(fields, list)
+        or not all(isinstance(field, str) for field in fields)
+        or not set(wanted).issubset(fields)
+    ):
+        raise ApiShapeError(f"{endpoint} fields must include {', '.join(wanted)}.")
+    if not isinstance(data, list):
+        raise ApiShapeError(f"{endpoint} response is missing data.")
+    indexes = [fields.index(field) for field in wanted]
 
-    seen: set[date] = set()
-    for day in days:
-        if day in seen:
-            raise ApiShapeError(f"{endpoint} returned more than one {day.isoformat()}.")
-        seen.add(day)
+    rows: dict[date, list[Any]] = {}
+    for number, row in enumerate(data):
+        if not isinstance(row, list) or len(row) <= max(indexes):
+            raise ApiShapeError(f"{endpoint} row {number} does not match fields.")
+        period, *values = (row[index] for index in indexes)
+        try:
+            day = date.fromisoformat(period)
+        except (TypeError, ValueError) as error:
+            raise ApiShapeError(
+                f"{endpoint} row {number} has unknown day {period!r}."
+            ) from error
+        if day in rows:
+            raise ApiShapeError(f"{endpoint} returned more than one {day}.")
+        rows[day] = values
+    return sorted(rows.items())
 
 
-def _fetch_from_url(url: str, *, token: str | None) -> StatsSnapshot:
-    endpoint = f"{url.rstrip('/')}/v1/stats.json"
+def _fetch_from_url(config: Config) -> StatsSnapshot:
+    url = config.source_url or ""
+    token = config.serve_token
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    response = requests.get(endpoint, headers=headers, timeout=20)
+    response = requests.get(
+        f"{url.rstrip('/')}/v1/stats.json", headers=headers, timeout=20
+    )
     if response.status_code in {401, 403}:
-        # A setting on this side, not a WordPress.com login: a `sop serve`
-        # reading from that server passes it on as one.
+        # A setting here, not a WordPress.com login, so a `sop serve` reading
+        # from this one passes it on as a setting.
         raise ConfigError(
             f"The snapshot server at {url} refused SOP_SERVE_TOKEN "
             f"({response.status_code}). Set it in .env to the token that "
             "server's sop serve uses."
         )
-    if response.status_code == 502 and error_code(response) == UPSTREAM_SETUP_ERROR:
+    upstream = error_code(response) if response.status_code == 502 else None
+    if upstream == UPSTREAM_SETUP_ERROR:
         raise ConfigError(
             f"The snapshot server at {url} stopped on a setting that needs "
             "changing there; its log says which. Run `sop check` on that machine."
         )
-    if response.status_code == 502 and error_code(response) == UPSTREAM_LOGIN_REJECTED:
+    if upstream == UPSTREAM_LOGIN_REJECTED:
         raise AuthenticationError(
             f"The snapshot server at {url} can no longer read stats: WordPress.com "
             "rejected its login. Run `sop login` on that machine, then restart "
@@ -579,32 +463,17 @@ def _fetch_from_url(url: str, *, token: str | None) -> StatsSnapshot:
     return snapshot_from_public_json(response.json())
 
 
-def _integer(payload: dict[str, Any], key: str, *, endpoint: str) -> int:
-    value = payload.get(key)
+def _count(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ApiShapeError(f"{endpoint} response is missing integer {key}.")
+        raise ApiShapeError(f"{name} is not a whole number.")
     if value < 0:
-        raise ApiShapeError(f"{endpoint} {key} must not be negative.")
+        raise ApiShapeError(f"{name} must not be negative.")
     return value
 
 
-def _row_amount(value: object, field: str, row_index: int) -> float:
+def _amount(value: object, name: str) -> float:
     if not is_finite_number(value):
-        raise ApiShapeError(f"API data row {row_index} field {field} is not a number.")
+        raise ApiShapeError(f"{name} is not a number.")
     if value < 0:
-        raise ApiShapeError(
-            f"API data row {row_index} field {field} must not be negative."
-        )
+        raise ApiShapeError(f"{name} must not be negative.")
     return float(value)
-
-
-def _row_integer(value: object, field: str, row_index: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ApiShapeError(
-            f"API data row {row_index} field {field} is not an integer."
-        )
-    if value < 0:
-        raise ApiShapeError(
-            f"API data row {row_index} field {field} must not be negative."
-        )
-    return value

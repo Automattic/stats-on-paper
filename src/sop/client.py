@@ -9,11 +9,12 @@ from urllib.parse import quote
 
 import requests
 
-BASE_URL = "https://public-api.wordpress.com/rest"
-API_VERSION = "v1.1"
-API_BASE_URL = f"{BASE_URL}/{API_VERSION}"
-API_V1_BASE_URL = f"{BASE_URL}/v1"
+API_BASE_URL = "https://public-api.wordpress.com/rest/v1.1"
+# The visits endpoint must stay on v1: v1.1 rejects a token that carries only
+# the `stats` scope.
+API_V1_BASE_URL = "https://public-api.wordpress.com/rest/v1"
 WPCOM_V2_BASE_URL = "https://public-api.wordpress.com/wpcom/v2"
+ATTEMPTS = 3
 
 
 class ClientError(RuntimeError):
@@ -33,26 +34,25 @@ class ResponseError(ClientError):
 
 
 class NoStoreData(ResponseError):
-    """WordPress.com has no WooCommerce store data for this site that this
-    login may read. `code` says which."""
+    """WordPress.com has no WooCommerce data for this site that this login may
+    read; `code` says which."""
 
     def __init__(self, status: int, code: str) -> None:
         super().__init__(f"WordPress.com returned {status} ({code}).")
         self.code = code
 
 
-# The codes WooCommerce's stats endpoints answer with when they have nothing
-# to give, read in their server source: 400 when the login is not an
-# administrator or shop manager that the site's Jetpack connection knows,
-# which on a WordPress.com site without Jetpack is nobody, and 503 when the
-# site is not a Jetpack site or has no synced store data.
+# WooCommerce's stats answer with these, read in their server source: 400 when
+# the login is not an administrator or shop manager that the site's Jetpack
+# connection knows, 503 when the site is not a Jetpack site or has no synced
+# store data. Asking again gets the same answer.
 NO_STORE_CODES = frozenset(
     {"woocommerce_unauthorized_access", "woocommerce_stats_error"}
 )
 
 
 class StatsClient:
-    """One readable method per WordPress.com endpoint."""
+    """One method per WordPress.com endpoint."""
 
     def __init__(
         self,
@@ -78,15 +78,12 @@ class StatsClient:
         )
 
     def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
-        """Daily views and visitors for `quantity` days ending on `date`.
+        """Daily views and visitors for `quantity` days up to `date`.
 
-        WordPress.com's code includes `date` as the last row, whatever its
-        docs say of "visits earlier than" it. Without `date`, the series
-        would end on whichever day the site is on when this request lands,
-        which may be after the day the summary named.
+        WordPress.com's code includes `date` as the last row, whatever its docs
+        say of "visits earlier than" it.
         """
-        # The visits endpoint must stay on API v1: WordPress.com rejects the
-        # v1.1 form for tokens that carry only the narrow `stats` scope.
+
         return self._get(
             f"{API_V1_BASE_URL}/sites/{self.site}/stats/visits",
             params={
@@ -108,52 +105,40 @@ class StatsClient:
             },
         )
 
-    def _get(
-        self, url: str, *, params: dict[str, str | int] | None = None
-    ) -> dict[str, Any]:
-        attempts = 3
-
-        for attempt in range(attempts):
+    def _get(self, url: str, *, params: dict[str, str | int]) -> dict[str, Any]:
+        failure = ""
+        for attempt in range(ATTEMPTS):
+            if attempt:
+                time.sleep(0.5 * 2 ** (attempt - 1))
             try:
                 response = self.session.get(url, params=params, timeout=self.timeout)
             except (requests.Timeout, requests.ConnectionError) as error:
-                if attempt + 1 < attempts:
-                    time.sleep(0.5 * (2**attempt))
-                    continue
-                raise TransientClientError(
-                    f"WordPress.com request failed after {attempts} attempts: {error}"
-                ) from error
+                failure = (
+                    f"WordPress.com request failed after {ATTEMPTS} attempts: {error}"
+                )
+                continue
             except requests.RequestException as error:
                 raise ResponseError(
                     f"WordPress.com request could not be sent: {error}"
                 ) from error
 
-            if response.status_code in {401, 403}:
+            status = response.status_code
+            if status in {401, 403}:
                 raise AuthenticationError(
-                    "WordPress.com rejected the token "
-                    f"({response.status_code}). Run `sop login` again."
+                    f"WordPress.com rejected the token ({status}). Run `sop login` "
+                    "again."
                 )
-
-            code = error_code(response) if response.status_code >= 400 else None
+            code = error_code(response) if status >= 400 else None
             if code is not None and code in NO_STORE_CODES:
-                # An answer, not an outage, even as a 503: asking again gets
-                # the same one.
-                raise NoStoreData(response.status_code, code)
-
-            if response.status_code >= 500:
-                if attempt + 1 < attempts:
-                    time.sleep(0.5 * (2**attempt))
-                    continue
-                raise TransientClientError(
-                    f"WordPress.com returned {response.status_code}"
-                )
-
-            if response.status_code >= 400:
-                # This message reaches stderr and cron logs, and the body may
-                # be a proxy's page or echo the request, so only WordPress.com's
-                # own error code travels with it.
+                raise NoStoreData(status, code)
+            if status >= 500:
+                failure = f"WordPress.com returned {status}"
+                continue
+            if status >= 400:
+                # The body may be a proxy's page or echo the request, and this
+                # message reaches cron logs, so only the error code travels.
                 raise ResponseError(
-                    f"WordPress.com returned {response.status_code}"
+                    f"WordPress.com returned {status}"
                     + (f" ({code})." if code else ".")
                 )
 
@@ -166,20 +151,15 @@ class StatsClient:
                     "WordPress.com returned JSON that is not an object."
                 )
             return payload
-
-        raise AssertionError("every attempt returns, retries, or raises")
+        raise TransientClientError(failure)
 
 
 _ERROR_CODE = re.compile(r"[a-z0-9_]{1,64}")
 
 
 def error_code(response: requests.Response) -> str | None:
-    """The machine-readable code of a JSON error body, and nothing else.
-
-    WordPress.com names its errors with short codes such as `unknown_blog`,
-    under `error` in its v1 APIs and under `code` in wpcom/v2, as WordPress's
-    REST API does. Free text from a server or a proxy is never passed on.
-    """
+    """The short code of a JSON error body, such as `unknown_blog`: under
+    `error` in WordPress.com's v1 APIs, under `code` in wpcom/v2."""
 
     try:
         body = response.json()
@@ -190,8 +170,8 @@ def error_code(response: requests.Response) -> str | None:
 
 
 def short_code(value: object) -> str | None:
-    """`value` if it is a short machine code such as `access_denied`, else
-    None: an error's free text is never passed on."""
+    """`value` if it is a short machine code, else None, so an error's free
+    text is never passed on."""
 
     if isinstance(value, str) and _ERROR_CODE.fullmatch(value):
         return value

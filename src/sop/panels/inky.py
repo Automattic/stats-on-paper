@@ -23,6 +23,5 @@ class InkyImpression:
         self._display.show()
 
     def sleep(self) -> None:
-        # Inky's show() completes the refresh and leaves the panel holding it.
-        # There is no separate sleep call in the public Inky interface.
+        # Inky has no sleep call: show() leaves the panel holding the frame.
         return None

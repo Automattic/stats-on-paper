@@ -1,14 +1,13 @@
 # Stats on a TRMNL, fetched by TRMNL
 
-> **Status:** an experiment. `sop push` in the [TRMNL guide](../README.md) is
-> the supported way to put your stats on a TRMNL.
+This folder is an experiment: `sop push` in the [TRMNL guide](../README.md)
+is the supported way to put your stats on a TRMNL.
 
-This folder is a TRMNL private plugin that asks WordPress.com for your stats
-itself. You connect WordPress.com once in TRMNL; TRMNL then fetches your stats
-every two hours on its own servers and draws the screen from `full.liquid`,
-so no computer of yours has to stay on and there is no token to copy. The
-cost is that TRMNL keeps the WordPress.com sign-in, and TRMNL's framework
-draws the screen instead of `sop`'s renderer.
+It is a TRMNL private plugin that asks WordPress.com for your stats itself.
+You connect WordPress.com once in TRMNL; TRMNL then fetches your stats on its
+own servers and draws the screen, so no computer of yours has to stay on. In
+return, TRMNL keeps the WordPress.com sign-in, and TRMNL's framework draws
+the screen instead of `sop`'s renderer.
 
 ## What you need
 
@@ -51,28 +50,22 @@ draws the screen instead of `sop`'s renderer.
 
 ## How it works
 
-TRMNL signs in to WordPress.com with the `stats` scope, which reads one site's
-stats and nothing else, and adds the token to each request. WordPress.com
-gives the token no expiry, so the sign-in lasts until you disconnect it.
-`settings.yml` polls two addresses for the site you typed. TRMNL hands their
-answers to the markup as `IDX_0`, the last 30 days of views and visitors,
-whose last day is today on your site's clock, and `IDX_1`, today's summary,
-which names your site's UTC offset. The footer shows when TRMNL fetched them,
-on that clock. `shared.liquid` reads them once for all four layouts: the full
-screen, the two halves of a mashup, which keep the chart of daily views, and the
-quarter, which shows today's numbers alone. `icon.svg` is the icon TRMNL lists
-the plugin by.
+TRMNL signs in to WordPress.com with the `stats` scope, which reads one
+site's stats and nothing else. The token has no expiry, so the sign-in lasts
+until you disconnect it. `settings.yml` polls two addresses for the site you
+typed, which TRMNL hands the markup as `IDX_0`, the last 30 days of views
+and visitors, and `IDX_1`, today's summary with the site's UTC offset.
+`shared.liquid` reads them once for all four layouts: the full screen, the
+two halves of a mashup, which keep the chart, and the quarter, which shows
+today's numbers alone. **Max refresh rate** sets how often TRMNL fetches:
+every two hours unless you change it, and at most hourly.
 
-Each install picks how often TRMNL fetches, under **Max refresh rate**: every
-two hours unless you change it, and at most hourly.
+If WordPress.com refuses, the screen says what to fix. After repeated
+failures TRMNL stops refreshing the plugin and shows a banner in its web
+app; fix the cause, then choose **Reset Health** there.
 
-If WordPress.com refuses, the screen says what WordPress.com said and what to
-fix: connect again and choose the site you typed, or correct the address.
-After repeated failures TRMNL stops refreshing the plugin and shows a banner
-in its web app; fix the cause, then choose **Reset Health** there.
-
-To stop TRMNL reading your stats, choose **Disconnect OAuth** in the plugin or
-delete it. To end the sign-in everywhere, remove the app under **Connected
+To stop TRMNL reading your stats, choose **Disconnect OAuth** in the plugin
+or delete it. To end the sign-in everywhere, remove the app under **Connected
 applications** in your WordPress.com account's security settings.
 
 `tests/test_trmnl_polling.py` renders each layout against

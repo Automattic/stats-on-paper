@@ -1,10 +1,5 @@
-"""What a `sop push` setup still needs, without showing any secret.
-
-`sop check` exists for the person setting Stats on Paper up and for an AI agent
-helping them: each step says whether it is done and, if not, exactly what to
-do next. Values that are credentials are reported as set or missing, never
-printed.
-"""
+"""What a `sop push` setup still needs: each step is done or says what to do
+next. Credentials show as set or missing, never their values."""
 
 from __future__ import annotations
 
@@ -15,7 +10,6 @@ from sop.auth import (
     granted_blog,
     load_access_token,
     load_token_payload,
-    saved_token_path,
     token_matches_site,
 )
 from sop.config import Config
@@ -35,11 +29,7 @@ class Step:
 
 
 def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
-    """Each step of a TRMNL setup, in the order a person does them.
-
-    The last is the schedule: `sop push` works without it, but the
-    screen never changes again.
-    """
+    """Each step of a TRMNL setup, in the order a person does them."""
 
     if config.source == "url":
         steps = [_source(config)]
@@ -50,13 +40,19 @@ def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
     return steps
 
 
+def push_refusal(config: Config) -> str | None:
+    """Why `sop push` cannot draw for a TRMNL as configured, or None.
+
+    TRMNL shows an uploaded picture as it is, so the panel must be a TRMNL's.
+    """
+
+    for step in (_plugin(config), _model(config)):
+        if not step.done:
+            return step.detail
+    return None
+
+
 def _source(config: Config) -> Step:
-    if not config.source_url:
-        return Step(
-            "Stats source",
-            False,
-            "Set SOP_SOURCE_URL in .env to the other sop serve's address.",
-        )
     refusal = source_url_refusal(config)
     if refusal is not None:
         return Step("Stats source", False, refusal)
@@ -93,27 +89,22 @@ def _app(config: Config, *, logged_in: bool) -> Step:
 def _login(config: Config) -> Step:
     todo = "Run `uv run sop login` and approve access in the browser."
     try:
-        token_path = saved_token_path(config)
         # `sop push` reads the access token itself, so a file without one is
         # no login.
-        load_access_token(token_path)
-        payload = load_token_payload(token_path)
+        load_access_token(config.token_path)
+        payload = load_token_payload(config.token_path)
     except AuthError:
         return Step("WordPress.com login", False, todo)
     site = config.site or ""
-    if payload.get("scope") == "stats" and config.oauth_scope != "stats":
+    if payload.get("scope") == "stats" and config.commerce:
         return Step(
             "WordPress.com login",
             False,
-            "The saved token reads only stats, not the login "
-            f"WPCOM_SCOPE={config.oauth_scope} asks for. {todo}",
+            "The saved token reads only stats, and the store screen needs full "
+            f"access to the site. {todo}",
         )
-    if (
-        payload.get("scope") == "global"
-        or payload.get("verified_site") == site
-        or (site and token_matches_site(payload, site))
-    ):
-        return Step("WordPress.com login", True, f"token for {site or 'every site'}")
+    if site and token_matches_site(payload, site):
+        return Step("WordPress.com login", True, f"token for {site}")
     return Step(
         "WordPress.com login",
         False,
@@ -140,74 +131,34 @@ def _model(config: Config) -> Step:
             "TRMNL model", True, f"{config.panel} ({TRMNL_PANELS[config.panel]})"
         )
     models = ", ".join(f"{name} ({label})" for name, label in TRMNL_PANELS.items())
-    return Step("TRMNL model", False, f"Set SOP_PANEL in .env to one of: {models}.")
+    found = f"SOP_PANEL is {config.panel}, not a TRMNL model. " if config.panel else ""
+    return Step(
+        "TRMNL model", False, f"{found}Set SOP_PANEL in .env to one of: {models}."
+    )
 
 
 def _screen(config: Config) -> Step:
-    """Which screen a push draws. Only some sites are stores, so it is the
-    person's choice, and the store screen needs the store's data fetched.
-    Fetching it needs a login that may read it on either screen:
-    WordPress.com's orders endpoint refuses a login that reads only stats."""
+    """Which screen a push draws: only some sites are stores, so it is the
+    person's choice."""
 
-    # The sop serve a second sop reads from does the fetching, with its own
-    # settings.
-    fetching = (
-        "if the sop serve it reads from fetches with SOP_COMMERCE=true and "
-        "WPCOM_SCOPE=site"
-        if config.source == "url"
-        else "with SOP_COMMERCE=true and WPCOM_SCOPE=site"
-    )
-    if config.view not in {"stats", "commerce"}:
-        return Step(
-            "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
-        )
-    if (
-        config.source == "direct"
-        and config.commerce
-        and config.oauth_scope == "stats"
-        and _saved_scope(config) != "global"
-    ):
-        return Step(
-            "Screen",
-            False,
-            "SOP_COMMERCE=true fetches the store's orders, which a login that "
-            "reads only stats may not: set WPCOM_SCOPE=site in .env, then run "
-            "`uv run sop login` again. For a site without a WooCommerce store, "
-            "set SOP_COMMERCE=false and SOP_VIEW=stats.",
-        )
     if config.view == "stats":
         return Step(
             "Screen",
             True,
-            "traffic: views and visitors. A WooCommerce store can show its "
-            f"sales instead with SOP_VIEW=commerce, {fetching}.",
+            "traffic: views and visitors. A WooCommerce store can show its sales "
+            "instead with SOP_VIEW=commerce.",
+        )
+    if config.view != "commerce":
+        return Step(
+            "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
         )
     store = "store: sales, orders, and conversion (orders per visitor)"
     if config.source == "url":
-        return Step("Screen", True, f"{store}, {fetching}")
-    if not config.commerce:
-        return Step(
-            "Screen",
-            False,
-            "SOP_VIEW=commerce draws the store screen, which needs "
-            "SOP_COMMERCE=true in .env. For a site without a WooCommerce store, "
-            "set SOP_VIEW=stats.",
-        )
+        return Step("Screen", True, f"{store}, if the sop serve it reads from has it")
     return Step("Screen", True, store)
 
 
-def _saved_scope(config: Config) -> object:
-    """The scope the saved login was granted, which is what a push fetches
-    with; WPCOM_SCOPE only says what the next `sop login` asks for."""
-
-    try:
-        return load_token_payload(saved_token_path(config)).get("scope")
-    except AuthError:
-        return None
-
-
 def _schedule(schedule: ScheduleState) -> Step:
-    # Required wherever `sop schedule` can set it up.
     return Step(
         SCHEDULE_STEP, schedule.installed, schedule.detail, required=schedule.supported
     )

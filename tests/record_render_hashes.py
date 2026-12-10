@@ -1,10 +1,7 @@
-"""Record the render reference table and the committed preview images.
+"""Record the render reference table and the preview images the README shows.
 
-Not a test module: pytest collects `test_*.py` only. `tests/test_render.py`
-imports `render_frames` from here so one function produces both the hashes it
-asserts and the PNGs the README shows, and the two can never drift.
-
-Run after an intended rendering change:
+`tests/test_render.py` checks the same `render_frames`, so the hashes and the
+previews never drift. Run after an intended visual change:
 
     uv run python tests/record_render_hashes.py
 """
@@ -26,7 +23,6 @@ from sop.render.palette import PROFILES
 FIXTURES = Path(__file__).parent / "fixtures"
 TABLE_PATH = FIXTURES / "render-hashes.json"
 PREVIEWS = Path(__file__).parents[1] / "assets" / "previews"
-# The frames README shows. Each is also a key in the table.
 PREVIEW_FRAMES = (
     ("stats", "impression-7in3"),
     ("stats", "trmnl"),
@@ -37,11 +33,8 @@ PREVIEW_FRAMES = (
 
 
 def render_frames() -> Iterator[tuple[str, str, Image.Image]]:
-    """Yield (view, profile, image) for every view and profile.
-
-    Rendering at the snapshot's own `fetched_at` fixes the only clock the
-    renderer reads, which makes the output byte-deterministic.
-    """
+    """Yield (view, profile, image) for every view and profile, rendered at the
+    snapshot's own `fetched_at` so no frame depends on the clock."""
 
     snapshot = snapshot_from_public_json(
         json.loads((FIXTURES / "sample-stats.json").read_text(encoding="utf-8"))
@@ -56,13 +49,9 @@ def render_frames() -> Iterator[tuple[str, str, Image.Image]]:
 
 
 def frame_key(image: Image.Image) -> dict[str, object]:
-    """Identify a frame by the bytes sent to the panel and the inks they mean.
-
-    Neither half is enough on its own. A P-mode image's raw bytes are palette
-    indices, so recolouring a profile leaves them identical; hashing only the
-    resolved RGB misses a reordered palette, which changes every byte the
-    panel is clocked while the picture looks the same.
-    """
+    """The bytes sent to the panel and the inks they mean. A P-mode frame's
+    bytes are palette indices, so neither half alone notices a recoloured or
+    a reordered palette."""
 
     palette = image.getpalette() or []
     return {
@@ -76,18 +65,12 @@ def main() -> None:
     table: dict[str, dict[str, object]] = {}
     for view, name, image in render_frames():
         table[f"{view}/{name}"] = frame_key(image)
-        _save_preview(view, name, image)
+        if (view, name) in PREVIEW_FRAMES:
+            PREVIEWS.mkdir(parents=True, exist_ok=True)
+            stem = name if view == "stats" else f"{view}-{name}"
+            image.save(PREVIEWS / f"{stem}.png", format="PNG")
     TABLE_PATH.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")
     print(f"{TABLE_PATH}: {len(table)} frames")
-
-
-def _save_preview(view: str, name: str, image: Image.Image) -> None:
-    """Write this frame as a preview image if the README shows it."""
-
-    if (view, name) in PREVIEW_FRAMES:
-        PREVIEWS.mkdir(parents=True, exist_ok=True)
-        stem = name if view == "stats" else f"{view}-{name}"
-        image.save(PREVIEWS / f"{stem}.png", format="PNG")
 
 
 if __name__ == "__main__":

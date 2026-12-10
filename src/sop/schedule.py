@@ -1,10 +1,5 @@
-"""Run `sop push` every few hours: a launchd job on macOS, a crontab line on
-Linux.
-
-`sop schedule` sets it up for the folder it runs from, `sop check` reports it,
-and `sop schedule --remove` takes it away. A computer user has one schedule,
-so setting it up again moves it rather than adding a second one.
-"""
+"""Run `sop push` every few hours from one folder: a launchd job on macOS, a
+crontab line on Linux. Setting it up again moves it rather than adding one."""
 
 from __future__ import annotations
 
@@ -21,9 +16,7 @@ from sop.config import ConfigError
 LABEL = "com.automattic.stats-on-paper"
 MARKER = "# stats-on-paper"
 MINUTE = 17
-# Hours between pushes. Each divides the day, so the pushes fall at the same
-# times every day. The stats are daily counts, so a push every three hours
-# keeps today's count recent without sending a picture nobody looks at.
+# Each divides the day, so the pushes fall at the same times every day.
 EVERY_HOURS = (1, 2, 3, 4, 6, 12)
 DEFAULT_EVERY = 3
 # macOS keeps scheduled jobs out of these folders without telling anyone.
@@ -109,15 +102,8 @@ def cron_line(checkout: Path, every: int = DEFAULT_EVERY) -> str:
 
 
 def install(checkout: Path, host: Host, *, every: int = DEFAULT_EVERY) -> str:
-    """Set up a push every `every` hours for `checkout`, replacing any earlier
-    one."""
+    """Push every `every` hours from `checkout`, replacing any earlier schedule."""
 
-    if every not in EVERY_HOURS:
-        choices = ", ".join(str(hours) for hours in EVERY_HOURS[:-1])
-        raise ConfigError(
-            f"A push every {every} hours would not fall at the same times each "
-            f"day. Choose {choices}, or {EVERY_HOURS[-1]} hours."
-        )
     _require_folder(checkout, host)
     if host.system == "Darwin":
         agent = _agent_path(host)
@@ -150,7 +136,7 @@ def install(checkout: Path, host: Host, *, every: int = DEFAULT_EVERY) -> str:
 
 
 def remove(host: Host) -> str:
-    """Take the scheduled push away, from whichever folder it ran."""
+    """Take the schedule away, from whichever folder it ran."""
 
     if host.system == "Darwin":
         agent = _agent_path(host)
