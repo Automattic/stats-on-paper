@@ -203,8 +203,8 @@ def test_an_error_from_wordpress_com_is_shown(
         # the same way, and connecting again fixes both.
         (
             "unauthorized",
-            "Connect WordPress.com in this plugin's settings and choose "
-            "northstar.test.",
+            "Connect WordPress.com in this plugin's settings, pick "
+            "northstar.test, then choose Save.",
         ),
         (
             "unknown_blog",
@@ -307,9 +307,19 @@ def test_settings_describe_the_recipe(settings: dict[str, Any]) -> None:
     assert settings["name"][0].isupper()
     assert len(settings["name"]) <= 50
     assert len(settings["description"]) <= 35
-    # Shorter overviews make TRMNL hide the recipe page from search engines.
-    assert len(settings["recipe_overview"].split()) >= 100
     (about,) = [f for f in settings["custom_fields"] if f["field_type"] == "author_bio"]
+    # TRMNL's recipe page and the installer's settings show this text, and its
+    # opening is the link preview. One text, so no second overview disagrees.
+    assert "recipe_overview" not in settings
+    text = re.sub(r"<[^>]+>", " ", about["description"])
+    assert len(text.split()) >= 100
+    assert text.startswith("Stats on Paper puts your WordPress.com or Jetpack site")
+    # The recipe review asks for links as HTML anchors, not bare addresses.
+    assert "http" not in re.sub(r'href="[^"]+"', "", about["description"])
+    assert (
+        'href="https://github.com/Automattic/stats-on-paper/issues"'
+        in (about["description"])
+    )
     assert about["github_url"] == "https://github.com/Automattic/stats-on-paper"
     assert "analytics" in about["category"].split(",")
 
