@@ -219,20 +219,23 @@ def test_beside_stacked_numbers_the_chart_takes_the_width(
     assert not any(keeps in outer for outer in charts[0])
 
 
-def test_the_chart_keeps_its_axis_labels_inside(variables: dict[str, Any]) -> None:
+def test_the_chart_keeps_room_for_its_axis_labels(variables: dict[str, Any]) -> None:
     """Highcharts centres the top y-axis label on the top gridline, and the
-    chart's box clips whatever reaches past it. With a 4-pixel top margin and
-    none elsewhere, TRMNL's editor cut the top off "2k" on TRMNL OG and X,
-    and on TRMNL X its left edge and the bottom of the dates too."""
-    spacing = re.search(
-        r"spacing: px\(\[(\d+), (\d+), (\d+), (\d+)\]\)", _render(variables)
-    )
+    chart's box clips whatever reaches past it. So the chart keeps a label's
+    height above the gridline, at the size TRMNL draws chart labels on this
+    screen, which follows the device's text size where `px()` does not; and a
+    few pixels on every other side, where the dates and the labels' left edge
+    can reach the box."""
+    output = _render(variables)
+    spacing = re.search(r"spacing: \[([^\]]+)\]", output)
 
     assert spacing is not None
-    top, _right, bottom, left = (int(side) for side in spacing.groups())
-    assert top >= 10
-    assert bottom >= 2
-    assert left >= 4
+    top, *others = (side.strip() for side in spacing.group(1).split(","))
+    assert re.search(
+        rf"var {top} = parseFloat\(options\.yAxis\.labels\.style\.fontSize\);", output
+    )
+    assert len(others) == 3
+    assert all(re.fullmatch(r"px\([1-9]\d*\)", side) for side in others)
 
 
 def test_the_title_bar_is_the_only_footer(variables: dict[str, Any]) -> None:

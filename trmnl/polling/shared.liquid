@@ -93,8 +93,14 @@ chart in its own element.
       var el = "{{ chart_id }}";
       TRMNLCharts.watch(el, function () {
         var px = function (value) { return TRMNLPaint.px(value, { el: el }); };
-        return Highcharts.chart(el, TRMNLCharts.merge(TRMNLCharts.options({ el: el }), {
-          chart: { type: "column", animation: false, height: null, spacing: px([10, 0, 2, 4]) },
+        var options = TRMNLCharts.options({ el: el });
+        // Highcharts centres the top y-axis label on the top gridline, so the
+        // chart keeps a label's height above it, at the size TRMNL draws chart
+        // labels on this screen: it follows the device's text size, which
+        // px() does not.
+        var labelSize = parseFloat(options.yAxis.labels.style.fontSize);
+        return Highcharts.chart(el, TRMNLCharts.merge(options, {
+          chart: { type: "column", animation: false, height: null, spacing: [labelSize, px(4), px(2), px(4)] },
           legend: { enabled: false },
           plotOptions: { series: { animation: false, borderWidth: 0, groupPadding: 0.1, pointPadding: 0.04 } },
           xAxis: {
