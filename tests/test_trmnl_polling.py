@@ -150,32 +150,73 @@ def test_an_upright_screen_stacks_what_would_collide(
     assert portrait <= {name for classes, _ in parser.elements for name in classes}
 
 
+def _lines_up_on_the_left(classes: list[str]) -> bool:
+    """Whether a flex box starts what it holds at its left edge on a large
+    screen lying sideways."""
+    return "lg:landscape:flex--left" in classes or (
+        "flex--left" in classes and "flex--right" not in classes
+    )
+
+
 @pytest.mark.parametrize(
-    ("layout", "wide"),
+    ("layout", "stack"),
     [
-        # The numbers stack beside the chart, which takes the width they free.
-        (
-            "half_horizontal",
-            {"lg:landscape:flex--col", "lg:landscape:grow-0"},
-        ),
-        ("quadrant", {"lg:landscape:grid--cols-1", "lg:landscape:flex--left"}),
+        # The numbers stack in a column of their own beside the chart.
+        ("half_horizontal", "lg:landscape:flex--col"),
+        # The quarter's grid takes one number to a row.
+        ("quadrant", "lg:landscape:grid--cols-1"),
     ],
 )
-def test_a_trmnl_x_half_and_quarter_fill_with_bigger_numbers(
-    variables: dict[str, Any], layout: str, wide: set[str]
+def test_a_large_screen_on_its_side_stacks_bigger_numbers(
+    variables: dict[str, Any], layout: str, stack: str
 ) -> None:
-    """A TRMNL X's half and quarter are taller for their width than an OG's,
-    and at an OG's size today's numbers sit in empty space. Lying sideways,
-    the X stacks them a size up; upright it keeps the OG's layout, where six
-    digits a size up would run off the edge."""
+    """A large screen's half and quarter, such as a TRMNL X's, are taller
+    for their width than an OG's, and at an OG's size today's numbers sit in
+    empty space. Lying sideways, a large screen stacks them one size up, each
+    from the left edge: TRMNL's column classes centre what they stack, which
+    would start numbers of different widths at different places. Upright, the
+    half already sets its chart below the numbers and the quarter already
+    stacks them, so both keep the OG's size."""
     parser = _Elements()
     parser.feed(_render(variables, layout))
     parser.close()
-    values = [classes for classes, _ in parser.elements if "value" in classes]
+    values = [
+        (classes, ancestors)
+        for classes, ancestors in parser.elements
+        if "value" in classes
+    ]
 
-    assert wide <= {name for classes, _ in parser.elements for name in classes}
     assert len(values) == 2
-    assert all("lg:landscape:value--xxlarge" in classes for classes in values)
+    for classes, ancestors in values:
+        stacks = [index for index, outer in enumerate(ancestors) if stack in outer]
+        assert "lg:landscape:value--xlarge" in classes
+        assert len(stacks) == 1
+        assert all(
+            _lines_up_on_the_left(outer)
+            for outer in ancestors[stacks[0] :]
+            if "flex" in outer
+        )
+
+
+def test_beside_stacked_numbers_the_chart_takes_the_width(
+    variables: dict[str, Any],
+) -> None:
+    """Lying sideways, a large screen's half keeps the numbers' column to
+    their width, and the chart's column takes the rest."""
+    parser = _Elements()
+    parser.feed(_render(variables, "half_horizontal"))
+    parser.close()
+    keeps = "lg:landscape:grow-0"
+    values = [ancestors for classes, ancestors in parser.elements if "value" in classes]
+    # The chart's box stretches to the height its column leaves it.
+    charts = [
+        ancestors for classes, ancestors in parser.elements if "stretch-y" in classes
+    ]
+
+    assert len(values) == 2
+    assert len(charts) == 1
+    assert all(any(keeps in outer for outer in ancestors) for ancestors in values)
+    assert not any(keeps in outer for outer in charts[0])
 
 
 def test_the_chart_keeps_its_axis_labels_inside(variables: dict[str, Any]) -> None:
