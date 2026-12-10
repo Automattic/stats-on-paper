@@ -219,6 +219,41 @@ def test_login_shows_its_address_before_it_waits(
     assert seen["url"] in seen["pipe"]
 
 
+@pytest.mark.parametrize("manual", [False, True])
+def test_login_says_how_to_find_the_site_among_many(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    manual: bool,
+) -> None:
+    """WordPress.com's approval page starts on the account's first site,
+    whichever site the address names, and its site list has no search box.
+    Before the page opens, login says which site to choose and how to find
+    it among hundreds. A global login names no site, so it says nothing."""
+
+    class Stopped(Exception):
+        pass
+
+    def stop(*args: object) -> bool:
+        raise Stopped
+
+    monkeypatch.setattr(sop.auth.webbrowser, "open", stop)
+    monkeypatch.setattr("builtins.input", stop)
+
+    for scope, hinted in (("stats", True), ("site", True), ("global", False)):
+        config = replace(
+            _config(scope),
+            redirect_uri=f"http://localhost:{_free_port()}/callback",
+            token_path=tmp_path / "token.json",
+        )
+        with pytest.raises(Stopped):
+            login(config, manual=manual)
+
+        output = capsys.readouterr().out
+        assert ("Choose example.com" in output) is hinted, output
+        assert ("⌘F" in output) is hinted, output
+
+
 def test_a_token_in_the_shared_file_keeps_working(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

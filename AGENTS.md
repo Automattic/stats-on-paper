@@ -105,7 +105,10 @@ Until `All set` it exits with status 1; that is expected, not a failure.
    output appears as it runs. It opens the person's browser on WordPress.com
    and prints the address to open by hand if no browser opens. They pick
    their site and choose Approve; the command prints `Token saved to` and
-   ends. Confirm with `uv run sop fetch`, which prints the snapshot as JSON:
+   ends. WordPress.com starts on the first of their sites, whichever site
+   `sop login` asked for, so tell them to open the site list and pick theirs;
+   with many sites, ⌘F (Ctrl+F) finds it in the open list. Confirm with
+   `uv run sop fetch`, which prints the snapshot as JSON:
    `date` is the site's day, and `today.views` and `today.visitors` are its
    numbers so far; for the store screen, `commerce.sales` and
    `commerce.orders` are the store's.

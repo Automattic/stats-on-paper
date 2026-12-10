@@ -81,12 +81,14 @@ Stats come from the WordPress.com REST API, which needs a free OAuth app.
    uv run sop login
    ```
 
-   Your browser opens on WordPress.com. Approve access for your site, and
-   `sop` picks up the answer by itself; the browser tab then says you can
-   close it. If the browser cannot reach this computer, for example because
-   `sop` runs on a Raspberry Pi you reach over SSH, run
-   `uv run sop login --manual` instead. It prints a URL to open anywhere, then
-   asks you to paste the address the browser ends up on, which will not load.
+   Your browser opens on WordPress.com. Choose your site in its site list,
+   which may start on another of your sites; with many sites, open the list
+   and press ⌘F (Ctrl+F) to find it. Approve access, and `sop` picks up the
+   answer by itself; the browser tab then says you can close it. If the
+   browser cannot reach this computer, for example because `sop` runs on a
+   Raspberry Pi you reach over SSH, run `uv run sop login --manual` instead.
+   It prints a URL to open anywhere, then asks you to paste the address the
+   browser ends up on, which will not load.
 
 When it works, the command prints `Token saved to` and the file's path (by
 default `~/.config/sop/token-<your site>.json`, so each site keeps its own).

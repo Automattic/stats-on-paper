@@ -14,6 +14,9 @@ All notable changes to this project are recorded here. The format follows
   sleeping through a push, and a crontab line on Linux.
   `sop schedule --remove` stops it. It replaces the hourly crontab line the
   TRMNL guide used to give.
+- `sop login` says which site to choose on WordPress.com before it opens the
+  page, which starts on the account's first site, and that ⌘F (Ctrl+F) finds
+  it in the open site list.
 - `sop push --wait-for-network` first waits up to two minutes for TRMNL to be
   reachable. The schedule uses it, so a push right after waking does
   not fail before Wi-Fi is back.
