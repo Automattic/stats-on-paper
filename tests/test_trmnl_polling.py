@@ -15,19 +15,29 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import pytest
 import yaml
-from liquid import Environment, StrictUndefined
+from liquid import DictLoader, Environment, StrictUndefined
 
 from sop.render.format import AGED_AFTER_SECONDS
 
 POLLING = Path(__file__).parents[1] / "trmnl" / "polling"
+LAYOUTS = ["full", "half_horizontal", "half_vertical", "quadrant"]
 # TRMNL supplies these; a stub is enough to prove the markup calls them
 # correctly. Reaching for another TRMNL filter fails here until it is added.
 TRMNL_FILTERS = {
     "number_with_delimiter": lambda value, *_: f"{int(value):,}",
+    "append_random": lambda value: f"{value}-r4nd",
 }
+# TRMNL defines shared partials as `{% template name %}…{% endtemplate %}` and
+# invokes them with `{% render "name" %}`. python-liquid has no `template`
+# tag, so the partials are lifted out and registered by name, as in
+# test_trmnl_templates.py.
+_TEMPLATE_TAG = re.compile(
+    r"{%-?\s*template\s+(\w+)\s*-?%}(.*?){%-?\s*endtemplate\s*-?%}", re.DOTALL
+)
 
 
 @pytest.fixture
@@ -46,10 +56,16 @@ def settings() -> dict[str, Any]:
     return loaded
 
 
-def _render(variables: dict[str, Any]) -> str:
-    env = Environment(undefined=StrictUndefined)
+def _render(variables: dict[str, Any], layout: str = "full") -> str:
+    """The markup as TRMNL assembles it: shared prepended to the layout."""
+    shared = (POLLING / "shared.liquid").read_text(encoding="utf-8")
+    env = Environment(
+        loader=DictLoader(dict(_TEMPLATE_TAG.findall(shared))),
+        undefined=StrictUndefined,
+    )
     env.filters.update(TRMNL_FILTERS)
-    source = (POLLING / "full.liquid").read_text(encoding="utf-8")
+    view = (POLLING / f"{layout}.liquid").read_text(encoding="utf-8")
+    source = f"{_TEMPLATE_TAG.sub('', shared)}\n{view}"
     return env.from_string(source).render(**variables)
 
 
@@ -73,6 +89,51 @@ def test_draws_today_and_the_last_thirty_days(variables: dict[str, Any]) -> None
     assert _script_array(output, "sopVisitors") == [row[2] for row in rows]
     days = _script_array(output, "sopDays")
     assert (days[0], days[-1], len(days)) == ("28 Jun", "27 Jul", 30)
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_every_layout_shows_today(variables: dict[str, Any], layout: str) -> None:
+    """A recipe can sit in a mashup, so each size TRMNL renders has the site,
+    today's numbers and when they were fetched."""
+    output = _render(variables, layout)
+
+    assert "northstar.test" in output
+    assert "1,842" in output
+    assert "1,206" in output
+    assert "Updated 14:34 UTC+2" in output
+
+
+@pytest.mark.parametrize(
+    ("layout", "named"),
+    [
+        ("full", True),
+        ("half_horizontal", True),
+        ("half_vertical", False),
+        ("quadrant", False),
+    ],
+)
+def test_a_narrow_footer_keeps_the_date_over_the_name(
+    variables: dict[str, Any], layout: str, named: bool
+) -> None:
+    """A footer 400 pixels wide fits the fetch time and date or the name, not
+    both. The date says how old the numbers are; the mark still says whose
+    stats they are."""
+    output = _render(variables, layout)
+
+    assert "Updated 14:34 UTC+2 · 27 Jul" in output
+    assert ("Jetpack Stats" in output) is named
+
+
+@pytest.mark.parametrize("layout", ["half_horizontal", "half_vertical"])
+def test_the_half_layouts_chart_daily_views(
+    variables: dict[str, Any], layout: str
+) -> None:
+    output = _render(variables, layout)
+
+    assert _script_array(output, "sopViews") == [
+        row[1] for row in variables["IDX_0"]["data"]
+    ]
+    assert "DAILY VIEWS" in output
 
 
 def test_columns_are_read_by_name(variables: dict[str, Any]) -> None:
@@ -153,12 +214,16 @@ def test_an_error_from_wordpress_com_is_shown(
         ("invalid_token", "Connect WordPress.com again in this plugin's settings."),
     ],
 )
+@pytest.mark.parametrize("layout", LAYOUTS)
 def test_an_error_says_how_to_fix_it(
-    variables: dict[str, Any], error: str, advice: str
+    variables: dict[str, Any], error: str, advice: str, layout: str
 ) -> None:
     variables["IDX_0"] = {"error": error, "message": "WordPress.com's words"}
 
-    assert advice in _render(variables)
+    output = _render(variables, layout)
+
+    assert advice in output
+    assert "1,842" not in output
 
 
 def test_a_day_without_visitors_has_no_ratio(variables: dict[str, Any]) -> None:
@@ -233,7 +298,34 @@ def test_settings_sign_in_with_wordpress_com(settings: dict[str, Any]) -> None:
     assert settings["polling_headers"] == (
         "authorization=Bearer {{ oauth_access_token | url_encode }}"
     )
-    assert [field["keyname"] for field in settings["custom_fields"]] == ["site"]
+    fields = settings["custom_fields"]
+    assert [f["keyname"] for f in fields if f["field_type"] != "author_bio"] == ["site"]
+
+
+def test_settings_describe_the_recipe(settings: dict[str, Any]) -> None:
+    """What TRMNL's recipe review and linter ask of a published recipe."""
+    assert settings["name"][0].isupper()
+    assert len(settings["name"]) <= 50
+    assert len(settings["description"]) <= 35
+    # Shorter overviews make TRMNL hide the recipe page from search engines.
+    assert len(settings["recipe_overview"].split()) >= 100
+    (about,) = [f for f in settings["custom_fields"] if f["field_type"] == "author_bio"]
+    assert about["github_url"] == "https://github.com/Automattic/stats-on-paper"
+    assert "analytics" in about["category"].split(",")
+
+
+def test_the_recipe_icon_is_the_mark_on_the_screen() -> None:
+    """TRMNL lists a recipe by a square icon; it is the mark the title bar
+    draws, so the listing and the screen look like one thing."""
+    icon = ElementTree.parse(POLLING / "icon.svg").getroot()
+    shared = (POLLING / "shared.liquid").read_text(encoding="utf-8")
+
+    assert (icon.get("width"), icon.get("height")) == ("512", "512")
+    _, _, width, height = icon.get("viewBox", "").split()
+    assert width == height
+    paths = [path.get("d") for path in icon.iter("{http://www.w3.org/2000/svg}path")]
+    assert len(paths) == 2
+    assert all(f'd="{d}"' in shared for d in paths)
 
 
 def test_settings_refresh_every_two_hours_and_at_most_hourly(
@@ -270,17 +362,23 @@ class _Elements(HTMLParser):
             self.stack.pop()
 
 
-def test_markup_follows_trmnl_recipe_lint(variables: dict[str, Any]) -> None:
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_markup_follows_trmnl_recipe_lint(
+    variables: dict[str, Any], layout: str
+) -> None:
     """Rules from TRMNL's recipe linter (`trmnlp lint`) this markup could
     break: no `view` wrapper, few inline styles, Highcharts without
-    animation, and the title bar beside the layout rather than inside it."""
-    source = (POLLING / "full.liquid").read_text(encoding="utf-8")
+    animation and with random element ids, and the title bar beside the
+    layout rather than inside it."""
+    source = "".join(
+        path.read_text(encoding="utf-8") for path in sorted(POLLING.glob("*.liquid"))
+    )
     error = copy.deepcopy(variables)
     error["IDX_0"] = {"error": "unauthorized", "message": "user cannot view stats"}
 
     for case in (variables, error):
         parser = _Elements()
-        parser.feed(_render(case))
+        parser.feed(_render(case, layout))
         parser.close()
 
         assert not any(
@@ -299,3 +397,4 @@ def test_markup_follows_trmnl_recipe_lint(variables: dict[str, Any]) -> None:
 
     assert "highcharts" in source
     assert re.search(r"animation:\s{0,6}false", source)
+    assert "append_random" in source

@@ -30,7 +30,7 @@ draws the screen instead of `sop`'s renderer.
 2. Make the file TRMNL imports. From the `stats-on-paper` folder:
 
    ```console
-   zip -j ~/stats-on-paper-polling.zip trmnl/polling/settings.yml trmnl/polling/full.liquid
+   zip -j ~/stats-on-paper-polling.zip trmnl/polling/settings.yml trmnl/polling/*.liquid
    ```
 
 3. In TRMNL, go to **Plugins**, open **Private Plugin**, choose **Import new**,
@@ -57,7 +57,10 @@ gives the token no expiry, so the sign-in lasts until you disconnect it.
 answers to the markup as `IDX_0`, the last 30 days of views and visitors,
 whose last day is today on your site's clock, and `IDX_1`, today's summary,
 which names your site's UTC offset. The footer shows when TRMNL fetched them,
-on that clock.
+on that clock. `shared.liquid` reads them once for all four layouts: the full
+screen, the two halves of a mashup, which keep the chart of daily views, and the
+quarter, which shows today's numbers alone. `icon.svg` is the icon TRMNL lists
+the plugin by.
 
 Each install picks how often TRMNL fetches, under **Max refresh rate**: every
 two hours unless you change it, and at most hourly.
@@ -71,6 +74,6 @@ To stop TRMNL reading your stats, choose **Disconnect OAuth** in the plugin or
 delete it. To end the sign-in everywhere, remove the app under **Connected
 applications** in your WordPress.com account's security settings.
 
-`tests/test_trmnl_polling.py` renders `full.liquid` against
+`tests/test_trmnl_polling.py` renders each layout against
 `tests/fixtures/trmnl-polling.json`, the variables TRMNL hands the markup,
 with a strict Liquid engine.
