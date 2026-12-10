@@ -28,6 +28,12 @@ STATS_PROBE_URL = (
 )
 # How long `sop login` waits for the person to approve in the browser.
 CALLBACK_WAIT_SECONDS = 300
+# WordPress.com's approval page starts on the account's first site, whichever
+# site the address names, and its site list has no search box.
+SITE_CHOICE = (
+    "Choose {site} before you approve: WordPress.com may start on another of "
+    "your sites. With many sites, open the list and press ⌘F (Ctrl+F) to find it."
+)
 
 
 class AuthError(RuntimeError):
@@ -108,7 +114,7 @@ def granted_blog(payload: Mapping[str, Any]) -> str:
     return str(blog) if blog else "an unknown blog"
 
 
-def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str:
+def build_authorize_url(config: Config, *, state: str) -> str:
     """Build the authorization URL for one site.
 
     `stats` asks for that site's stats alone. `site` asks for no scope, which
@@ -118,7 +124,7 @@ def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str
 
     query: dict[str, str] = {
         "client_id": config.client_id,
-        "redirect_uri": redirect_uri,
+        "redirect_uri": config.redirect_uri,
         "response_type": "code",
         "state": state,
     }
@@ -149,17 +155,16 @@ def can_read_stats(payload: Mapping[str, Any], site: str) -> bool:
     return response.status_code == 200
 
 
-def exchange_code(config: Config, *, code: str, redirect_uri: str) -> dict[str, Any]:
-    """Exchange an authorization code for a token."""
+def exchange_code(config: Config, *, code: str) -> dict[str, Any]:
+    """Trade an authorization code for a token. The secret goes only when set:
+    a Web app needs one, a Native app such as the shared one does not."""
 
     data = {
         "client_id": config.client_id,
         "code": code,
         "grant_type": "authorization_code",
-        "redirect_uri": redirect_uri,
+        "redirect_uri": config.redirect_uri,
     }
-    # A Web app needs its secret. A Native app, such as the shared one, has
-    # none: WordPress.com asks it for no secret.
     if config.client_secret:
         data["client_secret"] = config.client_secret
     try:
@@ -173,7 +178,15 @@ def exchange_code(config: Config, *, code: str, redirect_uri: str) -> dict[str, 
             reason = error_code(error.response)
             status = error.response.status_code
             detail = f" ({status} {reason})" if reason else f" ({status})"
-        raise AuthError(f"Token exchange failed{detail}") from error
+        message = f"Token exchange failed{detail}"
+        # Only WordPress.com's refusal says anything about the app's Type.
+        refused = error.response is not None
+        if refused and not config.client_secret and not config.uses_shared_app:
+            message += (
+                ". If your WordPress.com app's Type is Web, set "
+                "WPCOM_CLIENT_SECRET too."
+            )
+        raise AuthError(message) from error
 
     payload = response.json()
     if not isinstance(payload, dict):
@@ -219,12 +232,8 @@ def _code_from_redirect(redirect_url: str, expected_state: str) -> str:
 
 
 def _callback_address(redirect_uri: str) -> tuple[str, int, str]:
-    """The host, port, and path `sop login` listens on: the registered URL's.
-
-    WordPress.com sends the browser back to exactly the redirect URL the app
-    registered, so the listener must sit there, on a port a normal user can
-    open.
-    """
+    """Where `sop login` listens: WordPress.com sends the browser back to
+    exactly the redirect URL the app registered."""
 
     parsed = urlparse(redirect_uri)
     if (
@@ -283,8 +292,7 @@ class _CallbackHandler(BaseHTTPRequestHandler):
         if parsed.path != self.server.callback_path or not (
             "code" in query or "error" in query
         ):
-            # A browser also asks for things like its tab icon; only
-            # WordPress.com's answer ends the wait.
+            # Such as the browser asking for its tab icon.
             self._reply(404, b"Not found.\n")
             return
         if query.get("state") != [self.server.expected_state]:
@@ -307,39 +315,21 @@ class _CallbackHandler(BaseHTTPRequestHandler):
         del format, args
 
 
-def _site_choice(config: Config) -> str:
-    """The approval page starts on the account's first site, whichever site
-    the address names, and its site list has no search box."""
-    if not config.site:
-        return ""
-    return (
-        f"Choose {config.site} before you approve: WordPress.com may start on "
-        "another of your sites. With many sites, open the list and press "
-        "⌘F (Ctrl+F) to find it."
-    )
-
-
 def login(config: Config, *, manual: bool) -> Path:
     """Run OAuth login and return the token path."""
 
     if refusal := app_refusal(config):
         raise ConfigError(refusal)
     state = secrets.token_urlsafe(24)
+    authorize_url = build_authorize_url(config, state=state)
+    choice = SITE_CHOICE.format(site=config.site)
 
     if manual:
-        redirect_uri = config.redirect_uri
-        authorize_url = build_authorize_url(
-            config, redirect_uri=redirect_uri, state=state
-        )
-        print("Open this URL in a browser:\n")
-        print(authorize_url)
-        if choice := _site_choice(config):
-            print(f"\n{choice}")
+        print(f"Open this URL in a browser:\n\n{authorize_url}\n\n{choice}")
         print("\nAfter approval, paste the complete redirected URL.")
         redirect_url = input("> ").strip()
     else:
         host, port, path = _callback_address(config.redirect_uri)
-        redirect_uri = config.redirect_uri
         try:
             servers = _callback_servers(host, port)
         except OSError as error:
@@ -357,16 +347,12 @@ def login(config: Config, *, manual: bool) -> Path:
             for server in servers:
                 server.callback_path = path
                 server.expected_state = state
-            authorize_url = build_authorize_url(
-                config, redirect_uri=redirect_uri, state=state
-            )
-            print("Opening WordPress.com in your browser. Approve access there.")
-            if choice := _site_choice(config):
-                print(choice)
-            # Flushed, so whoever reads this through a pipe, such as an agent
-            # running it in the background, sees the address before the wait.
+            # Flushed, so an agent reading this through a pipe sees the address
+            # before the wait.
             print(
-                f"If no browser opens, visit this address:\n\n{authorize_url}\n",
+                "Opening WordPress.com in your browser. Approve access there.\n"
+                f"{choice}\nIf no browser opens, visit this address:\n\n"
+                f"{authorize_url}\n",
                 flush=True,
             )
             webbrowser.open(authorize_url)
@@ -376,7 +362,7 @@ def login(config: Config, *, manual: bool) -> Path:
                 server.server_close()
 
     code = _code_from_redirect(redirect_url, state)
-    payload = exchange_code(config, code=code, redirect_uri=redirect_uri)
+    payload = exchange_code(config, code=code)
     site = config.site or ""
     if not token_matches_site(payload, site) and not can_read_stats(payload, site):
         raise AuthError(

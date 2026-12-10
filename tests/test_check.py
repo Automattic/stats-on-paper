@@ -46,7 +46,7 @@ def _blank(tmp_path: Path) -> Config:
 def _complete(tmp_path: Path) -> Config:
     config = replace(
         _blank(tmp_path),
-        client_id="146320",
+        client_id="100001",
         client_secret=SECRET,
         site="example.com",
         panel="trmnl-bwry",

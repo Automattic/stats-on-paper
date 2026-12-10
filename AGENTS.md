@@ -10,17 +10,18 @@ does everything that needs their accounts, in their own browser.
 
 ### Ground rules
 
-- **The person does the account steps.** They sign in, create the
-  WordPress.com app, approve access, and add the TRMNL plugin. Tell them
-  exactly what to enter; do not fill in or submit those pages for them.
-- **Treat three things as passwords:** `WPCOM_CLIENT_SECRET`,
-  `SOP_TRMNL_WEBHOOK_URL`, and the token file `sop login` writes. Do not ask
-  for them in chat, print them, or commit them. Ask the person to paste them
-  into `.env` themselves, and open the file for them: `open -t .env` on macOS,
-  `xdg-open .env` on Linux. File browsers hide names that start with a dot,
-  so they may not find it alone. Once secrets are in `.env`, do not read the
-  file; run `uv run sop check`, which reports every setting as done or missing
-  and never prints a secret.
+- **The person does the account steps.** They sign in, approve access, and
+  add the TRMNL plugin. Tell them exactly what to enter; do not fill in or
+  submit those pages for them.
+- **Treat three things as passwords:** `SOP_TRMNL_WEBHOOK_URL`, the token
+  file `sop login` writes, and `WPCOM_CLIENT_SECRET`, which only an app of
+  the person's own uses. Do not ask for them in chat, print them, or commit
+  them. Leave the token file where `sop login` saves it. Ask the person to
+  paste the others into `.env` themselves, and open the file for them:
+  `open -t .env` on macOS, `xdg-open .env` on Linux. File browsers hide
+  names that start with a dot, so they may not find it alone. Once secrets
+  are in `.env`, do not read the file; run `uv run sop check`, which reports
+  every setting as done or missing and never prints a secret.
 - **Ask before** installing anything, which includes uv and the packages
   `uv sync` downloads into the folder, and before adding the schedule
   (a launchd job on macOS, a crontab line on Linux). One question at the
@@ -40,7 +41,7 @@ does everything that needs their accounts, in their own browser.
    | TRMNL X | `trmnl-x` |
 
 3. Whether this computer stays on most of the day, since it sends the
-   picture every few hours. Step 8 says what to tell them. The schedule
+   picture every few hours. Step 7 says what to tell them. The schedule
    works on macOS and Linux; Windows is not covered.
 4. Whether the site sells through WooCommerce. If it does, ask which screen
    they want: the store screen shows today's sales, orders, and conversion
@@ -81,34 +82,26 @@ Until `All set` it exits with status 1; that is expected, not a failure.
    `SOP_PANEL` on their existing lines; do not add second copies. For the
    store screen (question 4), also set `SOP_VIEW=commerce`. WordPress.com
    shares a store's orders only with a login that has full access to the
-   site, so in step 4 the approval page asks for that; tell the person why.
+   site, so in step 3 the approval page asks for that; tell the person why.
    If step 1 created `.env`, nothing in it is secret yet, so you can edit it
    yourself. If it already existed,
    it may hold secrets: do not open it, but ask the person to set these
    lines, and open the file for them. `sop check` shows the screen it will
    draw.
 
-3. **WordPress.com app (the person).** Ask them to open
-   https://developer.wordpress.com/apps/new and create an app. Name,
-   description, and website are required and up to them; the website can be
-   their site's address. The redirect URL must be exactly the one `sop check`
-   prints, `http://localhost:7670/callback` by default. They leave Javascript
-   Origins empty, answer the arithmetic question, and keep Type on Web; if the
-   form offers an Owner, the personal one is fine. The app's page then shows
-   its Client ID and Client Secret, which they paste into `.env` as
-   `WPCOM_CLIENT_ID` and `WPCOM_CLIENT_SECRET`. `sop check` then shows
-   `[x] WordPress.com app`.
-
-4. **Log in.** Run `uv run sop login`. It waits up to five minutes for the
-   person, so run it in the background if your tools block on a command. It
-   opens the person's browser on WordPress.com and prints the address to
-   open by hand. WordPress.com starts on the first of their sites, whichever
-   site `sop login` asked for, so tell them to open the site list and pick
-   theirs (⌘F or Ctrl+F finds it), then choose Approve. The command prints
-   `Token saved to` and ends. Confirm with `uv run sop fetch`, which prints
-   the snapshot as JSON: `date` is the site's day, and `today.views` and
-   `today.visitors` are its numbers so far; for the store screen,
-   `commerce.sales` and `commerce.orders` are the store's.
+3. **Log in.** `sop login` uses Stats on Paper's own WordPress.com app, so
+   there is no app to create; if the person asks for an app of their own,
+   `README.md` says how. Run `uv run sop login`. It waits up to five minutes
+   for the person, so run it in the background if your tools block on a
+   command. It opens the person's browser on WordPress.com and prints the
+   address to open by hand. WordPress.com starts on the first of their
+   sites, whichever site `sop login` asked for, so tell them to open the
+   site list and pick theirs (⌘F or Ctrl+F finds it), then choose Approve.
+   The command prints `Token saved to` and ends. Confirm with
+   `uv run sop fetch`, which prints the snapshot as JSON: `date` is the
+   site's day, and `today.views` and `today.visitors` are its numbers so
+   far; for the store screen, `commerce.sales` and `commerce.orders` are the
+   store's.
    - `cannot read stats for ...`: they approved a different site; run
      `uv run sop login` again.
    - `refused it for orders`: if `sop check` says the saved token reads only
@@ -121,11 +114,16 @@ Until `All set` it exits with status 1; that is expected, not a failure.
      above, or they approved as someone who does not manage it. Then they run
      `uv run sop login` again as one of its administrators or shop managers,
      with a WordPress.com account connected to the site through Jetpack.
+   - `Another program is using port 7670`: ask the person to close it, such
+     as an earlier `sop login` still waiting, then run `uv run sop login`
+     again. Not `--manual`: the browser would still bring the login to that
+     program.
    - The browser cannot reach this computer (for example over SSH): the
      person runs `uv run sop login --manual` themselves and pastes the
-     address it asks for.
+     address it asks for into that terminal, never into chat: it holds a
+     one-time login code.
 
-5. **TRMNL plugin (the person).** In TRMNL they go to Plugins, search for
+4. **TRMNL plugin (the person).** In TRMNL they go to Plugins, search for
    **Webhook Image**, and open it. On the **Add Webhook Image** page they give
    it a name, such as `Stats on Paper`, leave the other settings as they are,
    and choose **Save**. They paste its **Webhook URL** into `.env` as
@@ -133,14 +131,14 @@ Until `All set` it exits with status 1; that is expected, not a failure.
    them to check under **Playlists** that the plugin is its own full-screen
    item, not inside a mashup, where TRMNL would shrink it.
 
-6. **Preview, then send.** `uv run sop render -o out.png` draws the picture
+5. **Preview, then send.** `uv run sop render -o out.png` draws the picture
    `sop push` sends; open it for the person. It may reuse numbers fetched in
    the last few minutes, while `sop push` always fetches, so the TRMNL can
    show newer ones. Then run `uv run sop push`, which prints
    `Sent the <panel> screen for <site> to TRMNL: numbers from ...`. The TRMNL
    shows it when it next wakes and reaches the plugin in its playlist.
 
-7. **Schedule it.** Without it the TRMNL shows the step 6 picture for good.
+6. **Schedule it.** Without it the TRMNL shows the step 5 picture for good.
    If your question at the start did not cover it, ask now. From the
    checkout folder, run `uv run sop schedule`, which pushes every 3 hours, or
    `uv run sop schedule --every <hours>` with their answer to question 5. It
@@ -148,9 +146,9 @@ Until `All set` it exits with status 1; that is expected, not a failure.
    `sop check` then ends with `All set`. On macOS a notification says a
    background item was added; tell the person it is this schedule, listed as
    `sop` in Login Items & Extensions, and to leave it on. If they decline,
-   go on to step 8.
+   go on to step 7.
 
-8. **Hand over.** Tell the person the folder it lives in, then:
+7. **Hand over.** Tell the person the folder it lives in, then:
    - With the schedule: it pushes at the times `sop schedule` printed.
      `push.log` in that folder records every run, and
      `uv run sop schedule --remove` stops it.

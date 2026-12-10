@@ -41,9 +41,9 @@ same whether it came from the API, the cache, or another server.
 | `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401, 403, and WooCommerce's answers for a site without store data fail at once. Timeouts, connection errors, and other 5xx are tried three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error, or an answer that holds until a setting changes, never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, the store screen's apart from the traffic screen's, so no setup answers with another's numbers. It holds the snapshot, not a rendered frame. |
-| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site. The store screen's login asks for full access to the site, the traffic screen's for its stats alone. A token is saved only if it can read the configured site, with only allow-listed fields, in a `0600` file; a folder it creates is `0700`, and an existing one keeps its permissions. |
+| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site. The store screen's login asks for full access to the site, the traffic screen's for its stats alone. A token is saved only if it can read the configured site, with only allow-listed fields, in a `0600` file; a folder it creates is `0700`, and an existing one keeps its permissions. It logs in with Stats on Paper's Native app, `SHARED_CLIENT_ID`, unless `WPCOM_CLIENT_ID` names another, and sends a secret only when one is set. With no secret and no PKCE the code alone buys a token, so `sop login` listens on both 127.0.0.1 and ::1, and only an answer with its own `state` ends the wait. |
 | `src/sop/files.py` | Writing the cache and the token file | A file is replaced whole or not at all: written to a `0600` temp file beside it, fsynced, then atomically renamed over it. |
-| `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. |
+| `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. App settings the shared app cannot use (`app_refusal`) stop only `sop login`, since a push needs just the saved login. |
 | `src/sop/render/layout.py` | The compact and large layouts for every view | `render(snapshot, profile, view=, now=)` is pure. `VIEWS` maps a name to its two bodies. |
 | `src/sop/render/chart.py` | Shared chart frame, paired and single-series bars, legend, sparkline | Zero baseline, one pixel minimum for any positive count, sales counted in whole units, series windowed rather than overdrawn. |
 | `src/sop/render/palette.py` | Panel sizes, physical palettes, output modes, layout inks | `PanelProfile.kind` is the single source of truth for ink policy and quantisation. A profile proves rendering, not a driver. |
@@ -245,6 +245,9 @@ repository yet, so treat `sop display` as experimental.
 - Never claim a render profile as hardware support.
 - Never log or commit tokens, client secrets, raw API responses, or real
   site data in fixtures.
+- Never let `sop login` wait on one of localhost's addresses alone, or end
+  its wait for an answer without its own `state`: with the shared app, the
+  code in that answer is all it takes to get a token.
 - Keep `schema` the first key and the payload at the root level.
 - Keep the fonts, raster logos, and `py.typed` in the wheel.
 
@@ -270,6 +273,10 @@ repository yet, so treat `sop display` as experimental.
 - `commerce.orders` and `commerce.sales` stay on the wire beside
   `commerce.series`: they are today's store figures, which the renderer reads
   as it reads `today`.
+- `sop login` uses Stats on Paper's own WordPress.com app, a Native app
+  with no secret, so no one has to create one. An app of the person's own
+  stays an option: the polling plugin needs one, and it is safer on a
+  computer other people use.
 - A TRMNL gets the rendered PNG through the Webhook Image plugin, so it shows
   the same design and branding as every other panel and no one has to expose
   a server.
