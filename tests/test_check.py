@@ -110,6 +110,15 @@ def test_check_says_which_screen_a_push_draws(tmp_path: Path) -> None:
         assert "WPCOM_SCOPE=site" in stats_only.detail
         assert "sop login" in stats_only.detail
 
+    # A login made for every site, such as the shared one copied from another
+    # machine, reads orders whatever WPCOM_SCOPE asks the next login for.
+    shared = replace(_complete(tmp_path), view="commerce", commerce=True)
+    save_token(
+        {"access_token": "t", "scope": "global", "blog_id": 0},
+        shared.token_path,
+    )
+    assert screen(shared).done
+
     unfetched = screen(replace(_complete(tmp_path), view="commerce"))
     assert not unfetched.done
     assert "SOP_COMMERCE=true" in unfetched.detail

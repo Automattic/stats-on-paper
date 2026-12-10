@@ -160,7 +160,12 @@ def _screen(config: Config) -> Step:
         return Step(
             "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
         )
-    if config.source == "direct" and config.commerce and config.oauth_scope == "stats":
+    if (
+        config.source == "direct"
+        and config.commerce
+        and config.oauth_scope == "stats"
+        and _saved_scope(config) != "global"
+    ):
         return Step(
             "Screen",
             False,
@@ -188,6 +193,16 @@ def _screen(config: Config) -> Step:
             "set SOP_VIEW=stats.",
         )
     return Step("Screen", True, store)
+
+
+def _saved_scope(config: Config) -> object:
+    """The scope the saved login was granted, which is what a push fetches
+    with; WPCOM_SCOPE only says what the next `sop login` asks for."""
+
+    try:
+        return load_token_payload(saved_token_path(config)).get("scope")
+    except AuthError:
+        return None
 
 
 def _schedule(schedule: str | None) -> Step:

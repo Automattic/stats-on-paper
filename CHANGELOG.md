@@ -13,7 +13,8 @@ All notable changes to this project are recorded here. The format follows
   traffic or store.
 - `WPCOM_SCOPE=site` asks for a login with full access to the one site,
   which WordPress.com requires before it shares a store's orders.
-  `SOP_COMMERCE=true` needs it, and `sop check` says so.
+  `SOP_COMMERCE=true` needs it, or a saved login for every site, and
+  `sop check` says so.
 - `AGENTS.md`, a runbook for an AI agent setting up a TRMNL with someone, and
   a prompt for it in the README.
 - `sop push` renders the screen for your TRMNL model and uploads it to TRMNL's
