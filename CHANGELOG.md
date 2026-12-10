@@ -180,7 +180,9 @@ All notable changes to this project are recorded here. The format follows
 - With `SOP_SERVE_TOKEN` set, a `sop` reading from another `sop serve`
   refuses an `http://` `SOP_SOURCE_URL` outside this network, where the token
   would cross the internet in plain text. Use `https://`, or the server's
-  address on your network.
+  address on your network: an IP address, `localhost`, or a `.local` name,
+  since a name with no dot may reach a public address through the system's
+  search domain.
 
 ## [0.1.0] - 2026-09-10
 

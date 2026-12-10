@@ -214,8 +214,9 @@ def source_url_refusal(config: Config) -> str | None:
 def _stays_private(url: str) -> bool:
     """Whether a header sent to `url` is encrypted or stays on this network.
 
-    A name with no dot, or one ending in .local, is looked up on this
-    network; any other name may resolve to anywhere.
+    localhost, and a name ending in .local, are looked up on this machine or
+    network. Any other name may resolve to anywhere, one with no dot too: the
+    system may add its search domain to it.
     """
 
     parsed = urlparse(url)
@@ -231,7 +232,7 @@ def _stays_private(url: str) -> bool:
         # one as an IPv4 address.
         packed = socket.inet_aton(host)
     except OSError:
-        return "." not in host or host.endswith(".local")
+        return host == "localhost" or host.endswith(".local")
     return not ipaddress.ip_address(packed).is_global
 
 

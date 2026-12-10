@@ -207,8 +207,9 @@ two machines you own. It is Flask's development server; put an HTTPS proxy in
 front of it before anything outside localhost can reach it. With a token set,
 a reader refuses an `http://` `SOP_SOURCE_URL` unless its host is on this
 network: an address that is not global (loopback, private, link-local, or
-carrier-grade NAT such as Tailscale's), a name with no dot, or a `.local`
-name.
+carrier-grade NAT such as Tailscale's), `localhost`, or a `.local` name. A
+name with no dot is refused, since the system may add its search domain and
+reach a public address.
 
 ## Pushing to TRMNL
 

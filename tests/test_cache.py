@@ -262,11 +262,16 @@ def test_a_serve_token_never_crosses_the_internet_in_plain_text(
     """SOP_SERVE_TOKEN travels in a header. Over http:// to an address on the
     internet anyone on the way can read it, so that is refused before any
     request; on this network, as the README's laptop-and-Pi setup has it,
-    plain http stays allowed."""
+    plain http stays allowed. A name with no dot is not enough: the system
+    may add its search domain and reach a public address."""
     monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
     monkeypatch.setenv("SOP_SOURCE", "url")
     monkeypatch.setenv("SOP_SERVE_TOKEN", "not-for-the-internet")
-    for refused in ("http://stats.example.com", "http://8.8.8.8:5000"):
+    for refused in (
+        "http://stats.example.com",
+        "http://8.8.8.8:5000",
+        "http://laptop:5000",
+    ):
         monkeypatch.setenv("SOP_SOURCE_URL", refused)
         with pytest.raises(ConfigError, match="https://") as caught:
             build_service(load_config())
@@ -279,7 +284,6 @@ def test_a_serve_token_never_crosses_the_internet_in_plain_text(
         "http://192.168.1.20:5000",
         "http://[fe80::1]:5000",
         "http://100.101.102.103:5000",
-        "http://laptop:5000",
         "http://laptop.local:5000",
     ):
         monkeypatch.setenv("SOP_SOURCE_URL", allowed)
