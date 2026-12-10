@@ -25,6 +25,7 @@ from sop.render.format import (
     safe_percent,
     safe_ratio,
     site_domain,
+    total_amount,
     trend_period_label,
     updated_label,
     whole_units,
@@ -492,7 +493,7 @@ def _draw_commerce_large(
                 ),
                 (
                     _priced("PERIOD SALES", commerce.currency),
-                    _money(sum(row.sales for row in drawn), commerce.currency)
+                    _money(total_amount(row.sales for row in drawn), commerce.currency)
                     if drawn
                     else None,
                 ),

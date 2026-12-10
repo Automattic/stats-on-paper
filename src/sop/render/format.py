@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sized
+from collections.abc import Iterable, Sized
 from datetime import date
+from decimal import Decimal
 from math import floor
 from typing import Literal
 from urllib.parse import urlsplit
@@ -66,6 +67,14 @@ def currency_prefix(currency: str) -> str:
     """What an amount in `currency` is written after: $546, €546, CHF 546."""
 
     return CURRENCY_SYMBOLS.get(currency, f"{currency} ")
+
+
+def total_amount(amounts: Iterable[float]) -> float:
+    """Amounts added as the decimals they were written as: ten of 0.15 come
+    to 1.5, where adding the floats gives 1.4999999999999998, which
+    `whole_units` would round down."""
+
+    return float(sum((Decimal(repr(amount)) for amount in amounts), Decimal(0)))
 
 
 def whole_units(amount: float) -> int:

@@ -160,6 +160,9 @@ All notable changes to this project are recorded here. The format follows
   proxy's 200 page no longer counts as delivered.
 - Two sites whose names differ only in accents, such as café.example and
   cafè.example, no longer share a snapshot cache or a token file.
+- The sales over the days drawn, on the 1872×1404 store screen, are added
+  as the decimals they were written in, so ten days of $0.15 show $2, half a
+  unit rounding up, not the $1 of the floats' 1.4999999999999998.
 - A site whose address is close to the 253-character limit can save its
   cache and token: the temporary file written first has a short name of its
   own.

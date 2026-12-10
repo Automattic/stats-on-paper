@@ -951,6 +951,17 @@ def test_the_store_views_lower_row_keeps_the_traffic_beside_the_store(
     render(replace(snapshot, commerce=quiet), PROFILES["trmnl-x"], view="commerce")
     assert "—" in drawn, "no orders leaves no average to show, not a zero"
 
+    # Ten days of $0.15 come to $1.50, which rounds up as on a receipt, though
+    # adding them as floats gives 1.4999999999999998.
+    days = [
+        DayOrders(date=date(2026, 7, 18) + timedelta(days=offset), orders=1, sales=0.15)
+        for offset in range(10)
+    ]
+    cents = replace(snapshot.commerce, orders=1, sales=0.15, series=days)
+    drawn.clear()
+    render(replace(snapshot, commerce=cents), PROFILES["trmnl-x"], view="commerce")
+    assert "$2" in drawn, drawn
+
 
 def test_every_spelling_of_a_provider_is_drawn_alike(snapshot: StatsSnapshot) -> None:
     """Branding, colours, and the detail rail read the provider from one list,
