@@ -18,10 +18,19 @@ class Waveshare4in26:
                 "this panel is render-only until that changes."
             ) from error
         self._display: Any = epd4in26.EPD()
+        self._epdconfig: Any = epd4in26.epdconfig
 
     def show(self, image: Image.Image) -> None:
         self._display.init()
         self._display.display(self._display.getbuffer(image.convert("1")))
 
     def sleep(self) -> None:
-        self._display.sleep()
+        try:
+            self._display.sleep()
+        except BaseException:
+            # Waveshare's sleep() switches the power off only after the
+            # deep-sleep command has gone out over SPI and two seconds have
+            # passed. When it cannot get that far, switch the power off
+            # directly, as Waveshare's own examples do on Ctrl+C.
+            self._epdconfig.module_exit()
+            raise
