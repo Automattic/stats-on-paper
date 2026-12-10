@@ -122,6 +122,10 @@ All notable changes to this project are recorded here. The format follows
   first minutes as the latest bar, under the figures of the day that ended,
   and its footer no longer dates the new day's numbers by the day that
   ended.
+- A fetch whose answers name another day than the one asked for, such as a
+  yesterday that is not the day before, or a visits row after today, fails,
+  and the cached frame is shown, instead of drawing one day's numbers under
+  another's.
 - Today's numbers are for the site's own day, as WordPress.com names it.
   With `SOP_TZ` unset or set to another timezone, they could be for a day
   that had ended, or one that had not begun.

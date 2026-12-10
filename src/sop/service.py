@@ -303,10 +303,25 @@ def snapshot_from_client(
     )
 
     today = parse_summary(today_payload)
-    yesterday = parse_summary(client.summary(date=site_yesterday.isoformat()))
+    yesterday_payload = client.summary(date=site_yesterday.isoformat())
+    # Each answer names the days it covers; one for another day would put its
+    # numbers under this day's.
+    answered = _summary_day(yesterday_payload)
+    if answered != site_yesterday:
+        raise ApiShapeError(
+            f"stats/summary answered {answered.isoformat()} when asked for "
+            f"{site_yesterday.isoformat()}."
+        )
+    yesterday = parse_summary(yesterday_payload)
     series = parse_visits(
         client.visits(date=site_today.isoformat(), quantity=config.series_days)
     )
+    later = [point.date for point in series if point.date > site_today]
+    if later:
+        raise ApiShapeError(
+            f"stats/visits answered {min(later).isoformat()}, after "
+            f"{site_today.isoformat()}, the day it was asked to end on."
+        )
 
     commerce: Commerce | None = None
     if config.commerce:

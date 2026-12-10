@@ -221,7 +221,9 @@ def test_a_fetch_without_the_orders_it_was_asked_for_fails(
             self.error = error
 
         def summary(self, *, date: str | None = None) -> dict[str, Any]:
-            return load_fixture(fixture_dir, "summary-today.json")
+            if date is None:
+                return load_fixture(fixture_dir, "summary-today.json")
+            return load_fixture(fixture_dir, "summary-yesterday.json")
 
         def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
             return load_fixture(fixture_dir, "visits.json")
@@ -406,6 +408,42 @@ def test_a_fetch_is_dated_on_the_day_wordpress_com_names(tmp_path: Path) -> None
 
         assert snapshot.site_fetched_at == dated
         assert snapshot.site_fetched_at.date() == snapshot.date
+
+
+def test_an_answer_for_another_day_fails_the_fetch(
+    fixture_dir: Path, tmp_path: Path
+) -> None:
+    """Every call after the first is asked for a day, and each answer names
+    the days it covers. Yesterday's figures answered with today's, or a chart
+    running past today, would put one day's numbers under another's, so the
+    fetch fails and the cached frame is shown instead."""
+    today = load_fixture(fixture_dir, "summary-today.json")
+    yesterday = load_fixture(fixture_dir, "summary-yesterday.json")
+    visits = load_fixture(fixture_dir, "visits.json")
+    tomorrow = {**visits, "data": [*visits["data"], ["2026-07-28", 3, 2]]}
+
+    class Client:
+        def __init__(self, yesterday: dict[str, Any], visits: dict[str, Any]):
+            self.yesterday = yesterday
+            self.series = visits
+
+        def summary(self, *, date: str | None = None) -> dict[str, Any]:
+            return today if date is None else self.yesterday
+
+        def visits(self, *, date: str, quantity: int) -> dict[str, Any]:
+            return self.series
+
+    for wrong_yesterday, wrong_visits, message in (
+        (today, visits, "stats/summary answered 2026-07-27"),
+        (yesterday, tomorrow, "stats/visits answered 2026-07-28"),
+    ):
+        with pytest.raises(ApiShapeError, match=message):
+            snapshot_from_client(
+                Client(wrong_yesterday, wrong_visits),  # type: ignore[arg-type]
+                config=replace(_config(tmp_path), commerce=False),
+                site=SiteRef(id=1, name="example.com", url="https://example.com"),
+                now=datetime(2026, 7, 27, 12, 0, tzinfo=UTC),
+            )
 
 
 def test_a_summary_that_does_not_name_its_day_fails_the_fetch(

@@ -105,7 +105,9 @@ Things learned against the live API that the code depends on:
   orders series end on it. The visits series ends on its `date`, that day
   included (read in `wp-content/mu-plugins/stats.php`, though the docs say
   "earlier than"), so a fetch that crosses the site's midnight cannot chart
-  the next day under this day's figures.
+  the next day under this day's figures. An answer that names another day,
+  a yesterday that is not the day before or a visits row after the day,
+  fails the fetch, so the cached frame is shown instead.
 - The summary reply carries a root-level `utc_offset` beside `date` and the
   counts.
 - `GET /sites/{site}` needs the `sites` scope, which a `stats` token does not
