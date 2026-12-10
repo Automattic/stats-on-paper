@@ -11,6 +11,7 @@ text is included as `assets/fonts/OFL.txt`.
 
 The Jetpack and Parse.ly marks under `assets/logos/` are sourced from
 Automattic's GPL-2.0-or-later `wp-calypso` repository; exact paths and links
-are recorded in `assets/logos/README.md`. Jetpack and Parse.ly names and logos
+are recorded in `assets/logos/README.md`. `trmnl/polling/icon.svg` is the same
+Jetpack mark in black and white. Jetpack and Parse.ly names and logos
 are trademarks of Automattic Inc. Inclusion here does not grant trademark
 rights or imply endorsement of modified distributions.

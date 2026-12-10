@@ -48,4 +48,13 @@ jobs:
           }
           missing = sorted(wanted - names)
           assert not missing, f"The wheel lacks {missing}."
+
+          # The marks and fonts travel with their notices and licences.
+          licences = {
+              name.partition(".dist-info/licenses/")[2]
+              for name in names
+              if ".dist-info/licenses/" in name
+          }
+          missing = sorted({"LICENSE", "COPYRIGHT.md", "assets/fonts/OFL.txt"} - licences)
+          assert not missing, f"The wheel lacks the licence files {missing}."
           EOF
