@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from sop.auth import (
     AuthError,
     granted_blog,
+    load_access_token,
     load_token_payload,
     saved_token_path,
     token_matches_site,
@@ -91,7 +92,11 @@ def _app(config: Config, *, logged_in: bool) -> Step:
 def _login(config: Config) -> Step:
     todo = "Run `uv run sop login` and approve access in the browser."
     try:
-        payload = load_token_payload(saved_token_path(config))
+        token_path = saved_token_path(config)
+        # `sop push` reads the access token itself, so a file without one is
+        # no login.
+        load_access_token(token_path)
+        payload = load_token_payload(token_path)
     except AuthError:
         return Step("WordPress.com login", False, todo)
     site = config.site or ""

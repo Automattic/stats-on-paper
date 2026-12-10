@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 
 import sop.cli
-from sop.auth import save_token
+from sop.auth import AuthError, save_token
 from sop.check import push_setup
 from sop.cli import run
 from sop.config import Config, ConfigError
+from sop.files import write_private_json
 from sop.service import build_service
 
 SECRET = "s3cret-value"
@@ -167,6 +168,24 @@ def test_a_working_login_needs_no_app_settings(tmp_path: Path) -> None:
     assert steps["WordPress.com login"].done
     assert steps["WordPress.com app"].done
     assert all(step.done for step in steps.values() if step.required)
+
+
+def test_a_login_without_its_access_token_is_not_a_login(tmp_path: Path) -> None:
+    """A token file that names the site but lost its access_token, such as a
+    copy edited by hand, cannot push, so it is not a login either, and the
+    app is still needed to make one."""
+    config = replace(_complete(tmp_path), client_id=None, client_secret=None)
+    write_private_json(
+        config.token_path, {"blog_id": 1, "verified_site": "example.com"}
+    )
+
+    steps = {step.name: step for step in push_setup(config, schedule=SCHEDULE)}
+    with pytest.raises(AuthError) as refused:
+        build_service(config)
+
+    assert not steps["WordPress.com login"].done
+    assert "access_token" in str(refused.value)
+    assert not steps["WordPress.com app"].done
 
 
 def test_a_token_for_another_site_is_not_a_login(tmp_path: Path) -> None:
