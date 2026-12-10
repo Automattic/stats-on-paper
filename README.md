@@ -52,6 +52,10 @@ shows both of you what is left, and ends with `All set` when it is done.
 - A TRMNL, and a Mac or Linux computer that is on most of the day to send
   it a fresh picture every few hours. Or one of the other panels in the
   table below.
+- On a Raspberry Pi, 64-bit Raspberry Pi OS on a Pi 3 or later, or a
+  Zero 2 W: `dpkg --print-architecture` prints `arm64`. `sop` is not
+  supported on 32-bit Pi OS, where Pillow and NumPy have no prebuilt
+  packages.
 
 ## Install
 
@@ -190,6 +194,11 @@ The first line installs the Inky driver, which covers the two `impression-*`
 profiles. Run both lines on the machine the panel is wired to. `display`
 works with `waveshare-4in26` only if you have installed Waveshare's
 `waveshare_epd` package yourself. Otherwise stick with `render` for that panel.
+
+On a Raspberry Pi, the Inky driver's `spidev` has no prebuilt package, so
+`uv sync` builds it with the compiler Raspberry Pi OS includes. If that
+build stops at a missing `Python.h`, run `sudo apt install python3-dev` and
+sync again.
 
 That machine needs its own `.env` and token, so repeat the login there. Or
 point it at a laptop running `sop serve --host 0.0.0.0`: set `SOP_SOURCE=url`,

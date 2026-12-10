@@ -102,6 +102,10 @@ All notable changes to this project are recorded here. The format follows
   `+02:00`. A `sop` reading from another `sop serve` needs the same version
   as that server. A cached snapshot from an older version is replaced at the
   next fetch.
+- On a Raspberry Pi, `sop` supports 64-bit Raspberry Pi OS only, on a Pi 3
+  or later, or a Zero 2 W. 32-bit Pi OS is not supported: PyPI has no wheels
+  there for Pillow, NumPy, MarkupSafe, or gpiod, so `uv sync` would have to
+  compile them.
 
 ### Removed
 

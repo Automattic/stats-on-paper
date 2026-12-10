@@ -60,7 +60,9 @@ Run `uv run sop check` after each step. It ends with `Ready to push` once
 `sop push` can work, and with `All set` once the schedule is in too.
 Until `All set` it exits with status 1; that is expected, not a failure.
 
-1. **Get the code.** Check `git --version` and `uv --version`. If uv is
+1. **Get the code.** Check `git --version` and `uv --version`. On a
+   Raspberry Pi, also check that `dpkg --print-architecture` prints
+   `arm64`: `sop` does not support 32-bit Raspberry Pi OS. If uv is
    missing, ask, then install it with
    `curl -LsSf https://astral.sh/uv/install.sh | sh`. Clone into the home
    folder, not Documents, Desktop, or Downloads: macOS does not let scheduled
