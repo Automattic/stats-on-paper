@@ -7,6 +7,8 @@ site's clock.
 {%- endcomment -%}
 {%- assign visits = IDX_0 -%}
 {%- assign summary = IDX_1 -%}
+{%- comment -%}The host alone, as settings.yml sends it to WordPress.com.{%- endcomment -%}
+{%- assign site = trmnl.plugin_settings.custom_fields_values.site | strip | downcase | remove_first: "https://" | remove_first: "http://" | split: "/" | first -%}
 {%- if visits contains "data" and summary contains "utc_offset" -%}
 {%- for field in visits.fields -%}
 {%- if field == "views" -%}{%- assign views_at = forloop.index0 -%}{%- endif -%}
@@ -16,7 +18,7 @@ site's clock.
 {%- assign views = today[views_at] -%}
 {%- assign visitors = today[visitors_at] -%}
 <div class="layout layout--col layout--stretch-x gap--small">
-  <span class="title text--bold">{{ trmnl.plugin_settings.custom_fields_values.site }}</span>
+  <span class="title text--bold">{{ site }}</span>
   <div class="grid grid--cols-3">
     <div class="flex flex--col flex--left">
       <span class="label">VIEWS</span>
@@ -131,13 +133,28 @@ UTC
 {%- else -%}
 <div class="layout layout--col layout--center gap--small">
   <span class="title">WordPress.com sent no stats</span>
+  {%- assign error = "" -%}
+  {%- if visits contains "error" -%}{%- assign error = visits.error -%}
+  {%- elsif summary contains "error" -%}{%- assign error = summary.error -%}
+  {%- endif %}
   <span class="description">
     {%- if visits contains "message" -%}{{ visits.message }}
     {%- elsif summary contains "message" -%}{{ summary.message }}
     {%- else -%}TRMNL has no answer from WordPress.com yet.
     {%- endif -%}
   </span>
-  <span class="description">Check the site address and token in this plugin's settings.</span>
+  {%- comment -%}
+  WordPress.com answers "unauthorized" both before anyone connects and when
+  the connection is for another site; connecting again fixes both.
+  {%- endcomment %}
+  <span class="description">
+    {%- if site == nil or site == blank -%}Add your site's address in this plugin's settings.
+    {%- elsif error == "unauthorized" -%}Connect WordPress.com in this plugin's settings and choose {{ site }}.
+    {%- elsif error == "unknown_blog" -%}WordPress.com has no site at {{ site }}. Check the site address in this plugin's settings.
+    {%- elsif error == "invalid_token" or error == "authorization_required" -%}Connect WordPress.com again in this plugin's settings.
+    {%- else -%}Check the site address and the WordPress.com connection in this plugin's settings.
+    {%- endif -%}
+  </span>
 </div>
 <div class="title_bar">
   <span class="title">Jetpack Stats</span>

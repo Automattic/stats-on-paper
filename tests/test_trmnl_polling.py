@@ -28,7 +28,6 @@ POLLING = Path(__file__).parents[1] / "trmnl" / "polling"
 TRMNL_FILTERS = {
     "number_with_delimiter": lambda value, *_: f"{int(value):,}",
 }
-TOKEN = "not-a-real-token"
 
 
 @pytest.fixture
@@ -36,10 +35,15 @@ def variables(fixture_dir: Path) -> dict[str, Any]:
     payload: dict[str, Any] = json.loads(
         (fixture_dir / "trmnl-polling.json").read_text(encoding="utf-8")
     )
-    assert payload["trmnl"]["plugin_settings"]["custom_fields_values"][
-        "wpcom_token"
-    ] == (TOKEN)
     return payload
+
+
+@pytest.fixture
+def settings() -> dict[str, Any]:
+    loaded: dict[str, Any] = yaml.safe_load(
+        (POLLING / "settings.yml").read_text(encoding="utf-8")
+    )
+    return loaded
 
 
 def _render(variables: dict[str, Any]) -> str:
@@ -123,12 +127,38 @@ def test_an_error_from_wordpress_com_is_shown(
 ) -> None:
     """TRMNL passes an error answer's body to the markup, so the screen can say
     what WordPress.com said instead of drawing zeros."""
-    variables[index] = {"error": "unauthorized", "message": "user cannot view stats"}
+    variables[index] = {"error": "unknown_blog", "message": "Unknown blog"}
 
     output = _render(variables)
 
-    assert "user cannot view stats" in output
+    assert "Unknown blog" in output
     assert "1,842" not in output
+
+
+@pytest.mark.parametrize(
+    ("error", "advice"),
+    [
+        # No sign-in, or a sign-in for another site: WordPress.com answers both
+        # the same way, and connecting again fixes both.
+        (
+            "unauthorized",
+            "Connect WordPress.com in this plugin's settings and choose "
+            "northstar.test.",
+        ),
+        (
+            "unknown_blog",
+            "WordPress.com has no site at northstar.test. Check the site "
+            "address in this plugin's settings.",
+        ),
+        ("invalid_token", "Connect WordPress.com again in this plugin's settings."),
+    ],
+)
+def test_an_error_says_how_to_fix_it(
+    variables: dict[str, Any], error: str, advice: str
+) -> None:
+    variables["IDX_0"] = {"error": error, "message": "WordPress.com's words"}
+
+    assert advice in _render(variables)
 
 
 def test_a_day_without_visitors_has_no_ratio(variables: dict[str, Any]) -> None:
@@ -137,37 +167,82 @@ def test_a_day_without_visitors_has_no_ratio(variables: dict[str, Any]) -> None:
     assert "—" in _render(variables)
 
 
-def test_the_token_never_reaches_the_screen(variables: dict[str, Any]) -> None:
-    """The token sits in `trmnl.plugin_settings.custom_fields_values` beside the
-    site address, which the markup does print."""
-    error = copy.deepcopy(variables)
-    error["IDX_0"] = {"error": "unauthorized", "message": "user cannot view stats"}
+def test_a_missing_site_address_is_asked_for(variables: dict[str, Any]) -> None:
+    variables["trmnl"]["plugin_settings"]["custom_fields_values"]["site"] = ""
+    variables["IDX_0"] = {"error": "unknown_blog", "message": "Unknown blog"}
 
-    for case in (variables, error):
-        assert TOKEN not in _render(case)
+    assert "Add your site's address in this plugin's settings." in _render(variables)
 
 
-def test_settings_poll_what_the_markup_reads() -> None:
-    settings = yaml.safe_load((POLLING / "settings.yml").read_text(encoding="utf-8"))
-    keynames = {field["keyname"]: field for field in settings["custom_fields"]}
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "northstar.test",
+        " Northstar.test ",
+        "https://northstar.test/",
+        "http://northstar.test/about/",
+    ],
+)
+def test_the_site_address_is_read_however_it_is_typed(
+    variables: dict[str, Any], settings: dict[str, Any], typed: str
+) -> None:
+    """People paste their site's address from the browser; WordPress.com wants
+    the bare host."""
+    variables["trmnl"]["plugin_settings"]["custom_fields_values"]["site"] = typed
+    env = Environment(undefined=StrictUndefined)
 
+    urls = env.from_string(settings["polling_url"]).render(site=typed).splitlines()
+
+    assert [url.split("/stats/")[0] for url in urls] == [
+        "https://public-api.wordpress.com/rest/v1/sites/northstar.test",
+        "https://public-api.wordpress.com/rest/v1.1/sites/northstar.test",
+    ]
+    assert '<span class="title text--bold">northstar.test</span>' in _render(variables)
+
+
+def test_settings_poll_what_the_markup_reads(settings: dict[str, Any]) -> None:
     assert settings["strategy"] == "polling"
-    assert settings["refresh_interval"] in {15, 30, 60, 120, 240, 360, 480, 720, 1440}
     # One URL per line: IDX_0 and IDX_1, in that order. Visits must stay on
     # API v1, which accepts a stats-scope token.
-    assert settings["polling_url"].splitlines() == [
-        "https://public-api.wordpress.com/rest/v1/sites/{{ site }}/stats/visits"
+    paths = [
+        url.split("{{")[0] + url.split("}}")[1]
+        for url in settings["polling_url"].splitlines()
+    ]
+    assert paths == [
+        "https://public-api.wordpress.com/rest/v1/sites//stats/visits"
         "?unit=day&quantity=30&stat_fields=views,visitors",
-        "https://public-api.wordpress.com/rest/v1.1/sites/{{ site }}/stats/summary"
+        "https://public-api.wordpress.com/rest/v1.1/sites//stats/summary"
         "?period=day&num=1",
     ]
+
+
+def test_settings_sign_in_with_wordpress_com(settings: dict[str, Any]) -> None:
+    """TRMNL keeps the WordPress.com sign-in and adds the token to each request,
+    so nobody copies a token and no form field holds one."""
+    assert settings["oauth_enabled"] == "true"
+    assert settings["oauth_authorize_url"] == (
+        "https://public-api.wordpress.com/oauth2/authorize"
+    )
+    assert (
+        settings["oauth_token_url"] == "https://public-api.wordpress.com/oauth2/token"
+    )
+    # One site's stats, read only: the least WordPress.com can grant.
+    assert settings["oauth_scopes"] == "stats"
     # TRMNL splits polling headers on "&" and URL-decodes each value, so the
     # token is encoded to arrive intact whatever characters it holds.
     assert settings["polling_headers"] == (
-        "authorization=Bearer {{ wpcom_token | url_encode }}"
+        "authorization=Bearer {{ oauth_access_token | url_encode }}"
     )
-    assert set(keynames) == {"site", "wpcom_token"}
-    assert keynames["wpcom_token"]["field_type"] == "password"
+    assert [field["keyname"] for field in settings["custom_fields"]] == ["site"]
+
+
+def test_settings_refresh_every_two_hours_and_at_most_hourly(
+    settings: dict[str, Any],
+) -> None:
+    """Each install picks its own rate; these are the default and the fastest
+    it may pick."""
+    assert settings["refresh_interval"] == 120
+    assert settings["refresh_interval_floor"] == "60"
 
 
 class _Elements(HTMLParser):

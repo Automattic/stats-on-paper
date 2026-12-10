@@ -55,8 +55,7 @@
     "plugin_settings": {
       "instance_name": "Stats on Paper",
       "custom_fields_values": {
-        "site": "northstar.test",
-        "wpcom_token": "not-a-real-token"
+        "site": "northstar.test"
       },
       "data_fetched_utc": 1785155696
     },
