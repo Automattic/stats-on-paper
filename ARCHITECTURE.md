@@ -287,9 +287,10 @@ headline numbers over a grouped bar chart of views and visitors, and the
 only the days the chart actually drew, and show "—" rather than a measured
 zero when it drew none; for WordPress.com, yesterday's views and today's likes
 and comments take three of its four cells. The store view leads, as
-WooCommerce's own apps do, with today's sales, its orders, and the share of
-today's visitors who ordered, over a chart of daily sales. That share is
-orders over visitors, stopped at 100% as WooCommerce's apps stop it, since a
+WooCommerce's own apps do, with today's sales, its orders, and conversion,
+over a chart of daily sales. Conversion is orders over visitors, which counts
+a visitor who ordered twice twice, so it is not the share of visitors who
+ordered; it is stopped at 100% as WooCommerce's apps stop it, since a
 renewal or an order taken by hand can outnumber the visitors counted. The
 compact layout keeps sales over their trend and orders. On the 1872×1404 panel
 its rail holds today's visitors and views, which the store screen otherwise

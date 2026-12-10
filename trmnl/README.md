@@ -121,7 +121,7 @@ If your site sells through WooCommerce, it can show your store instead:
 set `SOP_COMMERCE=true`, `SOP_VIEW=commerce`, and `WPCOM_SCOPE=site`, then
 run `uv run sop login` again. WordPress.com shares a store's orders only
 with a login that has full access to the site. The store screen shows
-today's sales, orders, and the share of today's visitors who ordered, over a
+today's sales, orders, and conversion (today's orders per visitor), over a
 chart of daily sales. Every other site keeps the traffic screen, the
 default. `uv run sop check` says which screen a push draws.
 
@@ -145,8 +145,10 @@ most likely to see:
 | `This login may not read the store's data` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
 
 If the screen looks wrong, for example cut off or in the wrong colours, check
-that `SOP_PANEL` matches your TRMNL. To look at the exact picture `sop push`
-sends, run `uv run sop render -o out.png` and open `out.png`.
+that `SOP_PANEL` matches your TRMNL. To look at the picture `sop push`
+sends, run `uv run sop render -o out.png` and open `out.png`. It may reuse
+numbers fetched in the last few minutes, while `sop push` always fetches, so
+the figures and the time can be newer on the TRMNL.
 
 ## Polling with Liquid templates
 

@@ -47,12 +47,12 @@ both of you what is left.
 git clone https://github.com/Automattic/stats-on-paper.git
 cd stats-on-paper
 uv sync --locked
-install -m 600 .env.example .env
+[ -f .env ] || install -m 600 .env.example .env
 ```
 
 `.env` will hold your app's secret and your TRMNL webhook URL, so it is
-created readable only by you. An install that copied it with `cp` can run
-`chmod 600 .env`.
+created readable only by you, and the last line keeps one that already
+exists. An install that copied it with `cp` can run `chmod 600 .env`.
 
 ## Connect your site
 
@@ -123,8 +123,8 @@ repository does not ship a driver for it.
 There are two screens. `stats` (the default) shows today's views and visitors
 over a daily chart. `commerce` shows today's sales, in the store's currency,
 and orders over a daily sales chart. On panels of 600×400 and up, `stats`
-also shows views per visitor and `commerce` the share of today's visitors who
-ordered. `commerce` needs a WooCommerce store, `SOP_COMMERCE=true`, and a
+also shows views per visitor and `commerce` its conversion, today's orders
+per visitor. `commerce` needs a WooCommerce store, `SOP_COMMERCE=true`, and a
 login made with `WPCOM_SCOPE=site`.
 
 ```console

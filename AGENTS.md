@@ -41,8 +41,8 @@ everything that needs their accounts, in their own browser.
    hours are not made up. Step 8 says what to tell them. The schedule works
    on macOS and Linux; Windows is not covered.
 4. Whether the site sells through WooCommerce. Only a store can show the
-   store screen: today's sales, orders, and the share of visitors who
-   ordered, over a chart of daily sales. If it is a store, ask which screen
+   store screen: today's sales, orders, and conversion (orders per
+   visitor), over a chart of daily sales. If it is a store, ask which screen
    they want. The traffic screen, views and visitors, is the default and
    works for every site.
 
@@ -63,18 +63,23 @@ a failure.
    cd ~/stats-on-paper
    uv sync --locked
    [ -f .env ] || install -m 600 .env.example .env
+   chmod 600 .env
    ```
 
-   The last line keeps an existing `.env`, which may already hold secrets.
+   The fourth line keeps an existing `.env`, which may already hold secrets,
+   and the last makes it readable only by the person without opening it.
+   Note whether `.env` existed before: step 2 depends on it.
 
 2. **Fill in the plain settings.** In `.env`, set `WPCOM_SITE` and
    `SOP_PANEL` on their existing lines; do not add second copies. For the
    store screen (question 4), also set `SOP_COMMERCE=true`,
    `SOP_VIEW=commerce`, and `WPCOM_SCOPE=site`. WordPress.com shares a
    store's orders only with a login that has full access to the site, so in
-   step 4 its approval page asks for that; tell the person why. Nothing in
-   `.env` is secret yet, so you can edit it yourself. `sop check` shows the
-   screen it will draw.
+   step 4 its approval page asks for that; tell the person why. If step 1
+   created `.env`, nothing in it is secret yet, so you can edit it yourself.
+   If it already existed, it may hold secrets: do not open it, but ask the
+   person to set these lines, and open the file for them as the ground rules
+   say. `sop check` shows the screen it will draw.
 
 3. **WordPress.com app (the person).** Ask them to open
    https://developer.wordpress.com/apps/new and create an app. Name,
@@ -123,8 +128,11 @@ a failure.
    is there as its own full-screen item, not inside a mashup, where TRMNL
    would shrink it.
 
-6. **Preview, then send.** `uv run sop render -o out.png` writes exactly the
-   picture `sop push` sends; open it for the person. Then run `uv run sop push`.
+6. **Preview, then send.** `uv run sop render -o out.png` draws the picture
+   `sop push` sends, for the same TRMNL and screen; open it for the person.
+   It may reuse numbers fetched in the last few minutes, while `sop push`
+   always fetches, so the figures and the time in the footer can be newer
+   on the TRMNL. Then run `uv run sop push`.
    It prints `Sent the <panel> screen for <site> to TRMNL: numbers from ...`.
    The TRMNL shows it when it next wakes and reaches the plugin in its
    playlist, which depends on the device's refresh rate in TRMNL.

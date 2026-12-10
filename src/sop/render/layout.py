@@ -422,7 +422,7 @@ def _draw_commerce_large(
     colors: LayoutColors,
     profile: PanelProfile,
 ) -> None:
-    """Sales, orders, and the share of visitors who ordered, today, over a
+    """Sales, orders, and conversion (orders per visitor), today, over a
     daily sales chart: what WooCommerce's own apps lead with."""
 
     commerce = _require_commerce(snapshot)

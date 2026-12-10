@@ -67,8 +67,8 @@ All notable changes to this project are recorded here. The format follows
   the 250×122 sparkline ("30 DAYS · VIEWS") and the half-horizontal TRMNL
   layout ("Daily views") included.
 - The store screen (`commerce`) leads, as WooCommerce's own apps do, with
-  the day's sales in the store's currency, its orders, and the share of the
-  day's visitors who ordered (at most 100%), over a chart of daily sales. It no longer sets
+  the day's sales in the store's currency, its orders, and conversion, the
+  day's orders per visitor (at most 100%), over a chart of daily sales. It no longer sets
   the day before's orders beside today's, which the chart already shows and
   which, early in the day, made a partial count look like a drop. With
   `SOP_COMMERCE=true`, `sop` also fetches each day's sales and the store's
@@ -159,7 +159,9 @@ All notable changes to this project are recorded here. The format follows
 - `sop push` reports a push as sent only when TRMNL acknowledges it; a
   proxy's 200 page no longer counts as delivered.
 - Two sites whose names differ only in accents, such as café.example and
-  cafè.example, no longer share a snapshot cache or a token file.
+  cafè.example, no longer share a snapshot cache or a token file. A
+  `WPCOM_SITE` with any character other than a-z, 0-9, `.` and `-` gets a
+  new token file name, so run `sop login` once after upgrading.
 - On the 250×122 panel, a long provider name from another `sop serve` is
   shortened to fit beside the footer's time instead of printing over it.
 - Daily sales bars keep a pixel between days whenever a day is two pixels

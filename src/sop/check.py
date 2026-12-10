@@ -181,7 +181,7 @@ def _screen(config: Config) -> Step:
             "traffic: views and visitors. A WooCommerce store can show its "
             f"sales instead with SOP_VIEW=commerce, {fetching}.",
         )
-    store = "store: sales, orders, and the share of visitors who ordered"
+    store = "store: sales, orders, and conversion (orders per visitor)"
     if config.source == "url":
         return Step("Screen", True, f"{store}, {fetching}")
     if not config.commerce:

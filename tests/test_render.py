@@ -882,8 +882,8 @@ def test_a_frame_names_its_day_in_the_footer_not_its_headlines(
 def test_the_store_view_leads_with_sales_in_the_stores_currency(
     snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Sales lead, as in WooCommerce's own apps, then orders and the share of
-    today's visitors who ordered. An amount is whole units of the store's
+    """Sales lead, as in WooCommerce's own apps, then orders and conversion,
+    today's orders per visitor. An amount is whole units of the store's
     currency, half a unit rounding up, written after its symbol where one
     names the currency. Where none does, the label names the currency's code,
     so its four characters cost the figure none of its size."""
