@@ -215,6 +215,24 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
                 )
 
     _reject_repeated_days([point.date for point in series], "series")
+    # The fetch keeps every day to the one it names: the footer dates the
+    # figures by the fetch time on the site's clock, and the store screen reads
+    # today's sales from the chart's last day.
+    site_clock = fetched_at.astimezone(timezone(utc_offset)).date()
+    if site_clock != site_day:
+        raise SnapshotFormatError(
+            f"fetched_at falls on {site_clock.isoformat()} on the site's clock, "
+            f"not on date {site_day.isoformat()}"
+        )
+    if any(point.date > site_day for point in series):
+        raise SnapshotFormatError(f"series runs past date {site_day.isoformat()}")
+    if commerce is not None and commerce.series:
+        last_day = max(row.date for row in commerce.series)
+        if last_day != site_day:
+            raise SnapshotFormatError(
+                f"commerce.series must end on date {site_day.isoformat()}, "
+                f"not {last_day.isoformat()}"
+            )
     return StatsSnapshot(
         schema=schema,
         site=site,
@@ -229,7 +247,7 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
     )
 
 
-_UTC_OFFSET = re.compile(r"([+-])(\d{2}):(\d{2})")
+_UTC_OFFSET = re.compile(r"([+-])(\d{2}):([0-5]\d)")
 
 
 def parse_utc_offset(value: object) -> timedelta:

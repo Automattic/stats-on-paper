@@ -74,7 +74,11 @@ rather than guessed at.
 `to_public_json()` adds `age_seconds` at serialisation time and keeps `schema`
 as the first key. The payload stays at the root level on purpose: TRMNL reads
 root keys as template variables, and a second `sop serve` reads the same
-document back with `snapshot_from_public_json()`.
+document back with `snapshot_from_public_json()`. The reader holds a cache or
+another server to the rules the fetch keeps: `fetched_at` falls on `date` on
+the site's clock, no series day comes after it, and the sales chart ends on
+it. A snapshot that breaks one would print one day's numbers under another's
+date, so it is refused.
 
 `fetched_at` is the time the fetch started, not a provider timestamp. It is
 written on the site's clock, `utc_offset` from UTC, so a TRMNL template can

@@ -200,6 +200,8 @@ def test_a_client_keeps_an_answer_only_while_its_snapshot_is_fresh(
             fetched_at=now - timedelta(seconds=590),
             date=now.astimezone(timezone(site_noon)).date(),
             utc_offset=site_noon,
+            # The fixture's sales chart ends months before this day.
+            commerce=None,
         )
     )
 

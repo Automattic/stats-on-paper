@@ -122,6 +122,10 @@ All notable changes to this project are recorded here. The format follows
   first minutes as the latest bar, under the figures of the day that ended,
   and its footer no longer dates the new day's numbers by the day that
   ended.
+- A snapshot read from the cache or another `sop serve` whose days disagree,
+  such as a fetch time on another day than its figures', or a sales chart
+  ending on another day, is refused instead of drawn. So is a UTC offset
+  with more than 59 minutes, such as `+05:75`, which was read as `+06:15`.
 - A fetch whose answers name another day than the one asked for, such as a
   yesterday that is not the day before, or a visits row after today, fails,
   and the cached frame is shown, instead of drawing one day's numbers under

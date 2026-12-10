@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -29,13 +30,18 @@ def test_the_site_day_and_its_offset_travel_with_the_numbers(
 ) -> None:
     """A reader must know which of the site's days `today` is, and when that
     day ends, without a setting of its own."""
+    # Fetched on the 27th in UTC, already the 28th in Kathmandu.
     kathmandu = replace(
-        snapshot, date=date(2026, 7, 28), utc_offset=timedelta(hours=5, minutes=45)
+        snapshot,
+        fetched_at=datetime(2026, 7, 27, 18, 34, 56, tzinfo=UTC),
+        date=date(2026, 7, 28),
+        utc_offset=timedelta(hours=5, minutes=45),
+        commerce=None,
     )
     payload = kathmandu.to_public_json()
     assert (payload["date"], payload["utc_offset"]) == ("2026-07-28", "+05:45")
     # On the site's clock, so a TRMNL template can print it as it is.
-    assert payload["fetched_at"] == "2026-07-27T18:19:56+05:45"
+    assert payload["fetched_at"] == "2026-07-28T00:19:56+05:45"
     assert snapshot_from_public_json(payload) == kathmandu
     assert kathmandu.day_ends_at == datetime(2026, 7, 28, 18, 15, tzinfo=UTC)
 
@@ -43,11 +49,32 @@ def test_the_site_day_and_its_offset_travel_with_the_numbers(
     assert west.to_public_json()["utc_offset"] == "-09:30"
     assert snapshot_from_public_json(west.to_public_json()) == west
 
-    for wrong in ("2", 2, "+2:00", "+15:00", "UTC", None):
+    for wrong in ("2", 2, "+2:00", "+15:00", "+05:75", "UTC", None):
         with pytest.raises(SnapshotFormatError, match="utc_offset"):
             snapshot_from_public_json({**payload, "utc_offset": wrong})
     with pytest.raises(SnapshotFormatError, match="date must be YYYY-MM-DD"):
         snapshot_from_public_json({**payload, "date": "28 Jul"})
+
+
+def test_a_snapshot_whose_days_disagree_is_refused(snapshot: StatsSnapshot) -> None:
+    """The footer dates the figures by the fetch time on the site's clock, and
+    the store screen reads today's sales from the chart's last day. A cache
+    or another sop serve that disagrees with itself would print one day's
+    numbers under another's date, so it is refused, as the fetch refuses it."""
+    payload = snapshot.to_public_json()
+    for path, value in (
+        (("fetched_at",), "2026-07-28T12:34:56+00:00"),
+        (("date",), "2026-07-26"),
+        (("series", -1, "date"), "2026-07-28"),
+        (("commerce", "series", -1, "date"), "2026-07-28"),
+    ):
+        wrong = json.loads(json.dumps(payload))
+        target = wrong
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+        with pytest.raises(SnapshotFormatError):
+            snapshot_from_public_json(wrong)
 
 
 def test_unknown_schema_fails_loudly(snapshot: object) -> None:

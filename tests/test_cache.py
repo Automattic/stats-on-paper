@@ -28,22 +28,27 @@ def test_fresh_cache_is_reused_and_stale_cache_is_replaced(
     tmp_path: object, snapshot: object
 ) -> None:
     cache = SnapshotCache(tmp_path, key="example.com")
+
+    def fetched(at: datetime) -> object:
+        # A traffic snapshot of the day `at` falls on: the fixture's sales
+        # chart ends on its own day.
+        return replace(snapshot, fetched_at=at, date=at.date(), commerce=None)
+
     current = datetime.now(UTC)
-    cache.save(replace(snapshot, fetched_at=current, date=current.date()))
+    cache.save(fetched(current))
     calls = 0
 
     def fetch() -> object:
         nonlocal calls
         calls += 1
-        now = datetime.now(UTC)
-        return replace(snapshot, fetched_at=now, date=now.date())
+        return fetched(datetime.now(UTC))
 
     service = SnapshotService(cache=cache, fetch=fetch)
 
     assert service.get_snapshot(max_age=60).fetched_at == current
     assert calls == 0
 
-    cache.save(replace(snapshot, fetched_at=current - timedelta(hours=1)))
+    cache.save(fetched(current - timedelta(hours=1)))
     fresh = service.get_snapshot(max_age=60)
 
     assert calls == 1
@@ -80,8 +85,9 @@ def test_fetch_failures_return_stale_without_changing_timestamp(
     is shown with its original time, so the panel reports an honest age. The
     reason is logged, so a scheduled job's log says why the numbers are old."""
     cache = SnapshotCache(tmp_path, key="example.com")
-    old_timestamp = datetime.now(UTC) - timedelta(days=1)
-    cache.save(replace(snapshot, fetched_at=old_timestamp))
+    # The fixture was fetched months ago, on the day it covers.
+    old_timestamp = snapshot.fetched_at
+    cache.save(snapshot)
 
     for error in (
         TransientClientError("offline"),
