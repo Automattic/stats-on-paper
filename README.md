@@ -47,8 +47,12 @@ both of you what is left.
 git clone https://github.com/Automattic/stats-on-paper.git
 cd stats-on-paper
 uv sync --locked
-cp .env.example .env
+[ -f .env ] || install -m 600 .env.example .env
 ```
+
+`.env` will hold your app's secret and your TRMNL webhook URL, so it is
+created readable only by you, and the last line keeps one that already
+exists. An install that copied it with `cp` can run `chmod 600 .env`.
 
 ## Connect your site
 
@@ -76,6 +80,10 @@ When it works, the command prints `Token saved to` and the file's path (by
 default `~/.config/sop/token-<your site>.json`, so each site keeps its own).
 The token is stored with private file permissions and grants stats access to
 that one site only.
+
+The store screen needs more: WordPress.com shares a store's orders only with
+a login that has full access to the site. Set `WPCOM_SCOPE=site` before
+logging in to ask for that, for the one site.
 
 For one login that covers several sites, set `WPCOM_SCOPE=global` before
 logging in. You can then change `WPCOM_SITE` without logging in again.
@@ -113,13 +121,14 @@ repository does not ship a driver for it.
 ![Compact 250×122 layout](assets/previews/waveshare-2in13.png)
 
 There are two screens. `stats` (the default) shows today's views and visitors
-over a daily chart. `commerce` shows today's orders and views over a daily
-orders chart. On panels of 600×400 and up, `stats` also shows views per
-visitor and `commerce` also shows yesterday's orders. `commerce` needs
-`SOP_COMMERCE=true` and a WooCommerce store.
+over a daily chart. `commerce` shows today's sales, in the store's currency,
+and orders over a daily sales chart. On panels of 600×400 and up, `stats`
+also shows views per visitor and `commerce` its conversion, today's orders
+per visitor. `commerce` needs a WooCommerce store, `SOP_COMMERCE=true`, and a
+login made with `WPCOM_SCOPE=site`.
 
 ```console
-uv run sop render --view commerce --panel impression-7in3 -o orders.png
+uv run sop render --view commerce --panel impression-7in3 -o store.png
 ```
 
 ## Show it on a panel
@@ -137,6 +146,9 @@ works with `waveshare-4in26` only if you have installed Waveshare's
 That machine needs its own `.env` and token, so repeat the login there. Or
 point it at a laptop running `sop serve --host 0.0.0.0`: set `SOP_SOURCE=url`,
 `SOP_SOURCE_URL`, and the same `SOP_SERVE_TOKEN` in the panel machine's `.env`.
+`SOP_SOURCE_URL` is the laptop's address on your network, such as
+`http://192.168.1.20:5000`, or an `https://` one: `sop` will not send the
+token over plain HTTP to anywhere else.
 
 Set `SOP_PANEL` in `.env` to skip the flag. Run it from cron or a systemd
 timer. The stats are daily totals, so once an hour is plenty.
@@ -161,11 +173,12 @@ uv run sop serve
 
 This publishes `GET /v1/stats.json` and `GET /v1/screen.png?panel=<profile>`
 at `http://127.0.0.1:5000`. Leave `panel` off to get `trmnl`, and add
-`&view=commerce` for the orders screen. `--host` and `--port` change the
+`&view=commerce` for the store screen. `--host` and `--port` change the
 address. Set `SOP_SERVE_TOKEN` to require a bearer token. Without one the
 server refuses to listen on anything but localhost. It is Flask's development
 server, so put an HTTPS proxy in front of it before pointing anything on the
-internet at it.
+internet at it, and set `SOP_SERVE_TOKEN` then too: a proxy on the same
+machine reaches the server on localhost, where no token is otherwise needed.
 
 ## Settings
 
@@ -177,10 +190,9 @@ The ones you are most likely to touch:
 | `SOP_TRMNL_WEBHOOK_URL` | The Webhook Image plugin `sop push` uploads to | none |
 | `SOP_PANEL` | Which panel `render`, `display`, and `push` target | none |
 | `SOP_VIEW` | `stats` or `commerce` | `stats` |
-| `SOP_TZ` | Your site's timezone, so "today" rolls over when the site's day does | `UTC` |
 | `SOP_SERIES_DAYS` | How many daily points to fetch | `30` |
 | `SOP_POLL_INTERVAL_SECONDS` | How long a fetched snapshot is reused | `3600` |
-| `SOP_COMMERCE` | Also fetch WooCommerce orders | `false` |
+| `SOP_COMMERCE` | Also fetch WooCommerce orders and sales; needs `WPCOM_SCOPE=site` | `false` |
 | `SOP_TOKEN_PATH` | Where the login token lives | `~/.config/sop/token-<site>.json`, or `token.json` with `WPCOM_SCOPE=global` |
 
 ## If something goes wrong
@@ -191,6 +203,9 @@ The ones you are most likely to touch:
 | `No token found at ...` | Run `uv run sop login`, or point `SOP_TOKEN_PATH` at the token you meant. |
 | `Panel '...' is render-only and has no local driver` | Use `render` for the PNG, or `sop push` to a TRMNL. |
 | `This snapshot has no commerce data` | Set `SOP_COMMERCE=true` where `fetch` runs, then run `uv run sop fetch` once to replace the cached snapshot. |
+| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If it is already `site`, log in again as an administrator or shop manager of the store. If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
+| `WordPress.com has no WooCommerce data for this site` | If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, check that Jetpack is connected on it. |
+| `This login may not read the store's data` | If the site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
 | The footer says `Refresh delayed` (on 250×122 panels, the fetch date and time in bold) | The last successful fetch was over two hours ago. Run `uv run sop fetch` to see the error, or delete your site's `snapshot-*.json` in `~/.cache/sop/` first. |
 
 Anything else: [open an issue](https://github.com/Automattic/stats-on-paper/issues).

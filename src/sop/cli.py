@@ -8,13 +8,13 @@ import logging
 import subprocess
 import sys
 from collections.abc import Sequence
-from datetime import UTC
 from pathlib import Path
 
 from sop.auth import login
 from sop.check import push_setup
 from sop.config import Config, ConfigError, load_config, require
 from sop.http_service import create_app
+from sop.models import zone_label
 from sop.panels.base import open_panel
 from sop.render import render
 from sop.render.layout import VIEWS, UnsupportedView
@@ -114,9 +114,13 @@ def run(argv: Sequence[str] | None = None) -> int:
     if args.command in {"render", "display", "push"}:
         assert panel is not None
         profile = get_profile(panel)
-        # A push is what changes the screen, so it always asks for the latest
-        # numbers.
-        max_age = 0 if args.command == "push" else config.poll_interval_seconds
+        # A push or a display is what changes the screen, so it always asks
+        # for the latest numbers. Run hourly, the last run's snapshot is an
+        # hour old give or take a second, and reusing it would redraw the
+        # previous hour's numbers on about every other run.
+        max_age = (
+            0 if args.command in {"push", "display"} else config.poll_interval_seconds
+        )
         snapshot = service.get_snapshot(max_age=max_age)
         try:
             image = render(snapshot, profile, view=view)
@@ -125,7 +129,8 @@ def run(argv: Sequence[str] | None = None) -> int:
             # the orders the commerce view draws. The renderer sits below the
             # configuration seam and cannot name a variable; here we can.
             raise ConfigError(
-                f"{error} Set SOP_COMMERCE=true on the process that fetches."
+                f"{error} Set SOP_COMMERCE=true where the stats are fetched, then "
+                "run `sop fetch` once to replace the cached snapshot."
             ) from error
     else:
         image = None
@@ -140,10 +145,11 @@ def run(argv: Sequence[str] | None = None) -> int:
         assert image is not None and config.trmnl_webhook_url is not None
         png = encode_png(image, profile)
         push_png(png, config.trmnl_webhook_url)
-        fetched = snapshot.fetched_at.astimezone(UTC)
+        # On the site's clock, as the frame's footer tells it.
         print(
             f"Sent the {panel} screen for {snapshot.site.name} to TRMNL: numbers "
-            f"from {fetched:%Y-%m-%d %H:%M} UTC, {len(png):,} bytes."
+            f"from {snapshot.site_fetched_at:%Y-%m-%d %H:%M} "
+            f"{zone_label(snapshot.utc_offset)}, {len(png):,} bytes."
         )
         return 0
 
@@ -176,7 +182,10 @@ def run(argv: Sequence[str] | None = None) -> int:
             cache_max_age=config.poll_interval_seconds,
             default_view=config.view,
         )
-        app.run(host=args.host, port=args.port)
+        # Flask would otherwise switch on its interactive debugger and reloader
+        # when FLASK_DEBUG is set, and read a second .env from the current
+        # directory to find it. Settings come from `load_config` alone.
+        app.run(host=args.host, port=args.port, debug=False, load_dotenv=False)
         return 0
 
     raise AssertionError(f"Unhandled command {args.command}")

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
+from datetime import timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -18,7 +20,7 @@ from liquid import DictLoader, Environment, StrictUndefined
 from liquid.exceptions import LiquidError
 
 from sop.models import snapshot_from_public_json
-from sop.render.format import AGED_AFTER_SECONDS
+from sop.render.format import AGED_AFTER_SECONDS, updated_label
 
 TEMPLATES = Path(__file__).parents[1] / "trmnl"
 LAYOUTS = ("full", "half_horizontal", "half_vertical", "quadrant")
@@ -93,6 +95,14 @@ def test_every_layout_renders_against_the_wire_contract(fixture_dir: Path) -> No
 
             # Rendered through TRMNL's own delimiter filter, as the device would.
             assert f"{payload['today']['views']:,}" in output, (layout, has_commerce)
+            # Never "today": TRMNL may show a frame after the day it describes
+            # has ended. The footer names the site's day, once.
+            assert ">Views<" in output, (layout, has_commerce)
+            assert output.count("27 Jul") == 1, (layout, has_commerce)
+            assert "today" not in output.lower(), (layout, has_commerce)
+            # Every chart is captioned with the series its bars count.
+            if "bg--black" in output:
+                assert ">Daily views<" in output, (layout, has_commerce)
 
 
 def test_a_template_that_drifts_from_the_contract_fails(fixture_dir: Path) -> None:
@@ -145,9 +155,34 @@ def test_every_layout_says_how_old_its_numbers_are(fixture_dir: Path) -> None:
                 _environment().from_string(_layout_source(layout)).render(**payload)
             )
 
-            assert "2026-07-27 12:34 UTC" in output, (layout, age)
+            assert "12:34 UTC · 27 Jul" in output, (layout, age)
             assert ("Refresh delayed" in output) is delayed, (layout, age)
             assert ("Updated" in output) is not delayed, (layout, age)
+
+
+def test_the_fetch_time_is_on_the_sites_clock(fixture_dir: Path) -> None:
+    """The same footer the PNG draws: in UTC, a site at UTC+10 would show
+    yesterday's date beside today's numbers for the first ten hours of every
+    day."""
+    snapshot = snapshot_from_public_json(
+        json.loads((fixture_dir / "sample-stats.json").read_text())
+    )
+    for offset, footer in (
+        (timedelta(hours=10), "Updated 22:34 UTC+10 · 27 Jul"),
+        (timedelta(hours=12, minutes=45), "Updated 01:19 UTC+12:45 · 28 Jul"),
+        (-timedelta(hours=9, minutes=30), "Updated 03:04 UTC-9:30 · 27 Jul"),
+        (timedelta(hours=-3), "Updated 09:34 UTC-3 · 27 Jul"),
+    ):
+        payload = replace(snapshot, utc_offset=offset).to_public_json(
+            now=snapshot.fetched_at
+        )
+
+        output = _environment().from_string(_layout_source("full")).render(**payload)
+
+        assert footer == updated_label(
+            replace(snapshot, utc_offset=offset), 0, compact=False
+        )
+        assert footer in output, (offset, output[-300:])
 
 
 class _Attributes(HTMLParser):

@@ -53,7 +53,7 @@ class PushError(RuntimeError):
 def push_png(png: bytes, webhook_url: str, *, timeout: float = 20) -> None:
     """Upload a PNG as the request body, the way the plugin's docs show.
 
-    Only a 2xx without an error in its body counts as delivered. A redirect is
+    Only a 2xx carrying TRMNL's acknowledgement counts as delivered. A redirect is
     never followed: it would turn the upload into a GET of some page and report
     success, or carry the picture to another host.
     """
@@ -98,18 +98,17 @@ def _refusal(response: requests.Response) -> str | None:
             f"TRMNL answered {status}, so the picture may not have arrived. The "
             "next push will try again."
         )
-    if _reports_error(response):
-        return f"TRMNL answered {status} but did not accept the image. {_COPY_AGAIN}"
-    return None
-
-
-def _reports_error(response: requests.Response) -> bool:
-    """Whether a 2xx body says the upload failed anyway."""
-
     try:
         payload = response.json()
     except ValueError:
-        return False
-    return isinstance(payload, dict) and bool(
-        payload.get("error") or payload.get("errors")
-    )
+        payload = None
+    if isinstance(payload, dict) and (payload.get("error") or payload.get("errors")):
+        return f"TRMNL answered {status} but did not accept the image. {_COPY_AGAIN}"
+    # TRMNL acknowledges an upload with a `data` object. Anything else, such as
+    # a proxy's maintenance page, is not proof that the picture arrived.
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+        return (
+            f"TRMNL answered {status}, but not with its usual acknowledgement, so "
+            "the picture may not have arrived. The next push will try again."
+        )
+    return None

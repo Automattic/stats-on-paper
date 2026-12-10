@@ -1,9 +1,9 @@
 <div class="layout layout--col">
-  <span class="label">Views today</span>
+  <span class="label">Views</span>
   <span class="value value--large">{{ today.views | number_with_delimiter }}</span>
   <span class="description">{{ today.visitors | number_with_delimiter }} visitors</span>
 </div>
 <div class="title_bar">
   <span class="title">{{ site.name }}</span>
-  {% render "freshness", fetched_at: fetched_at, age_seconds: age_seconds %}
+  {% render "freshness", fetched_at: fetched_at, utc_offset: utc_offset, age_seconds: age_seconds %}
 </div>

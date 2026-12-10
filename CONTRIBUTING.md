@@ -41,7 +41,8 @@ request is merged.
   hardware calls to the suite.
 - `tests/fixtures/render-hashes.json` holds one hash per view and profile of
   the sample snapshot. Any change that alters a pixel fails that test, which
-  is the point. If the change is intended, re-record in its own commit:
+  is the point. If the change is intended, re-record in the same commit as
+  the change, so every commit passes on its own:
 
   ```console
   uv run python tests/record_render_hashes.py
@@ -55,19 +56,22 @@ request is merged.
 ## Adding things
 
 **A panel profile.** Add it to `PROFILES` in `src/sop/render/palette.py` with
-its native size, physical palette, dither setting, and output mode, then
+its native size, physical palette, and output mode, then
 re-record the render reference. A profile only proves the image is right for
 that panel. A driver is separate work under `src/sop/panels/` and must be
 imported lazily, so `import sop` never needs GPIO.
 
 **A view.** Add a compact and a large body to `VIEWS` in
-`src/sop/render/layout.py`. If the snapshot may not carry the data the view
+`src/sop/render/layout.py`. A body mostly names its figures: the compact one
+hands a hero, its daily trend, and a second figure to `_draw_compact_figures`;
+the large one hands three figures to `_draw_headlines` and draws its chart
+under `_draw_chart_title`. If the snapshot may not carry the data the view
 needs, raise `UnsupportedView` in snapshot terms, and let the CLI translate
 that into the setting to change.
 
 **A data field.** Change `models.py` first, keep `schema` as the first key,
 and update the sample fixture, the TRMNL templates, and the parser tests
-together. An incompatible shape is schema 2, not a tolerant schema 1.
+together. An incompatible shape is schema 3, not a tolerant schema 2.
 
 ## Dependencies
 

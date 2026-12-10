@@ -28,10 +28,6 @@ dependencies = [
 
 [project.optional-dependencies]
 inky = ["inky>=2.2,<3"]
-# The official epd4in26 driver is not distributed as a compatible PyPI wheel.
-# Keep this extra so the documented install target is stable while the driver
-# packaging question is resolved; the runtime error gives the exact next step.
-waveshare = []
 
 [project.scripts]
 sop = "sop.cli:main"
@@ -46,7 +42,6 @@ Changelog = "https://github.com/Automattic/stats-on-paper/blob/main/CHANGELOG.md
 dev = [
   "mypy>=1.15",
   "pytest>=8.3",
-  "pytest-cov>=6",
   "python-liquid>=2.3.1",
   "responses>=0.25",
   "ruff>=0.11",

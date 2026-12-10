@@ -29,3 +29,23 @@ jobs:
       - run: uv run pytest
       - run: uv lock --check
       - run: uv build
+      # Tests run from the checkout, where the renderer finds its assets even
+      # if the wheel's force-include drops them, so check the wheel itself.
+      - name: Check the wheel ships what the renderer loads
+        run: |
+          uv run python - dist/*.whl <<'EOF'
+          import sys
+          import zipfile
+
+          names = set(zipfile.ZipFile(sys.argv[1]).namelist())
+          wanted = {
+              "sop/py.typed",
+              "sop/assets/fonts/Inter-Bold.otf",
+              "sop/assets/fonts/Inter-Regular.otf",
+              "sop/assets/fonts/OFL.txt",
+              "sop/assets/logos/jetpack-mark.png",
+              "sop/assets/logos/parsely-mark.png",
+          }
+          missing = sorted(wanted - names)
+          assert not missing, f"The wheel lacks {missing}."
+          EOF

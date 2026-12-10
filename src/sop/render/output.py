@@ -16,18 +16,13 @@ def quantize(image: Image.Image, profile: PanelProfile) -> Image.Image:
     sparse colour panels, so nearest-colour quantization is exact for them.
     """
 
-    dither = (
-        Image.Dither.FLOYDSTEINBERG
-        if profile.dither == "floyd-steinberg"
-        else Image.Dither.NONE
-    )
     if profile.output_mode == "1":
-        return image.convert("1", dither=dither)
+        return image.convert("1", dither=Image.Dither.NONE)
 
     palette = Image.new("P", (1, 1))
     flat = [channel for color in profile.colors for channel in color]
     palette.putpalette(flat + [0] * (768 - len(flat)))
-    return image.quantize(palette=palette, dither=dither)
+    return image.quantize(palette=palette, dither=Image.Dither.NONE)
 
 
 def encode_png(image: Image.Image, profile: PanelProfile) -> bytes:

@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import secrets
-import tempfile
 import time
 import webbrowser
 from collections.abc import Mapping
@@ -16,7 +14,9 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 import requests
 
+from sop.client import error_code, short_code
 from sop.config import Config
+from sop.files import write_private_json
 
 AUTHORIZE_URL = "https://public-api.wordpress.com/oauth2/authorize"
 TOKEN_URL = "https://public-api.wordpress.com/oauth2/token"
@@ -88,29 +88,10 @@ def save_token(payload: Mapping[str, Any], path: Path) -> None:
     }
     safe_payload = {key: payload[key] for key in allowed if key in payload}
 
+    # A folder that already exists keeps its permissions: it may be shared,
+    # such as the home folder, and the file's own 0600 is what protects it.
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(path.parent, 0o700)
-    temporary_name: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=".token-",
-            suffix=".json",
-            delete=False,
-        ) as temporary:
-            temporary_name = temporary.name
-            json.dump(safe_payload, temporary, indent=2, sort_keys=True)
-            temporary.write("\n")
-            temporary.flush()
-            os.fsync(temporary.fileno())
-        os.chmod(temporary_name, 0o600)
-        os.replace(temporary_name, path)
-        os.chmod(path, 0o600)
-    finally:
-        if temporary_name and os.path.exists(temporary_name):
-            os.unlink(temporary_name)
+    write_private_json(path, safe_payload, sort_keys=True)
 
 
 def token_matches_site(payload: Mapping[str, Any], site: str) -> bool:
@@ -145,9 +126,11 @@ def granted_blog(payload: Mapping[str, Any]) -> str:
 def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str:
     """Build the authorization URL for the configured scope.
 
-    `stats` requests a least-privilege single-site token and names the blog;
-    `global` requests one token covering every site the account can access,
-    so no blog is named.
+    `stats` requests a least-privilege single-site token and names the blog.
+    `site` requests no scope, which WordPress.com answers with full access to
+    the one site picked, and names the blog: its orders endpoint refuses a
+    stats token. `global` requests one token covering every site the account
+    can access, so no blog is named.
     """
 
     if not config.client_id:
@@ -156,12 +139,15 @@ def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str
         "client_id": config.client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": config.oauth_scope,
         "state": state,
     }
+    if config.oauth_scope != "site":
+        query["scope"] = config.oauth_scope
     if config.oauth_scope != "global":
         if not config.site:
-            raise AuthError("OAuth login requires WPCOM_SITE for a stats token.")
+            raise AuthError(
+                f"OAuth login requires WPCOM_SITE for a {config.oauth_scope} token."
+            )
         query["blog"] = config.site
     return f"{AUTHORIZE_URL}?{urlencode(query)}"
 
@@ -208,9 +194,13 @@ def exchange_code(config: Config, *, code: str, redirect_uri: str) -> dict[str, 
         )
         response.raise_for_status()
     except requests.RequestException as error:
+        # Only WordPress.com's error code is shown: the body is free text, and
+        # this message can land in a terminal log or an agent's chat.
         detail = ""
         if error.response is not None:
-            detail = f" ({error.response.status_code}: {error.response.text[:200]})"
+            reason = error_code(error.response)
+            status = error.response.status_code
+            detail = f" ({status} {reason})" if reason else f" ({status})"
         raise AuthError(f"Token exchange failed{detail}") from error
 
     payload = response.json()
@@ -237,7 +227,10 @@ def _wait_for_callback(server: _CallbackServer) -> str:
 def _code_from_redirect(redirect_url: str, expected_state: str) -> str:
     query = parse_qs(urlparse(redirect_url.strip()).query)
     if "error" in query:
-        raise AuthError(f"WordPress.com denied login: {query['error'][0]}")
+        # Any page in the browser can open this address with an error of its
+        # own, and this message can land in an agent's chat.
+        reason = short_code(query["error"][0]) or "an error it did not name"
+        raise AuthError(f"WordPress.com denied login: {reason}")
     state = query.get("state", [None])[0]
     if state != expected_state:
         raise AuthError("OAuth state did not match; refusing the callback.")

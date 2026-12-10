@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import logging
 import sys
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,7 +44,7 @@ def test_a_command_loads_configuration_once(
 
     assert run(["fetch"]) == 0
     assert loads == 1
-    assert capsys.readouterr().out.startswith('{\n  "schema": 1,')
+    assert capsys.readouterr().out.startswith('{\n  "schema": 2,')
 
 
 def test_url_source_does_not_demand_a_site(
@@ -111,7 +113,9 @@ def test_a_store_less_site_is_told_what_to_set(
         lambda config: SimpleNamespace(get_snapshot=lambda max_age: storeless),
     )
 
-    with pytest.raises(ConfigError, match="SOP_COMMERCE"):
+    # A fetch with orders switched on either has them or fails, so a snapshot
+    # without them was fetched with orders off, perhaps before they were on.
+    with pytest.raises(ConfigError, match=r"SOP_COMMERCE=true.*sop fetch"):
         run(["render", "--view", "commerce", "-o", str(tmp_path / "o.png")])
 
 
@@ -164,11 +168,13 @@ def _push_error(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> str:
 
 def test_push_uploads_the_frame_for_the_trmnl_model(
     monkeypatch: pytest.MonkeyPatch,
-    snapshot: object,
+    snapshot: StatsSnapshot,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """`sop push` renders the configured TRMNL model fresh and uploads it in
-    that model's own PNG format."""
+    that model's own PNG format, and dates the numbers on the site's clock,
+    as the frame's footer does."""
+    snapshot = replace(snapshot, utc_offset=timedelta(hours=2))
     webhook = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
     monkeypatch.setenv("WPCOM_SITE", "example.com")
     monkeypatch.delenv("SOP_SOURCE", raising=False)
@@ -206,7 +212,7 @@ def test_push_uploads_the_frame_for_the_trmnl_model(
     assert ages == [0, 0, 0], "a push always asks for the latest numbers"
     output = capsys.readouterr().out
     assert "trmnl-bwry" in output
-    assert "numbers from 2026-07-27 12:34 UTC" in output
+    assert "numbers from 2026-07-27 14:34 UTC+2" in output
     assert "0123abcd" not in output
 
 
@@ -253,7 +259,9 @@ def test_push_end_to_end_says_why_numbers_are_old_and_never_leaks_the_url(
 ) -> None:
     """Real cache, render, encoder, and HTTP code; only the network is faked.
     The stats source is down, so the last snapshot is pushed with a warning
-    a cron log would keep. A redirect from TRMNL then fails the run."""
+    a cron log would keep, both on the site's clock, as the frame's footer
+    is. A redirect from TRMNL then fails the run."""
+    snapshot = replace(snapshot, utc_offset=timedelta(hours=2))
     webhook = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
     monkeypatch.setattr(sys, "argv", ["sop", "push"])
     monkeypatch.setenv("SOP_SOURCE", "url")
@@ -272,8 +280,9 @@ def test_push_end_to_end_says_why_numbers_are_old_and_never_leaks_the_url(
     assert done.value.code == 0
     uploaded = responses.calls[-1].request.body
     assert (uploaded[24], uploaded[25]) == (2, 3)
-    assert "numbers from 2026-07-27 12:34 UTC" in capsys.readouterr().out
+    assert "numbers from 2026-07-27 14:34 UTC+2" in capsys.readouterr().out
     assert "Could not fetch fresh stats" in caplog.text
+    assert "fetched at 2026-07-27 14:34 UTC+2" in caplog.text
 
     responses.replace(
         responses.POST, webhook, status=302, headers={"Location": "/login"}
@@ -285,3 +294,118 @@ def test_push_end_to_end_says_why_numbers_are_old_and_never_leaks_the_url(
     streams = capsys.readouterr()
     assert "redirect" in streams.err
     assert "0123abcd" not in streams.err + streams.out + caplog.text
+
+
+def test_serve_never_starts_flasks_debugger(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    """FLASK_DEBUG in the environment, or in a .env Flask would find on its
+    own, must not turn the stats server into an interactive debugger."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.setenv("SOP_SERVE_TOKEN", "serve-secret")
+    monkeypatch.setenv("FLASK_DEBUG", "1")
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=lambda max_age: snapshot),
+    )
+    started: dict[str, object] = {}
+
+    def recording_run_simple(
+        host: str, port: int, app: object, **options: object
+    ) -> None:
+        started.update(options, host=host, port=port)
+
+    monkeypatch.setattr("werkzeug.serving.run_simple", recording_run_simple)
+
+    assert run(["serve", "--host", "0.0.0.0", "--port", "5050"]) == 0
+
+    assert (started["host"], started["port"]) == ("0.0.0.0", 5050)
+    assert started["use_debugger"] is False
+    assert started["use_reloader"] is False
+
+
+def test_display_always_asks_for_the_latest_numbers(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    """Run hourly from cron, the previous run's snapshot is an hour old give or
+    take a second, so reusing it while it is "fresh" would redraw the last
+    hour's numbers on about every other run."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("SOP_VIEW", raising=False)
+    ages: list[float] = []
+
+    def get_snapshot(max_age: float) -> object:
+        ages.append(max_age)
+        return snapshot
+
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=get_snapshot),
+    )
+    shown: list[tuple[int, int]] = []
+    panel = SimpleNamespace(
+        show=lambda image: shown.append(image.size), sleep=lambda: None
+    )
+    monkeypatch.setattr(sop.cli, "open_panel", lambda name: panel)
+
+    assert run(["display", "--panel", "impression-7in3"]) == 0
+
+    assert ages == [0]
+    assert len(shown) == 1
+
+
+def test_serve_refuses_a_network_address_without_a_token(
+    monkeypatch: pytest.MonkeyPatch, snapshot: object
+) -> None:
+    """Without SOP_SERVE_TOKEN anyone who can reach the address can read the
+    stats, so only localhost is allowed."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.delenv("SOP_SERVE_TOKEN", raising=False)
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=lambda max_age: snapshot),
+    )
+    started: list[str] = []
+    monkeypatch.setattr(
+        "werkzeug.serving.run_simple",
+        lambda host, port, app, **options: started.append(host),
+    )
+
+    with pytest.raises(ConfigError, match="SOP_SERVE_TOKEN"):
+        run(["serve", "--host", "0.0.0.0"])
+    assert started == []
+
+    assert run(["serve"]) == 0
+    assert started == ["127.0.0.1"], "localhost needs no token"
+
+
+def test_a_failed_panel_refresh_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """cron and systemd notice only a non-zero exit, and the panel still
+    shows its previous frame."""
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.delenv("SOP_SOURCE", raising=False)
+    monkeypatch.setattr(
+        sop.cli,
+        "build_service",
+        lambda config: SimpleNamespace(get_snapshot=lambda max_age: snapshot),
+    )
+
+    def broken(image: object) -> None:
+        raise OSError("SPI bus busy")
+
+    panel = SimpleNamespace(show=broken, sleep=lambda: None)
+    monkeypatch.setattr(sop.cli, "open_panel", lambda name: panel)
+
+    with caplog.at_level(logging.ERROR):
+        assert run(["display", "--panel", "impression-7in3"]) == 1
+    assert "Panel refresh failed" in caplog.text

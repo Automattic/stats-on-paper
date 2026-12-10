@@ -13,11 +13,13 @@ from dataclasses import dataclass
 from sop.auth import (
     AuthError,
     granted_blog,
+    load_access_token,
     load_token_payload,
     saved_token_path,
     token_matches_site,
 )
 from sop.config import Config
+from sop.service import source_url_refusal
 from sop.trmnl import TRMNL_PANELS
 
 SCHEDULE_MARKER = "# stats-on-paper"
@@ -39,21 +41,25 @@ def push_setup(config: Config, *, schedule: str | None) -> list[Step]:
     """
 
     if config.source == "url":
-        steps = [
-            Step(
-                "Stats source",
-                bool(config.source_url),
-                (
-                    f"another sop serve at {config.source_url}"
-                    if config.source_url
-                    else "Set SOP_SOURCE_URL in .env to the other sop serve's address."
-                ),
-            )
-        ]
+        steps = [_source(config)]
     else:
-        steps = [_site(config), _app(config), _login(config)]
-    steps += [_plugin(config), _model(config), _timezone(config), _schedule(schedule)]
+        login = _login(config)
+        steps = [_site(config), _app(config, logged_in=login.done), login]
+    steps += [_plugin(config), _model(config), _screen(config), _schedule(schedule)]
     return steps
+
+
+def _source(config: Config) -> Step:
+    if not config.source_url:
+        return Step(
+            "Stats source",
+            False,
+            "Set SOP_SOURCE_URL in .env to the other sop serve's address.",
+        )
+    refusal = source_url_refusal(config)
+    if refusal is not None:
+        return Step("Stats source", False, refusal)
+    return Step("Stats source", True, f"another sop serve at {config.source_url}")
 
 
 def _site(config: Config) -> Step:
@@ -66,11 +72,14 @@ def _site(config: Config) -> Step:
     )
 
 
-def _app(config: Config) -> Step:
+def _app(config: Config, *, logged_in: bool) -> Step:
     if config.client_id and config.client_secret:
         return Step(
             "WordPress.com app", True, "WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET are set"
         )
+    if logged_in:
+        # Only `sop login` uses the app; a push needs just the saved login.
+        return Step("WordPress.com app", True, "not needed while the saved login works")
     return Step(
         "WordPress.com app",
         False,
@@ -83,10 +92,21 @@ def _app(config: Config) -> Step:
 def _login(config: Config) -> Step:
     todo = "Run `uv run sop login` and approve access in the browser."
     try:
-        payload = load_token_payload(saved_token_path(config))
+        token_path = saved_token_path(config)
+        # `sop push` reads the access token itself, so a file without one is
+        # no login.
+        load_access_token(token_path)
+        payload = load_token_payload(token_path)
     except AuthError:
         return Step("WordPress.com login", False, todo)
     site = config.site or ""
+    if payload.get("scope") == "stats" and config.oauth_scope != "stats":
+        return Step(
+            "WordPress.com login",
+            False,
+            "The saved token reads only stats, not the login "
+            f"WPCOM_SCOPE={config.oauth_scope} asks for. {todo}",
+        )
     if (
         payload.get("scope") == "global"
         or payload.get("verified_site") == site
@@ -122,17 +142,67 @@ def _model(config: Config) -> Step:
     return Step("TRMNL model", False, f"Set SOP_PANEL in .env to one of: {models}.")
 
 
-def _timezone(config: Config) -> Step:
-    # Always valid, so never blocks a push; it decides when "today" starts.
-    if config.timezone == "UTC":
+def _screen(config: Config) -> Step:
+    """Which screen a push draws. Only some sites are stores, so it is the
+    person's choice, and the store screen needs the store's data fetched.
+    Fetching it needs a login that may read it on either screen:
+    WordPress.com's orders endpoint refuses a login that reads only stats."""
+
+    # The sop serve a second sop reads from does the fetching, with its own
+    # settings.
+    fetching = (
+        "if the sop serve it reads from fetches with SOP_COMMERCE=true and "
+        "WPCOM_SCOPE=site"
+        if config.source == "url"
+        else "with SOP_COMMERCE=true and WPCOM_SCOPE=site"
+    )
+    if config.view not in {"stats", "commerce"}:
         return Step(
-            "Timezone",
-            True,
-            "UTC, the default. Set SOP_TZ if your site's day starts in another "
-            "timezone, such as Europe/Madrid.",
-            required=False,
+            "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
         )
-    return Step("Timezone", True, config.timezone, required=False)
+    if (
+        config.source == "direct"
+        and config.commerce
+        and config.oauth_scope == "stats"
+        and _saved_scope(config) != "global"
+    ):
+        return Step(
+            "Screen",
+            False,
+            "SOP_COMMERCE=true fetches the store's orders, which a login that "
+            "reads only stats may not: set WPCOM_SCOPE=site in .env, then run "
+            "`uv run sop login` again. For a site without a WooCommerce store, "
+            "set SOP_COMMERCE=false and SOP_VIEW=stats.",
+        )
+    if config.view == "stats":
+        return Step(
+            "Screen",
+            True,
+            "traffic: views and visitors. A WooCommerce store can show its "
+            f"sales instead with SOP_VIEW=commerce, {fetching}.",
+        )
+    store = "store: sales, orders, and conversion (orders per visitor)"
+    if config.source == "url":
+        return Step("Screen", True, f"{store}, {fetching}")
+    if not config.commerce:
+        return Step(
+            "Screen",
+            False,
+            "SOP_VIEW=commerce draws the store screen, which needs "
+            "SOP_COMMERCE=true in .env. For a site without a WooCommerce store, "
+            "set SOP_VIEW=stats.",
+        )
+    return Step("Screen", True, store)
+
+
+def _saved_scope(config: Config) -> object:
+    """The scope the saved login was granted, which is what a push fetches
+    with; WPCOM_SCOPE only says what the next `sop login` asks for."""
+
+    try:
+        return load_token_payload(saved_token_path(config)).get("scope")
+    except AuthError:
+        return None
 
 
 def _schedule(schedule: str | None) -> Step:

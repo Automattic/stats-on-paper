@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
-from typing import Any
+from datetime import UTC, date, datetime, time, timedelta, timezone
+from typing import Any, TypeGuard
+
+SCHEMA = 2
 
 
 class SnapshotFormatError(ValueError):
-    """A snapshot JSON object does not match schema 1."""
+    """A snapshot JSON object does not match schema 2."""
 
 
 @dataclass(frozen=True)
@@ -37,18 +41,24 @@ class SiteRef:
 class DayOrders:
     date: date
     orders: int
+    # What the day's orders came to in the store's currency, with tax and
+    # shipping, before any refund.
+    sales: float
 
 
 @dataclass(frozen=True)
 class Commerce:
-    """Store orders: today's count and the daily series behind it.
+    """Store orders: today's count and sales, the currency the sales are
+    counted in, and the daily series behind them.
 
-    `orders` is today's figure and equals `series[-1].orders` whenever the
-    series is present. It stays on the wire because a reader older than the
-    series requires it, and a writer older than the series sends only it.
+    `orders` and `sales` are today's figures and equal the last row of
+    `series` whenever the series is present. The TRMNL templates read
+    `orders` from the wire.
     """
 
     orders: int
+    sales: float
+    currency: str
     series: list[DayOrders]
 
 
@@ -57,12 +67,29 @@ class StatsSnapshot:
     schema: int
     site: SiteRef
     fetched_at: datetime
+    # The site's day that `today` covers, as WordPress.com named it, and the
+    # UTC offset it counts the site's days in.
+    date: date
+    utc_offset: timedelta
     today: Totals
     yesterday: Totals
     series: list[DayPoint]
-    all_time: Totals | None
     commerce: Commerce | None
     source: str
+
+    @property
+    def day_ends_at(self) -> datetime:
+        """The site's midnight after `date`, when `today` stops being today."""
+
+        return datetime.combine(
+            self.date + timedelta(days=1), time(), tzinfo=timezone(self.utc_offset)
+        )
+
+    @property
+    def site_fetched_at(self) -> datetime:
+        """`fetched_at` on the site's clock, the one its days are counted in."""
+
+        return self.fetched_at.astimezone(timezone(self.utc_offset))
 
     def to_public_json(self, *, now: datetime | None = None) -> dict[str, Any]:
         """Return the root-level TRMNL wire contract."""
@@ -84,8 +111,10 @@ class StatsSnapshot:
                 "name": self.site.name,
                 "url": self.site.url,
             },
-            "fetched_at": _format_datetime(fetched_at),
+            "fetched_at": _format_datetime(self.site_fetched_at),
             "age_seconds": age_seconds,
+            "date": self.date.isoformat(),
+            "utc_offset": _format_utc_offset(self.utc_offset),
             "today": _totals_json(self.today),
             "yesterday": _totals_json(self.yesterday),
             "series": [
@@ -96,14 +125,17 @@ class StatsSnapshot:
                 }
                 for point in self.series
             ],
-            "all_time": (
-                _totals_json(self.all_time) if self.all_time is not None else None
-            ),
             "commerce": (
                 {
                     "orders": self.commerce.orders,
+                    "sales": self.commerce.sales,
+                    "currency": self.commerce.currency,
                     "series": [
-                        {"date": row.date.isoformat(), "orders": row.orders}
+                        {
+                            "date": row.date.isoformat(),
+                            "orders": row.orders,
+                            "sales": row.sales,
+                        }
                         for row in self.commerce.series
                     ],
                 }
@@ -115,13 +147,14 @@ class StatsSnapshot:
 
 
 def snapshot_from_public_json(payload: object) -> StatsSnapshot:
-    """Parse schema-1 public/cache JSON into a snapshot."""
+    """Parse schema-2 public/cache JSON into a snapshot."""
 
     root = _mapping(payload, "snapshot")
     schema = _integer(root.get("schema"), "schema")
-    if schema != 1:
+    if schema != SCHEMA:
         raise SnapshotFormatError(
-            f"Unsupported snapshot schema {schema}; this version supports schema 1."
+            f"Unsupported snapshot schema {schema}; this version supports "
+            f"schema {SCHEMA}."
         )
 
     site_data = _mapping(root.get("site"), "site")
@@ -134,6 +167,11 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
     )
 
     fetched_at = _datetime(root.get("fetched_at"), "fetched_at")
+    site_day = _date(root.get("date"), "date")
+    try:
+        utc_offset = parse_utc_offset(root.get("utc_offset"))
+    except ValueError as error:
+        raise SnapshotFormatError(f"utc_offset: {error}") from error
     today = _totals(root.get("today"), "today")
     yesterday = _totals(root.get("yesterday"), "yesterday")
 
@@ -152,38 +190,104 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
             )
         )
 
-    all_time_raw = root.get("all_time")
-    all_time = None if all_time_raw is None else _totals(all_time_raw, "all_time")
-
     commerce_raw = root.get("commerce")
     commerce = None
     if commerce_raw is not None:
         commerce_data = _mapping(commerce_raw, "commerce")
+        try:
+            currency = parse_currency(commerce_data.get("currency"))
+        except ValueError as error:
+            raise SnapshotFormatError(f"commerce.currency: {error}") from error
         commerce = Commerce(
             orders=_count(commerce_data.get("orders"), "commerce.orders"),
-            # A writer older than the series sends only `orders`.
-            series=_order_series(commerce_data.get("series", [])),
+            sales=_amount(commerce_data.get("sales"), "commerce.sales"),
+            currency=currency,
+            series=_order_series(commerce_data.get("series")),
         )
-        if commerce.series and commerce.series[-1].orders != commerce.orders:
-            # Today is stated twice on the wire; the view reads one and the
-            # chart the other, so they may not disagree.
-            raise SnapshotFormatError(
-                f"commerce.orders must equal the last day of commerce.series "
-                f"({commerce.orders} != {commerce.series[-1].orders})"
-            )
+        for name in ("orders", "sales"):
+            stated = getattr(commerce, name)
+            if commerce.series and getattr(commerce.series[-1], name) != stated:
+                # Today is stated twice on the wire; the view reads one and
+                # the chart the other, so they may not disagree.
+                raise SnapshotFormatError(
+                    f"commerce.{name} must equal the last day of commerce.series "
+                    f"({stated} != {getattr(commerce.series[-1], name)})"
+                )
 
     _reject_repeated_days([point.date for point in series], "series")
+    # The fetch keeps every day to the one it names: the footer dates the
+    # figures by the fetch time on the site's clock, and the store screen reads
+    # today's sales from the chart's last day.
+    site_clock = fetched_at.astimezone(timezone(utc_offset)).date()
+    if site_clock != site_day:
+        raise SnapshotFormatError(
+            f"fetched_at falls on {site_clock.isoformat()} on the site's clock, "
+            f"not on date {site_day.isoformat()}"
+        )
+    if any(point.date > site_day for point in series):
+        raise SnapshotFormatError(f"series runs past date {site_day.isoformat()}")
+    if commerce is not None and commerce.series:
+        last_day = max(row.date for row in commerce.series)
+        if last_day != site_day:
+            raise SnapshotFormatError(
+                f"commerce.series must end on date {site_day.isoformat()}, "
+                f"not {last_day.isoformat()}"
+            )
     return StatsSnapshot(
         schema=schema,
         site=site,
         fetched_at=fetched_at,
+        date=site_day,
+        utc_offset=utc_offset,
         today=today,
         yesterday=yesterday,
         series=sorted(series, key=lambda point: point.date),
-        all_time=all_time,
         commerce=commerce,
         source=_string(root.get("source"), "source"),
     )
+
+
+_UTC_OFFSET = re.compile(r"([+-])(\d{2}):([0-5]\d)")
+
+
+def parse_utc_offset(value: object) -> timedelta:
+    """A UTC offset written as WordPress.com writes it, such as +02:00."""
+
+    match = _UTC_OFFSET.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        raise ValueError(f"{value!r} is not a UTC offset such as +02:00")
+    sign, hours, minutes = match.groups()
+    offset = timedelta(hours=int(hours), minutes=int(minutes))
+    if offset > timedelta(hours=14):
+        raise ValueError(f"{value} is further from UTC than any place on Earth")
+    return -offset if sign == "-" else offset
+
+
+_CURRENCY = re.compile(r"[A-Z]{3}")
+
+
+def parse_currency(value: object) -> str:
+    """A currency as WooCommerce names it: its three-letter code, such as USD."""
+
+    if not isinstance(value, str) or _CURRENCY.fullmatch(value) is None:
+        raise ValueError(f"{value!r} is not a currency code such as USD")
+    return value
+
+
+def zone_label(offset: timedelta) -> str:
+    """A UTC offset as people write it: UTC, UTC+10, UTC+5:45, UTC-3."""
+
+    if not offset:
+        return "UTC"
+    hours, minutes = divmod(abs(offset) // timedelta(minutes=1), 60)
+    sign = "-" if offset < timedelta(0) else "+"
+    return f"UTC{sign}{hours}" + (f":{minutes:02d}" if minutes else "")
+
+
+def _format_utc_offset(offset: timedelta) -> str:
+    minutes = round(offset.total_seconds() / 60)
+    hours, minutes = divmod(abs(minutes), 60)
+    return f"{'-' if offset < timedelta(0) else '+'}{hours:02d}:{minutes:02d}"
 
 
 def _order_series(value: object) -> list[DayOrders]:
@@ -198,6 +302,10 @@ def _order_series(value: object) -> list[DayOrders]:
             orders=_count(
                 _mapping(row, f"commerce.series[{index}]").get("orders"),
                 f"commerce.series[{index}].orders",
+            ),
+            sales=_amount(
+                _mapping(row, f"commerce.series[{index}]").get("sales"),
+                f"commerce.series[{index}].sales",
             ),
         )
         for index, row in enumerate(value)
@@ -270,6 +378,28 @@ def _count(value: object, name: str) -> int:
     return count
 
 
+def is_finite_number(value: object) -> TypeGuard[int | float]:
+    """Whether a JSON value is a number a float can hold: not a bool, NaN or
+    infinity, nor a whole number too large to convert."""
+
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _amount(value: object, name: str) -> float:
+    """A sales total: like a count, a magnitude, but in currency, with cents."""
+
+    if not is_finite_number(value):
+        raise SnapshotFormatError(f"{name} must be a number")
+    if value < 0:
+        raise SnapshotFormatError(f"{name} must not be negative")
+    return float(value)
+
+
 def _string(value: object, name: str) -> str:
     if not isinstance(value, str):
         raise SnapshotFormatError(f"{name} must be a string")
@@ -288,4 +418,6 @@ def _datetime(value: object, name: str) -> datetime:
 
 
 def _format_datetime(value: datetime) -> str:
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    """Written on the clock it carries, so a template can print it as it is."""
+
+    return value.isoformat().replace("+00:00", "Z")

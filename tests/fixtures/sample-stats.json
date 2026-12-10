@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "site": {
     "id": 123456789,
     "name": "The North Star",
@@ -7,6 +7,8 @@
   },
   "fetched_at": "2026-07-27T12:34:56Z",
   "age_seconds": 0,
+  "date": "2026-07-27",
+  "utc_offset": "+00:00",
   "today": {
     "views": 1842,
     "visitors": 1206,
@@ -171,129 +173,160 @@
       "visitors": 1206
     }
   ],
-  "all_time": null,
   "commerce": {
     "orders": 14,
+    "sales": 546.0,
+    "currency": "USD",
     "series": [
       {
         "date": "2026-06-28",
-        "orders": 7
+        "orders": 7,
+        "sales": 322.0
       },
       {
         "date": "2026-06-29",
-        "orders": 9
+        "orders": 9,
+        "sales": 342.0
       },
       {
         "date": "2026-06-30",
-        "orders": 6
+        "orders": 6,
+        "sales": 270.0
       },
       {
         "date": "2026-07-01",
-        "orders": 11
+        "orders": 11,
+        "sales": 407.0
       },
       {
         "date": "2026-07-02",
-        "orders": 14
+        "orders": 14,
+        "sales": 616.0
       },
       {
         "date": "2026-07-03",
-        "orders": 10
+        "orders": 10,
+        "sales": 360.0
       },
       {
         "date": "2026-07-04",
-        "orders": 8
+        "orders": 8,
+        "sales": 344.0
       },
       {
         "date": "2026-07-05",
-        "orders": 5
+        "orders": 5,
+        "sales": 250.0
       },
       {
         "date": "2026-07-06",
-        "orders": 9
+        "orders": 9,
+        "sales": 378.0
       },
       {
         "date": "2026-07-07",
-        "orders": 13
+        "orders": 13,
+        "sales": 637.0
       },
       {
         "date": "2026-07-08",
-        "orders": 11
+        "orders": 11,
+        "sales": 451.0
       },
       {
         "date": "2026-07-09",
-        "orders": 7
+        "orders": 7,
+        "sales": 336.0
       },
       {
         "date": "2026-07-10",
-        "orders": 10
+        "orders": 10,
+        "sales": 400.0
       },
       {
         "date": "2026-07-11",
-        "orders": 15
+        "orders": 15,
+        "sales": 705.0
       },
       {
         "date": "2026-07-12",
-        "orders": 12
+        "orders": 12,
+        "sales": 468.0
       },
       {
         "date": "2026-07-13",
-        "orders": 9
+        "orders": 9,
+        "sales": 414.0
       },
       {
         "date": "2026-07-14",
-        "orders": 6
+        "orders": 6,
+        "sales": 228.0
       },
       {
         "date": "2026-07-15",
-        "orders": 10
+        "orders": 10,
+        "sales": 450.0
       },
       {
         "date": "2026-07-16",
-        "orders": 14
+        "orders": 14,
+        "sales": 518.0
       },
       {
         "date": "2026-07-17",
-        "orders": 11
+        "orders": 11,
+        "sales": 484.0
       },
       {
         "date": "2026-07-18",
-        "orders": 8
+        "orders": 8,
+        "sales": 288.0
       },
       {
         "date": "2026-07-19",
-        "orders": 7
+        "orders": 7,
+        "sales": 301.0
       },
       {
         "date": "2026-07-20",
-        "orders": 12
+        "orders": 12,
+        "sales": 600.0
       },
       {
         "date": "2026-07-21",
-        "orders": 16
+        "orders": 16,
+        "sales": 672.0
       },
       {
         "date": "2026-07-22",
-        "orders": 13
+        "orders": 13,
+        "sales": 637.0
       },
       {
         "date": "2026-07-23",
-        "orders": 9
+        "orders": 9,
+        "sales": 369.0
       },
       {
         "date": "2026-07-24",
-        "orders": 10
+        "orders": 10,
+        "sales": 480.0
       },
       {
         "date": "2026-07-25",
-        "orders": 9
+        "orders": 9,
+        "sales": 360.0
       },
       {
         "date": "2026-07-26",
-        "orders": 11
+        "orders": 11,
+        "sales": 517.0
       },
       {
         "date": "2026-07-27",
-        "orders": 14
+        "orders": 14,
+        "sales": 546.0
       }
     ]
   },

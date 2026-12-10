@@ -44,21 +44,17 @@ who has it can change what your TRMNL shows.
 
 ## 2. Connect `sop` to the plugin
 
-Open `.env` in the `stats-on-paper` folder. Find these three lines and fill
+Open `.env` in the `stats-on-paper` folder. Find these two lines and fill
 them in. If one is not there, add it at the end of the file.
 
 ```ini
 SOP_TRMNL_WEBHOOK_URL=https://trmnl.com/api/plugin_settings/.../image
 SOP_PANEL=trmnl-bwry
-SOP_TZ=Europe/Madrid
 ```
 
 - `SOP_TRMNL_WEBHOOK_URL` is the whole Webhook URL from step 1.
 - `SOP_PANEL` is your model, from the table above. TRMNL shows the picture
   exactly as it is sent, so it has to match your device.
-- `SOP_TZ` is your site's timezone, so "today" starts when your site's day
-  does. WordPress.com shows it under Settings → General. The list of names is
-  on [Wikipedia](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
 
 To see what is still missing, run `uv run sop check`. It ends with
 `Ready to push` once everything `sop push` needs is in place, and it never
@@ -69,7 +65,7 @@ uv run sop push
 ```
 
 It prints something like
-`Sent the trmnl-bwry screen for example.com to TRMNL: numbers from 2026-11-20 13:59 UTC, 3,380 bytes.`
+`Sent the trmnl-bwry screen for example.com to TRMNL: numbers from 2026-11-20 14:59 UTC+1, 3,380 bytes.`
 
 ## 3. See it on the screen
 
@@ -108,20 +104,26 @@ crontab -l | grep -v '# stats-on-paper' | crontab -
 Today's views, visitors, and views per visitor over a chart of the last 30
 days. The TRMNL X adds a row with yesterday's views, today's likes and
 comments, and either today's orders (with `SOP_COMMERCE=true`) or the busiest
-day in the chart. The footer says `Updated 13:59 UTC · 20 Nov`, when `sop`
-fetched those numbers.
+day in the chart. The footer says `Updated 14:59 UTC+1 · 20 Nov`, when `sop`
+fetched those numbers, on your site's clock: the time zone set in its
+WordPress settings, which also decides when its day starts.
 
 If your computer is off or asleep, TRMNL keeps showing the last picture, and
 that time tells you how old it is.
 
 If `sop` cannot reach WordPress.com for more than two hours, it sends the last
-numbers it has and the footer says `Refresh delayed · 13:59 UTC · 20 Nov`
+numbers it has and the footer says `Refresh delayed · 14:59 UTC+1 · 20 Nov`
 instead, still with the time those numbers were fetched. On the four-colour OG
 that warning is red. `push.log` says why: each run that used older numbers
 adds a line starting `WARNING: Could not fetch fresh stats`.
 
-To show orders instead, set `SOP_VIEW=commerce` (it needs
-`SOP_COMMERCE=true`), or run `uv run sop push --view commerce`.
+If your site sells through WooCommerce, it can show your store instead:
+set `SOP_COMMERCE=true`, `SOP_VIEW=commerce`, and `WPCOM_SCOPE=site`, then
+run `uv run sop login` again. WordPress.com shares a store's orders only
+with a login that has full access to the site. The store screen shows
+today's sales, orders, and conversion (today's orders per visitor), over a
+chart of daily sales. Every other site keeps the traffic screen, the
+default. `uv run sop check` says which screen a push draws.
 
 ## If something goes wrong
 
@@ -138,10 +140,15 @@ most likely to see:
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
 | `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |
 | `No token found at ...` | Run `uv run sop login` from the main README. |
+| `WordPress.com accepted this login for stats but refused it for orders` | Set `WPCOM_SCOPE=site` and run `uv run sop login` again. If it is already `site`, log in again as an administrator or shop manager of the store. If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. |
+| `WordPress.com has no WooCommerce data for this site` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, check that Jetpack is connected on it. |
+| `This login may not read the store's data` | If your site has no WooCommerce store, set `SOP_COMMERCE=false` and `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
 
 If the screen looks wrong, for example cut off or in the wrong colours, check
-that `SOP_PANEL` matches your TRMNL. To look at the exact picture `sop push`
-sends, run `uv run sop render -o out.png` and open `out.png`.
+that `SOP_PANEL` matches your TRMNL. To look at the picture `sop push`
+sends, run `uv run sop render -o out.png` and open `out.png`. It may reuse
+numbers fetched in the last few minutes, while `sop push` always fetches, so
+the figures and the time can be newer on the TRMNL.
 
 ## Polling with Liquid templates
 

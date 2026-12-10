@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from sop.render.format import provider
+
 # Layout inks. Panel palettes are the physical colours a panel can show; these
 # are the colours the layout asks for, and quantization snaps one to the other.
 BACKGROUND = (255, 255, 255)
@@ -30,7 +32,6 @@ class PanelProfile:
     name: str
     size: tuple[int, int]
     colors: tuple[tuple[int, int, int], ...]
-    dither: Literal["none", "floyd-steinberg"]
     output_mode: Literal["1", "P"]
 
     @property
@@ -52,7 +53,6 @@ PROFILES: dict[str, PanelProfile] = {
         name="waveshare-2in13",
         size=COMPACT_SIZE,
         colors=((255, 255, 255), (0, 0, 0)),
-        dither="none",
         output_mode="1",
     ),
     "waveshare-2in13-four-color": PanelProfile(
@@ -64,7 +64,6 @@ PROFILES: dict[str, PanelProfile] = {
             (220, 38, 38),
             (245, 196, 0),
         ),
-        dither="none",
         output_mode="P",
     ),
     "impression-4in0": PanelProfile(
@@ -78,14 +77,12 @@ PROFILES: dict[str, PanelProfile] = {
             (35, 82, 170),
             (48, 135, 74),
         ),
-        dither="none",
         output_mode="P",
     ),
     "waveshare-4in26": PanelProfile(
         name="waveshare-4in26",
         size=LANDSCAPE_SIZE,
         colors=((255, 255, 255), (0, 0, 0)),
-        dither="none",
         output_mode="1",
     ),
     "waveshare-4in26-four-color": PanelProfile(
@@ -97,7 +94,6 @@ PROFILES: dict[str, PanelProfile] = {
             (220, 38, 38),
             (245, 196, 0),
         ),
-        dither="none",
         output_mode="P",
     ),
     "impression-7in3": PanelProfile(
@@ -111,7 +107,6 @@ PROFILES: dict[str, PanelProfile] = {
             (35, 82, 170),
             (48, 135, 74),
         ),
-        dither="none",
         output_mode="P",
     ),
     "waveshare-10in3": PanelProfile(
@@ -123,14 +118,12 @@ PROFILES: dict[str, PanelProfile] = {
             (170, 170, 170),
             (255, 255, 255),
         ),
-        dither="none",
         output_mode="P",
     ),
     "trmnl": PanelProfile(
         name="trmnl",
         size=LANDSCAPE_SIZE,
         colors=((255, 255, 255), (0, 0, 0)),
-        dither="none",
         output_mode="1",
     ),
     # The firmware of the four-colour OG maps each pixel's colour to an ink
@@ -144,7 +137,6 @@ PROFILES: dict[str, PanelProfile] = {
             (220, 38, 38),
             (245, 196, 0),
         ),
-        dither="none",
         output_mode="P",
     ),
     # The X draws sixteen greys, so anti-aliased text keeps its smooth edges.
@@ -152,7 +144,6 @@ PROFILES: dict[str, PanelProfile] = {
         name="trmnl-x",
         size=LARGE_SIZE,
         colors=tuple((level, level, level) for level in range(0, 256, 17)),
-        dither="none",
         output_mode="P",
     ),
 }
@@ -182,10 +173,8 @@ class LayoutColors:
 
 
 def layout_colors(profile: PanelProfile, source: str) -> LayoutColors:
-    normalized_source = source.lower()
-    is_parsely = normalized_source in {"parsely", "parse.ly"}
-    is_jetpack = normalized_source in {"wpcom", "jetpack", "wordpress.com"}
-    brand_green = PARSELY_GREEN if is_parsely else JETPACK_GREEN
+    branded = provider(source)
+    brand_green = PARSELY_GREEN if branded == "parsely" else JETPACK_GREEN
 
     if profile.kind == "mono":
         return LayoutColors(
@@ -212,8 +201,8 @@ def layout_colors(profile: PanelProfile, source: str) -> LayoutColors:
             alert=RED,
         )
     if profile.kind == "spectra":
-        views = brand_green if is_parsely or is_jetpack else INK
-        brand = brand_green if is_parsely or is_jetpack else INK
+        views = brand_green if branded else INK
+        brand = brand_green if branded else INK
         return LayoutColors(
             ink=INK,
             muted=INK,
