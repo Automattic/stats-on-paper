@@ -89,6 +89,30 @@ request: `README.md`, `.env.example`, `CHANGELOG.md`, `ARCHITECTURE.md`,
   with a before-and-after preview.
 - Never commit `.env`, a token file, a real snapshot, or raw API responses
   with real site data. Fixtures use invented sites.
+- Pull requests are squash-merged, so each lands on `main` as one commit
+  titled like a commit: give the pull request a Conventional Commits title.
+
+## Versions
+
+Every pull request bumps the version, following
+[Semantic Versioning](https://semver.org/). While the version is 0.x, a
+change that breaks a setup, a setting, or the snapshot's schema bumps the
+minor version (0.2.0 to 0.3.0); anything else bumps the patch (0.2.0 to
+0.2.1).
+
+1. Set `version` in `pyproject.toml` and `__version__` in
+   `src/sop/__init__.py`, then run `uv lock`.
+2. In `CHANGELOG.md`, put the pull request's entries under a new
+   `## [X.Y.Z] - YYYY-MM-DD` heading below `## [Unreleased]`, and add its
+   compare link at the bottom.
+3. If another pull request merges first, rebase and bump again from the
+   version it left on `main`.
+4. After the merge, tag the commit on `main` as `vX.Y.Z` and push the tag,
+   so the CHANGELOG link works.
+
+`tests/test_imports.py` fails when the versions in `pyproject.toml`,
+`sop.__version__`, and the CHANGELOG disagree, and CI's `uv lock --check`
+when `uv.lock` was not updated.
 
 ## Security and licence
 
