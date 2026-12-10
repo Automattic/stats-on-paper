@@ -150,6 +150,34 @@ def test_an_upright_screen_stacks_what_would_collide(
     assert portrait <= {name for classes, _ in parser.elements for name in classes}
 
 
+@pytest.mark.parametrize(
+    ("layout", "wide"),
+    [
+        # The numbers stack beside the chart, which takes the width they free.
+        (
+            "half_horizontal",
+            {"lg:landscape:flex--col", "lg:landscape:grow-0"},
+        ),
+        ("quadrant", {"lg:landscape:grid--cols-1", "lg:landscape:flex--left"}),
+    ],
+)
+def test_a_trmnl_x_half_and_quarter_fill_with_bigger_numbers(
+    variables: dict[str, Any], layout: str, wide: set[str]
+) -> None:
+    """A TRMNL X's half and quarter are taller for their width than an OG's,
+    and at an OG's size today's numbers sit in empty space. Lying sideways,
+    the X stacks them a size up; upright it keeps the OG's layout, where six
+    digits a size up would run off the edge."""
+    parser = _Elements()
+    parser.feed(_render(variables, layout))
+    parser.close()
+    values = [classes for classes, _ in parser.elements if "value" in classes]
+
+    assert wide <= {name for classes, _ in parser.elements for name in classes}
+    assert len(values) == 2
+    assert all("lg:landscape:value--xxlarge" in classes for classes in values)
+
+
 def test_the_title_bar_is_the_only_footer(variables: dict[str, Any]) -> None:
     """TRMNL's title bar closes every layout; no rule of our own sits above it."""
     for layout in LAYOUTS:

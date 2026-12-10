@@ -12,10 +12,10 @@ All notable changes to this project are recorded here. The format follows
   itself, so no computer has to stay on. TRMNL signs in to WordPress.com
   with the `stats` scope and keeps the token; the person chooses Connect,
   then types their site's address and saves. It draws all four of TRMNL's
-  layouts, on a screen hung sideways or upright, says what to fix when
-  WordPress.com refuses, and carries what a published recipe needs: the
-  About text TRMNL shows on the recipe page, with the setup steps, and an
-  icon.
+  layouts on TRMNL OG and TRMNL X, hung sideways or upright, says what to
+  fix when WordPress.com refuses, and carries what a published recipe needs:
+  the About text TRMNL shows on the recipe page, with the setup steps, and
+  an icon.
 - `sop schedule` has the computer run `sop push` every three hours from the
   folder it is run in, or every 1, 2, 4, 6, or 12 hours with `--every`: a
   launchd job on macOS, which also pushes as soon as the Mac wakes after

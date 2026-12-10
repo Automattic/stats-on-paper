@@ -1,21 +1,23 @@
 {%- comment -%}
 Half of a mashup, across the screen: today's numbers beside 30 days of daily
 views, since a wide, shallow strip has no room to stack them. On an upright
-screen the strip is taller, and the chart goes below the numbers.
+screen the strip is taller, and the chart goes below the numbers. A TRMNL X
+lying sideways has room to stack them a size up, and the chart takes the
+width they free.
 shared.liquid assigns the variables.
 {%- endcomment -%}
 {%- if stats -%}
 <div class="layout layout--row portrait:layout--col layout--stretch gap--medium">
-  <div class="flex flex--col flex--left gap--xsmall">
+  <div class="flex flex--col flex--left lg:landscape:grow-0 gap--xsmall">
     <span class="title title--small text--bold">{{ site }}</span>
-    <div class="flex flex--row gap--large">
+    <div class="flex flex--row lg:landscape:flex--col gap--large lg:landscape:gap--small">
       <div class="flex flex--col flex--left">
         <span class="label">VIEWS</span>
-        <span class="value value--large value--tnums text--bold">{{ views | number_with_delimiter }}</span>
+        <span class="value value--large lg:landscape:value--xxlarge value--tnums text--bold">{{ views | number_with_delimiter }}</span>
       </div>
       <div class="flex flex--col flex--left">
         <span class="label">VISITORS</span>
-        <span class="value value--large value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
+        <span class="value value--large lg:landscape:value--xxlarge value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
       </div>
     </div>
   </div>
