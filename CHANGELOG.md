@@ -6,6 +6,8 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Added
 
 - `sop push` draws the screen for your TRMNL model and uploads it to TRMNL's
@@ -50,6 +52,8 @@ All notable changes to this project are recorded here. The format follows
   of the `sop serve` being read from, `sop` stops and names what to change
   instead of showing old numbers.
 - On a Raspberry Pi, only 64-bit Raspberry Pi OS is supported.
+- The package's licence is `GPL-2.0-or-later AND OFL-1.1`, for the bundled
+  Inter fonts, and the wheel carries `COPYRIGHT.md` and the fonts' licence.
 
 ### Removed
 
@@ -100,5 +104,6 @@ First public release.
 
 The Inky and Waveshare adapters had not been run against physical panels.
 
-[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Automattic/stats-on-paper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Automattic/stats-on-paper/releases/tag/v0.1.0
