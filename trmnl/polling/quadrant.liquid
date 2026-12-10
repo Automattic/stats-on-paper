@@ -1,18 +1,20 @@
 {%- comment -%}
 A quarter of a mashup: today's views and visitors alone, a glance with no
-room for the chart. shared.liquid assigns the variables.
+room for the chart. A large screen lying sideways, such as a TRMNL X, has
+room to stack them a size up. shared.liquid assigns the variables, among
+them the numbers' size.
 {%- endcomment -%}
 {%- if stats -%}
 <div class="layout layout--col layout--stretch-x gap--small">
   <span class="title title--small text--bold">{{ site }}</span>
-  <div class="grid grid--cols-2 portrait:grid--cols-1">
+  <div class="grid grid--cols-2 lg:landscape:grid--cols-1 portrait:grid--cols-1">
     <div class="flex flex--col flex--left">
       <span class="label">VIEWS</span>
-      <span class="value value--large value--tnums text--bold">{{ views | number_with_delimiter }}</span>
+      <span class="value {{ narrow_size }} lg:landscape:value--xlarge value--tnums text--bold">{{ views | number_with_delimiter }}</span>
     </div>
-    <div class="flex flex--col flex--right portrait:flex--left">
+    <div class="flex flex--col flex--right lg:landscape:flex--left portrait:flex--left">
       <span class="label">VISITORS</span>
-      <span class="value value--large value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
+      <span class="value {{ narrow_size }} lg:landscape:value--xlarge value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
     </div>
   </div>
 </div>

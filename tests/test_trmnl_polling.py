@@ -150,6 +150,160 @@ def test_an_upright_screen_stacks_what_would_collide(
     assert portrait <= {name for classes, _ in parser.elements for name in classes}
 
 
+def _lines_up_on_the_left(classes: list[str]) -> bool:
+    """Whether a flex box starts what it holds at its left edge on a large
+    screen lying sideways."""
+    return "lg:landscape:flex--left" in classes or (
+        "flex--left" in classes and "flex--right" not in classes
+    )
+
+
+@pytest.mark.parametrize(
+    ("layout", "stack"),
+    [
+        # The numbers stack in a column of their own beside the chart.
+        ("half_horizontal", "lg:landscape:flex--col"),
+        # The quarter's grid takes one number to a row.
+        ("quadrant", "lg:landscape:grid--cols-1"),
+    ],
+)
+def test_a_large_screen_on_its_side_stacks_bigger_numbers(
+    variables: dict[str, Any], layout: str, stack: str
+) -> None:
+    """A large screen's half and quarter, such as a TRMNL X's, are taller
+    for their width than an OG's, and at an OG's size today's numbers sit in
+    empty space. Lying sideways, a large screen stacks them one size up, each
+    from the left edge: TRMNL's column classes centre what they stack, which
+    would start numbers of different widths at different places. Upright, the
+    half already sets its chart below the numbers and the quarter already
+    stacks them, so both keep the OG's size."""
+    parser = _Elements()
+    parser.feed(_render(variables, layout))
+    parser.close()
+    values = [
+        (classes, ancestors)
+        for classes, ancestors in parser.elements
+        if "value" in classes
+    ]
+
+    assert len(values) == 2
+    for classes, ancestors in values:
+        stacks = [index for index, outer in enumerate(ancestors) if stack in outer]
+        assert "lg:landscape:value--xlarge" in classes
+        assert len(stacks) == 1
+        assert all(
+            _lines_up_on_the_left(outer)
+            for outer in ancestors[stacks[0] :]
+            if "flex" in outer
+        )
+
+
+@pytest.mark.parametrize(
+    "keeps",
+    [
+        # Lying sideways, a large screen stacks the numbers beside the chart.
+        "lg:landscape:grow-0",
+        # Upright, any screen sets the chart below the numbers.
+        "portrait:grow-0",
+    ],
+)
+def test_the_chart_takes_the_room_the_numbers_leave(
+    variables: dict[str, Any], keeps: str
+) -> None:
+    """TRMNL's stretched layout shares a half equally between the numbers'
+    column and the chart's, which leaves empty space beside or under the
+    numbers. The numbers' column keeps to their size, and the chart's column
+    takes the rest."""
+    parser = _Elements()
+    parser.feed(_render(variables, "half_horizontal"))
+    parser.close()
+    values = [ancestors for classes, ancestors in parser.elements if "value" in classes]
+    # The chart's box stretches to the height its column leaves it.
+    charts = [
+        ancestors for classes, ancestors in parser.elements if "stretch-y" in classes
+    ]
+
+    assert len(values) == 2
+    assert len(charts) == 1
+    assert all(any(keeps in outer for outer in ancestors) for ancestors in values)
+    assert not any(keeps in outer for outer in charts[0])
+
+
+@pytest.mark.parametrize("layout", ["half_vertical", "quadrant"])
+@pytest.mark.parametrize(
+    ("today", "size"),
+    [
+        (["2026-07-27", 9999, 9999], "value--large"),
+        (["2026-07-27", 12480, 3912], "lg:value--large"),
+    ],
+)
+def test_a_narrow_column_sets_five_digits_a_size_down(
+    variables: dict[str, Any], layout: str, today: list[Any], size: str
+) -> None:
+    """A tall half or quarter of a TRMNL OG lying sideways is 400 pixels
+    wide, and five digits of views beside four of visitors overlap there at
+    the larger size. From ten thousand views, which visitors never exceed,
+    both numbers drop to TRMNL's default size on an OG and keep the larger
+    one on a large screen, whose column has room for it."""
+    variables["IDX_0"]["data"][-1] = today
+    parser = _Elements()
+    parser.feed(_render(variables, layout))
+    parser.close()
+    values = [set(classes) for classes, _ in parser.elements if "value" in classes]
+
+    assert len(values) == 2
+    assert all(
+        classes & {"value--large", "lg:value--large"} == {size} for classes in values
+    )
+
+
+def test_the_chart_keeps_room_for_its_axis_labels(variables: dict[str, Any]) -> None:
+    """Highcharts centres the top y-axis label on the top gridline, and the
+    chart's box clips whatever reaches past it. So the chart keeps a label's
+    height above the gridline, at the size TRMNL draws chart labels on this
+    screen, which follows the device's text size where `px()` does not; and a
+    few pixels on every other side, where the dates and the labels' left edge
+    can reach the box."""
+    output = _render(variables)
+    spacing = re.search(r"spacing: \[([^\]]+)\]", output)
+
+    assert spacing is not None
+    top, *others = (side.strip() for side in spacing.group(1).split(","))
+    assert re.search(
+        rf"var {top} = parseFloat\(options\.yAxis\.labels\.style\.fontSize\);", output
+    )
+    assert len(others) == 3
+    assert all(re.fullmatch(r"px\([1-9]\d*\)", side) for side in others)
+
+
+@pytest.mark.parametrize(
+    ("layout", "last"),
+    [
+        # The chart's box stretches to the height the layout leaves it.
+        ("full", "stretch-y"),
+        ("half_horizontal", "stretch-y"),
+        ("half_vertical", "stretch-y"),
+        ("quadrant", "value"),
+    ],
+)
+def test_the_title_bar_is_the_only_footer(
+    variables: dict[str, Any], layout: str, last: str
+) -> None:
+    """TRMNL's title bar closes every layout: what the layout shows, the chart
+    or else today's numbers, ends right above it, with no rule of our own
+    between."""
+    parser = _Elements()
+    parser.feed(_render(variables, layout))
+    parser.close()
+    inside = [
+        classes
+        for classes, ancestors in parser.elements
+        if any("layout" in outer for outer in ancestors)
+    ]
+
+    assert last in inside[-1]
+
+
 @pytest.mark.parametrize("layout", ["half_horizontal", "half_vertical"])
 def test_the_half_layouts_chart_daily_views(
     variables: dict[str, Any], layout: str
