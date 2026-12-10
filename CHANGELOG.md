@@ -136,6 +136,11 @@ All notable changes to this project are recorded here. The format follows
   reading from it stops with a login error instead of showing its cache.
   Both say to restart `sop serve` after `sop login`, since it reads the
   login only when it starts.
+- When the fetch of a `sop serve` stops on a setting, such as a store login
+  refused for orders, it answers 502 with `{"error": "setup_error"}` instead
+  of 500, and a `sop` reading from it stops instead of pushing its cached
+  sales every hour. A refused `SOP_SERVE_TOKEN` is reported as that setting,
+  not as a WordPress.com login.
 - `sop serve` lets a client keep an answer only for what is left of its
   snapshot's freshness, never past the site's midnight, not a whole poll
   interval.

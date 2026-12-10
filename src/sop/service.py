@@ -53,6 +53,10 @@ LOGGER = logging.getLogger(__name__)
 # What `sop serve` answers, with status 502, when WordPress.com rejects its own
 # token, so a `sop` reading from it can raise an authentication error too.
 UPSTREAM_LOGIN_REJECTED = "wordpress_login_rejected"
+# What it answers, also with 502, when its fetch stops on a setting that needs
+# changing there, such as a store login refused for orders: that holds until
+# someone changes it, so a reader must not hide it behind its own cache.
+UPSTREAM_SETUP_ERROR = "setup_error"
 
 
 class SnapshotUnavailable(RuntimeError):
@@ -534,8 +538,17 @@ def _fetch_from_url(url: str, *, token: str | None) -> StatsSnapshot:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     response = requests.get(endpoint, headers=headers, timeout=20)
     if response.status_code in {401, 403}:
-        raise AuthenticationError(
-            f"The snapshot server rejected SOP_SERVE_TOKEN ({response.status_code})."
+        # A setting on this side, not a WordPress.com login: a `sop serve`
+        # reading from that server passes it on as one.
+        raise ConfigError(
+            f"The snapshot server at {url} refused SOP_SERVE_TOKEN "
+            f"({response.status_code}). Set it in .env to the token that "
+            "server's sop serve uses."
+        )
+    if response.status_code == 502 and error_code(response) == UPSTREAM_SETUP_ERROR:
+        raise ConfigError(
+            f"The snapshot server at {url} stopped on a setting that needs "
+            "changing there; its log says which. Run `sop check` on that machine."
         )
     if response.status_code == 502 and error_code(response) == UPSTREAM_LOGIN_REJECTED:
         raise AuthenticationError(

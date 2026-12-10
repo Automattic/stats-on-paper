@@ -9,11 +9,11 @@ import responses
 
 from sop.cache import SnapshotCache
 from sop.client import AuthenticationError
-from sop.config import load_config
+from sop.config import ConfigError, load_config
 from sop.http_service import create_app
 from sop.models import StatsSnapshot
 from sop.render.layout import UnsupportedView
-from sop.service import SnapshotService, build_service
+from sop.service import UPSTREAM_SETUP_ERROR, SnapshotService, build_service
 
 
 def test_stats_route_is_root_level_and_authenticated(
@@ -146,6 +146,45 @@ def test_a_dead_login_upstream_is_never_hidden_downstream(
         downstream.get_snapshot(max_age=0)
 
 
+@responses.activate
+def test_a_setting_that_stops_the_fetch_upstream_stops_it_downstream(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: object,
+    snapshot: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A fetch that stops on a setting, such as a store login refused for
+    orders, holds until someone changes it. A `sop` reading from that `sop
+    serve` must say so rather than push its cached sales every hour."""
+
+    def refused() -> object:
+        raise ConfigError("WordPress.com refused it for orders. Set SOP_COMMERCE.")
+
+    upstream = create_app(
+        SnapshotService(cache=SnapshotCache(tmp_path, key="up"), fetch=refused),
+        bearer_token=None,
+        cache_max_age=600,
+    ).test_client()
+    answer = upstream.get("/v1/stats.json")
+    assert answer.status_code == 502
+    assert answer.json == {"error": UPSTREAM_SETUP_ERROR}
+    assert "SOP_COMMERCE" in caplog.text, "the server's log says which setting"
+
+    monkeypatch.setenv("SOP_SOURCE", "url")
+    monkeypatch.setenv("SOP_SOURCE_URL", "http://stats.lan:5000")
+    monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
+    downstream = build_service(load_config())
+    downstream.cache.save(snapshot)
+    responses.get(
+        "http://stats.lan:5000/v1/stats.json",
+        status=502,
+        body=answer.data,
+        content_type="application/json",
+    )
+    with pytest.raises(ConfigError, match="sop check"):
+        downstream.get_snapshot(max_age=0)
+
+
 def test_a_client_keeps_an_answer_only_while_its_snapshot_is_fresh(
     tmp_path: Path, snapshot: StatsSnapshot
 ) -> None:
@@ -230,8 +269,10 @@ def test_every_route_needs_the_token(tmp_path: Path, snapshot: StatsSnapshot) ->
 def test_a_reader_the_server_refuses_never_falls_back_to_its_cache(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, snapshot: StatsSnapshot
 ) -> None:
-    """A wrong or revoked SOP_SERVE_TOKEN is a login problem, not an outage:
-    the cache would hide it until someone noticed the numbers had stopped."""
+    """A wrong or revoked SOP_SERVE_TOKEN is a setting to fix, not an outage:
+    the cache would hide it until someone noticed the numbers had stopped.
+    It is not a WordPress.com login either, so a `sop serve` reading from
+    that server passes it on as a setting."""
     monkeypatch.setenv("SOP_SOURCE", "url")
     monkeypatch.setenv("SOP_SOURCE_URL", "http://stats.lan:5000")
     monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
@@ -240,5 +281,6 @@ def test_a_reader_the_server_refuses_never_falls_back_to_its_cache(
 
     for status in (401, 403):
         responses.get("http://stats.lan:5000/v1/stats.json", status=status)
-        with pytest.raises(AuthenticationError, match="SOP_SERVE_TOKEN"):
+        with pytest.raises(ConfigError, match="SOP_SERVE_TOKEN") as refused:
             downstream.get_snapshot(max_age=0)
+        assert not isinstance(refused.value, AuthenticationError)

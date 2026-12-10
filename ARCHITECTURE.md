@@ -203,6 +203,11 @@ with `{"error": "wordpress_login_rejected"}`. A `sop` reading from it turns
 that back into an authentication error, so a dead login is never hidden
 behind the reader's cache, one hop away. `sop serve` reads its login only when
 it starts, so both messages say to restart it after `sop login`.
+When its fetch stops on a setting instead, such as a store login refused for
+orders, they answer 502 with `{"error": "setup_error"}` and the server's log
+names the setting. A reader stops too, with an error that points to that log,
+and a refused `SOP_SERVE_TOKEN` is such a setting, not a login, so a `sop
+serve` reading from another passes it on as one.
 
 `SOP_SOURCE=url` points one instance at another's `/v1/stats.json` and reuses
 `SOP_SERVE_TOKEN` as the outbound credential. That is fine for one hop between

@@ -15,12 +15,17 @@ from flask.json.provider import DefaultJSONProvider
 
 from sop.cache import SnapshotCache
 from sop.client import AuthenticationError
+from sop.config import ConfigError
 from sop.models import StatsSnapshot
 from sop.render import render
 from sop.render.layout import VIEWS, UnsupportedView
 from sop.render.output import encode_png
 from sop.render.palette import get_profile
-from sop.service import UPSTREAM_LOGIN_REJECTED, SnapshotService
+from sop.service import (
+    UPSTREAM_LOGIN_REJECTED,
+    UPSTREAM_SETUP_ERROR,
+    SnapshotService,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +68,13 @@ def create_app(
             error,
         )
         return jsonify({"error": UPSTREAM_LOGIN_REJECTED}), 502
+
+    @app.errorhandler(ConfigError)
+    def setup_error(error: ConfigError) -> tuple[Response, int]:
+        # The fetch stopped on a setting, such as a store login refused for
+        # orders. Only this log says which; a reader is told to look here.
+        LOGGER.error("%s", error)
+        return jsonify({"error": UPSTREAM_SETUP_ERROR}), 502
 
     def require_token(function: _F) -> _F:
         @wraps(function)
