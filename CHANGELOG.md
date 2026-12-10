@@ -143,6 +143,9 @@ All notable changes to this project are recorded here. The format follows
   proxy's 200 page no longer counts as delivered.
 - Two sites whose names differ only in accents, such as café.example and
   cafè.example, no longer share a snapshot cache or a token file.
+- Turning `SOP_COMMERCE` on or off starts a separate snapshot cache, so
+  `sop serve` never answers a traffic setup with the store's cached sales,
+  and a store's fallback is never a snapshot without them.
 - A snapshot cache that is not valid UTF-8 is replaced like any other
   damaged cache, instead of stopping every command.
 - Text on one-bit panels keeps every stroke. At 9 px, anti-aliased text cut

@@ -41,7 +41,7 @@ remote server.
 | `src/sop/models.py` | Frozen snapshot dataclasses; schema-2 serialisation and parsing | Counts and sales are never negative, a day appears once per series, and `commerce.orders` and `commerce.sales` equal the last day of `commerce.series`. |
 | `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401 and 403 fail at once, as do WooCommerce's answers for a site without store data, a 503 among them. Timeouts, connection errors, and other 5xx retry three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error, or an answer that holds until a setting changes, never hides behind cached data. |
-| `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, so a site never answers with another's numbers. Written through `files.py`. The cache holds the snapshot, not a rendered frame. |
+| `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, and a store's apart from the same site's traffic, so a site never answers with another's numbers, nor a traffic setup with the store's sales. Written through `files.py`. The cache holds the snapshot, not a rendered frame. |
 | `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site, so two installs never overwrite each other's login; a global token keeps `token.json`. A folder it creates is `0700` and an existing one keeps its permissions; the file is `0600`, with only allow-listed fields persisted. A token is saved only if it can read the configured site. `sop login` listens at the registered `WPCOM_REDIRECT_URI`, so approving in the browser finishes it with nothing to paste. |
 | `src/sop/files.py` | Writing the cache and the token file | A file is replaced whole or not at all: written to a `0600` temp file beside it, fsynced, then atomically renamed over it. |
 | `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. |
@@ -175,7 +175,10 @@ When a fetch fails and a cached snapshot exists, the cached one is returned
 with its timestamp untouched, so the panel shows an honest age, and the
 reason is logged. Each site or source URL has its own cache file, so after
 changing `WPCOM_SITE` a failed first fetch has nothing to fall back on rather
-than another site's numbers. The one
+than another site's numbers. A store's snapshot, fetched with
+`SOP_COMMERCE=true`, has its own file beside the site's traffic one, so the
+store's fallback always has its sales and a traffic setup never serves them.
+The one
 exception is authentication: a 401 or 403 always surfaces, because the
 operator has to know the token is dead. A cache file the current build cannot
 parse is logged and treated as absent; the next successful fetch replaces it.

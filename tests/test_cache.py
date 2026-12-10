@@ -182,6 +182,15 @@ def test_the_cache_is_named_after_where_the_numbers_come_from(
     assert cache_key(load_config()) != direct
     assert direct == "example.com", "readable, so a person can find the file"
 
+    # A store's sales stay out of a traffic setup's answers, even cached, and
+    # a store's fallback always has its sales.
+    monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.setenv("SOP_COMMERCE", "true")
+    assert cache_key(load_config()) == "example.com+store"
+    monkeypatch.setenv("WPCOM_SITE", "example.com+store")
+    monkeypatch.setenv("SOP_COMMERCE", "false")
+    assert cache_key(load_config()) != "example.com+store", "no name can take it"
+
     monkeypatch.setenv("SOP_SOURCE", "url")
     paths = set()
     for url in ("https://a.example", "https://b.example"):

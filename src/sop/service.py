@@ -122,12 +122,18 @@ def cache_key(config: Config) -> str:
     Changing WPCOM_SITE or SOP_SOURCE_URL then starts a new file, so a failed
     first fetch can never answer, or push to a TRMNL, with another site's
     numbers. A site name stays readable; a URL is hashed.
+
+    A store's snapshot is kept apart too, under a name no site key can take,
+    since `site_key` never writes a "+": a setup without SOP_COMMERCE never
+    answers with the store's sales, and one with it never falls back to a
+    snapshot without them.
     """
 
     if config.source == "url":
         source_url = config.source_url or ""
         return "url-" + sha256(source_url.encode("utf-8")).hexdigest()[:12]
-    return site_key(config.site or "")
+    key = site_key(config.site or "")
+    return f"{key}+store" if config.commerce else key
 
 
 def build_service(config: Config) -> SnapshotService:
