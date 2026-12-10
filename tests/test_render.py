@@ -24,6 +24,7 @@ from sop.render.chart import (
     chart_ticks,
     draw_bar,
     pair_widths,
+    sales_bar_chart,
     visible_days,
 )
 from sop.render.format import (
@@ -613,6 +614,39 @@ def test_paired_columns_never_fall_below_the_minimum(
         render(replace(snapshot, series=series), PROFILES[profile])
 
         assert min(spans) >= MIN_PAIR_COLUMN, (profile, min(spans))
+
+
+def test_dense_daily_sales_keep_a_gap_between_days() -> None:
+    """A year of equal days, two or three pixels each, must still read as
+    days: filled edge to edge they merge into one solid block."""
+    from PIL import Image, ImageDraw
+
+    from sop.render.assets import load_font
+    from sop.render.palette import layout_colors
+
+    image = Image.new("RGB", (800, 480), "white")
+    draw = ImageDraw.Draw(image)
+    colors = layout_colors(PROFILES["trmnl"], "wpcom")
+    rows = [
+        DayOrders(date=date(2025, 7, 28) + timedelta(days=offset), orders=1, sales=10)
+        for offset in range(365)
+    ]
+    bottom = 379
+    plot_left, drawn = sales_bar_chart(
+        draw,
+        rows,
+        currency="USD",
+        bounds=(32, 226, 768, bottom),
+        colors=colors,
+        tick_font=load_font("regular", 12),
+        line_width=3,
+    )
+
+    assert len(drawn) > 300
+    row = [image.getpixel((x, bottom - 2)) for x in range(plot_left, 768)]
+    inked = [x for x, pixel in enumerate(row) if pixel == colors.views]
+    gaps = [x for x in range(inked[0], inked[-1]) if row[x] != colors.views]
+    assert len(gaps) >= len(drawn) - 1, (len(gaps), len(drawn))
 
 
 def test_a_windowed_chart_ignores_values_outside_its_window() -> None:

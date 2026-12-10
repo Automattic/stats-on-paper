@@ -182,12 +182,12 @@ def sales_bar_chart(
     for (column_left, column_right), value in zip(
         frame.columns, sales[-frame.days :], strict=True
     ):
-        # Leave a pixel between days where the column has one to spare.
-        # Without it, two equal neighbouring days merge into a single
-        # rectangle and the chart reads as one long bar.
+        # Leave a pixel between days whenever the column is two wide, the
+        # least a column gets. Without it, equal neighbouring days merge into
+        # a single rectangle and a year reads as one solid block.
         width = max(
             1,
-            column_right - column_left - (1 if column_right - column_left >= 4 else 0),
+            column_right - column_left - (1 if column_right - column_left >= 2 else 0),
         )
         draw_bar(
             draw,
