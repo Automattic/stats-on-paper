@@ -1,0 +1,153 @@
+{%- comment -%}
+Shared markup of the polling plugin. TRMNL prepends it to every layout, so
+what it assigns is the layouts' own. TRMNL fetches WordPress.com itself, so
+this reads WordPress.com's own answers: IDX_0 is stats/visits (30 days, the
+last one the site's today) and IDX_1 is stats/summary, which names the site's
+UTC offset. The footer's time is when TRMNL fetched them, on the site's clock.
+{%- endcomment -%}
+{%- assign visits = IDX_0 -%}
+{%- assign summary = IDX_1 -%}
+{%- comment -%}The host alone, as settings.yml sends it to WordPress.com.{%- endcomment -%}
+{%- assign site = trmnl.plugin_settings.custom_fields_values.site | strip | downcase | remove_first: "https://" | remove_first: "http://" | split: "/" | first -%}
+{%- assign stats = false -%}
+{%- if visits contains "data" and summary contains "utc_offset" -%}
+{%- assign stats = true -%}
+{%- for field in visits.fields -%}
+{%- if field == "views" -%}{%- assign views_at = forloop.index0 -%}{%- endif -%}
+{%- if field == "visitors" -%}{%- assign visitors_at = forloop.index0 -%}{%- endif -%}
+{%- endfor -%}
+{%- assign today = visits.data | last -%}
+{%- assign views = today[views_at] -%}
+{%- assign visitors = today[visitors_at] -%}
+{%- comment -%}
+The site's clock: summary.utc_offset is "+HH:MM", and data_fetched_utc is a
+Unix time, so the arithmetic below needs no time zone support from Liquid.
+{%- endcomment -%}
+{%- assign utc_offset = summary.utc_offset -%}
+{%- assign offset_seconds = utc_offset | slice: 1, 2 | times: 60 -%}
+{%- assign offset_seconds = utc_offset | slice: 4, 2 | plus: offset_seconds | times: 60 -%}
+{%- if utc_offset contains "-" -%}{%- assign offset_seconds = 0 | minus: offset_seconds -%}{%- endif -%}
+{%- assign fetched = trmnl.plugin_settings.data_fetched_utc -%}
+{%- assign clock = fetched | plus: offset_seconds | modulo: 86400 -%}
+{%- assign hour = clock | divided_by: 3600 | prepend: "0" | slice: -2, 2 -%}
+{%- assign minute = clock | modulo: 3600 | divided_by: 60 | prepend: "0" | slice: -2, 2 -%}
+{%- capture zone -%}
+UTC
+{%- if utc_offset != "+00:00" -%}
+{{ utc_offset | slice: 0, 1 }}{{ utc_offset | slice: 1, 2 | plus: 0 }}
+{%- assign zone_minutes = utc_offset | slice: 4, 2 -%}
+{%- if zone_minutes != "00" -%}:{{ zone_minutes }}{%- endif -%}
+{%- endif -%}
+{%- endcapture -%}
+{%- capture updated -%}{{ hour }}:{{ minute }} {{ zone }} · {{ today[0] | date: "%-d %b" }}{%- endcapture -%}
+{%- assign age = trmnl.system.timestamp_utc | minus: fetched -%}
+{%- comment -%}
+A mashup can show this plugin twice, for two sites; a random id keeps each
+chart in its own element.
+{%- endcomment -%}
+{%- assign chart_id = "sop-chart-" | append_random -%}
+{%- endif -%}
+{% template title_bar %}
+<div class="title_bar">
+  <svg class="image" width="28" height="28" viewBox="0 0 32 33"><path d="M16 32.5C24.8366 32.5 32 25.3366 32 16.5C32 7.66344 24.8366 0.5 16 0.5C7.16344 0.5 0 7.66344 0 16.5C0 25.3366 7.16344 32.5 16 32.5Z" fill="#000"/><path fill-rule="evenodd" clip-rule="evenodd" d="M15.3295 3.67557V19.1565H7.36005L15.3295 3.67557ZM16.9478 29.3244V13.813H24.9478L16.9478 29.3244Z" fill="#fff"/></svg>
+  {%- comment -%}
+  A footer 400 pixels wide fits the time and date or the name, not both; the
+  mark still says whose stats these are.
+  {%- endcomment -%}
+  {%- if named %}
+  <span class="title">Jetpack Stats</span>
+  {%- endif -%}
+  {%- comment -%}7200 seconds is the PNG renderer's AGED_AFTER_SECONDS.{%- endcomment -%}
+  {%- if updated == blank %}
+  {%- elsif age > 7200 %}
+  <span class="instance text--red">Refresh delayed · {{ updated }}</span>
+  {%- else %}
+  <span class="instance">Updated {{ updated }}</span>
+  {%- endif %}
+</div>
+{% endtemplate %}
+{% template chart %}
+<script src="https://trmnl.com/js/highcharts/12.3.0/highcharts.js"></script>
+<script src="https://trmnl.com/js/highcharts/12.3.0/pattern-fill.js"></script>
+<script>
+  (function () {
+    var sopDays = [{% for row in visits.data %}"{{ row[0] | date: "%-d %b" }}"{% unless forloop.last %},{% endunless %}{% endfor %}];
+    var sopViews = [{% for row in visits.data %}{{ row[views_at] }}{% unless forloop.last %},{% endunless %}{% endfor %}];
+    var series = [{ name: "Views", data: sopViews, color: "#000" }];
+    {%- if with_visitors %}
+    var sopVisitors = [{% for row in visits.data %}{{ row[visitors_at] }}{% unless forloop.last %},{% endunless %}{% endfor %}];
+    series.push({
+      name: "Visitors",
+      data: sopVisitors,
+      color: { pattern: { path: { d: "M 0 0.5 H 4", stroke: "#000", strokeWidth: 1 }, width: 4, height: 3 } }
+    });
+    {%- endif %}
+
+    // TRMNL loads its chart helpers alongside this markup; wait for them and
+    // Highcharts before drawing, as the framework's own chart example does.
+    (function whenReady(tries) {
+      if (!(window.TRMNLCharts && window.Highcharts)) {
+        if (tries < 200) setTimeout(function () { whenReady(tries + 1); }, 50);
+        return;
+      }
+      var el = "{{ chart_id }}";
+      TRMNLCharts.watch(el, function () {
+        var px = function (value) { return TRMNLPaint.px(value, { el: el }); };
+        return Highcharts.chart(el, TRMNLCharts.merge(TRMNLCharts.options({ el: el }), {
+          chart: { type: "column", animation: false, height: null, spacing: px([4, 0, 0, 0]) },
+          legend: { enabled: false },
+          plotOptions: { series: { animation: false, borderWidth: 0, groupPadding: 0.1, pointPadding: 0.04 } },
+          xAxis: {
+            categories: sopDays,
+            tickPositions: [0, sopDays.length - 1],
+            lineColor: "#000",
+            lineWidth: 1,
+            gridLineWidth: 0,
+            tickLength: 0
+          },
+          yAxis: {
+            title: { text: null },
+            min: 0,
+            tickAmount: 3,
+            gridLineColor: "#000",
+            gridLineDashStyle: "Dot",
+            labels: {
+              formatter: function () { return this.value >= 1000 ? this.value / 1000 + "k" : this.value; }
+            }
+          },
+          series: series
+        }));
+      });
+    })(0);
+  })();
+</script>
+{% endtemplate %}
+{% template problem %}
+{%- assign error = "" -%}
+{%- if visits contains "error" -%}{%- assign error = visits.error -%}
+{%- elsif summary contains "error" -%}{%- assign error = summary.error -%}
+{%- endif -%}
+<div class="layout layout--col layout--center gap--small">
+  <span class="title">WordPress.com sent no stats</span>
+  {%- if with_message %}
+  <span class="description">
+    {%- if visits contains "message" -%}{{ visits.message }}
+    {%- elsif summary contains "message" -%}{{ summary.message }}
+    {%- else -%}TRMNL has no answer from WordPress.com yet.
+    {%- endif -%}
+  </span>
+  {%- endif %}
+  {%- comment -%}
+  WordPress.com answers "unauthorized" both before anyone connects and when
+  the connection is for another site; connecting again fixes both.
+  {%- endcomment %}
+  <span class="description">
+    {%- if site == nil or site == blank -%}Add your site's address in this plugin's settings.
+    {%- elsif error == "unauthorized" -%}Connect WordPress.com in this plugin's settings and choose {{ site }}.
+    {%- elsif error == "unknown_blog" -%}WordPress.com has no site at {{ site }}. Check the site address in this plugin's settings.
+    {%- elsif error == "invalid_token" or error == "authorization_required" -%}Connect WordPress.com again in this plugin's settings.
+    {%- else -%}Check the site address and the WordPress.com connection in this plugin's settings.
+    {%- endif -%}
+  </span>
+</div>
+{% endtemplate %}

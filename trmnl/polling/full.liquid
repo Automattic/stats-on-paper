@@ -1,0 +1,42 @@
+{%- comment -%}
+The full screen: today's views, visitors and views per visitor over 30 days
+of daily traffic, as the PNG `sop push` sends for the TRMNL OG draws them.
+shared.liquid assigns the variables.
+{%- endcomment -%}
+{%- if stats -%}
+<div class="layout layout--col layout--stretch-x gap--small">
+  <span class="title text--bold">{{ site }}</span>
+  <div class="grid grid--cols-3">
+    <div class="flex flex--col flex--left">
+      <span class="label">VIEWS</span>
+      <span class="value value--xlarge value--tnums text--bold">{{ views | number_with_delimiter }}</span>
+    </div>
+    <div class="flex flex--col flex--right">
+      <span class="label">VISITORS</span>
+      <span class="value value--xlarge value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
+    </div>
+    <div class="flex flex--col flex--right">
+      <span class="label">VIEWS / VISITOR</span>
+      <span class="value value--xlarge value--tnums text--bold">
+        {%- if visitors > 0 -%}{{ views | times: 1.0 | divided_by: visitors | round: 1 }}×{%- else -%}—{%- endif -%}
+      </span>
+    </div>
+  </div>
+  <div class="flex flex--row flex--between">
+    <span class="label">LAST {{ visits.data.size }} DAYS · DAILY TRAFFIC</span>
+    <div class="flex flex--row gap--small">
+      <svg width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="#000"/></svg>
+      <span class="label">VIEWS</span>
+      <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 1H10M0 4H10M0 7H10M0 9.5H10" stroke="#000"/></svg>
+      <span class="label">VISITORS</span>
+    </div>
+  </div>
+  <div id="{{ chart_id }}" class="w--full stretch-y"></div>
+  <div class="bg--yellow h--0.5 w--full"></div>
+</div>
+{% render "title_bar", updated: updated, age: age, named: true %}
+{% render "chart", chart_id: chart_id, visits: visits, views_at: views_at, visitors_at: visitors_at, with_visitors: true %}
+{%- else -%}
+{% render "problem", site: site, visits: visits, summary: summary, with_message: true %}
+{% render "title_bar", updated: "", age: 0, named: true %}
+{%- endif -%}

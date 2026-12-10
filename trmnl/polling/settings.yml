@@ -1,0 +1,35 @@
+name: Stats on Paper
+description: Your site's stats on e-paper
+recipe_overview: |-
+  Stats on Paper puts your WordPress.com or Jetpack site's stats on your TRMNL: today's views and visitors, views per visitor, and a chart of the last 30 days of daily traffic. The footer says when TRMNL last fetched the numbers, on your site's clock.
+
+  To set it up, type your site's address, such as example.com. Then choose Connect, and approve on WordPress.com with the same site picked. The connection reads that site's stats and nothing else. You can end it at any time under Connected applications in your WordPress.com account's security settings.
+
+  TRMNL fetches the stats every two hours unless you choose otherwise, and at most once an hour. In a mashup, the half layouts keep the chart of daily views, and the quarter layout shows today's numbers alone.
+strategy: polling
+refresh_interval: 120
+refresh_interval_floor: '60'
+polling_verb: get
+polling_url: |-
+  https://public-api.wordpress.com/rest/v1/sites/{{ site | strip | downcase | remove_first: "https://" | remove_first: "http://" | split: "/" | first }}/stats/visits?unit=day&quantity=30&stat_fields=views,visitors
+  https://public-api.wordpress.com/rest/v1.1/sites/{{ site | strip | downcase | remove_first: "https://" | remove_first: "http://" | split: "/" | first }}/stats/summary?period=day&num=1
+polling_headers: authorization=Bearer {{ oauth_access_token | url_encode }}
+no_screen_padding: 'no'
+dark_mode: 'no'
+oauth_enabled: 'true'
+oauth_pkce_enabled: 'no'
+oauth_authorize_url: https://public-api.wordpress.com/oauth2/authorize
+oauth_token_url: https://public-api.wordpress.com/oauth2/token
+oauth_scopes: stats
+custom_fields:
+- keyname: site
+  field_type: string
+  name: Site address
+  description: Your site's address, such as example.com. Choose the same site when you connect WordPress.com.
+  placeholder: example.com
+- keyname: about
+  field_type: author_bio
+  name: About This Plugin
+  category: analytics
+  description: Stats on Paper is an open-source project by Automattic. Ask a question or report a problem on GitHub.
+  github_url: https://github.com/Automattic/stats-on-paper

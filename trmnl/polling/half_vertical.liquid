@@ -1,0 +1,27 @@
+{%- comment -%}
+Half of a mashup, down the screen: today's numbers above 30 days of daily
+views, since a narrow column has no room to set them side by side.
+shared.liquid assigns the variables.
+{%- endcomment -%}
+{%- if stats -%}
+<div class="layout layout--col layout--stretch-x gap--small">
+  <span class="title title--small text--bold">{{ site }}</span>
+  <div class="grid grid--cols-2">
+    <div class="flex flex--col flex--left">
+      <span class="label">VIEWS</span>
+      <span class="value value--large value--tnums text--bold">{{ views | number_with_delimiter }}</span>
+    </div>
+    <div class="flex flex--col flex--right">
+      <span class="label">VISITORS</span>
+      <span class="value value--large value--tnums text--bold">{{ visitors | number_with_delimiter }}</span>
+    </div>
+  </div>
+  <span class="label">LAST {{ visits.data.size }} DAYS · DAILY VIEWS</span>
+  <div id="{{ chart_id }}" class="w--full stretch-y"></div>
+</div>
+{% render "title_bar", updated: updated, age: age, named: false %}
+{% render "chart", chart_id: chart_id, visits: visits, views_at: views_at, visitors_at: visitors_at, with_visitors: false %}
+{%- else -%}
+{% render "problem", site: site, visits: visits, summary: summary, with_message: true %}
+{% render "title_bar", updated: "", age: 0, named: true %}
+{%- endif -%}

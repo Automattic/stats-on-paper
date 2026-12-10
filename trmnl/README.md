@@ -176,6 +176,13 @@ sends, run `uv run sop render -o out.png` and open `out.png`. It may reuse
 numbers fetched in the last few minutes, while `sop push` always fetches, so
 the figures and the time can be newer on the TRMNL.
 
+## Without a computer: the polling plugin
+
+[`polling/`](polling/README.md) is a TRMNL plugin that asks WordPress.com for
+your stats itself. You connect WordPress.com once in TRMNL, and TRMNL fetches
+the numbers and draws the screen, so no computer has to stay on. It is an
+experiment beside `sop push`; its README says how to set it up.
+
 ## Polling with Liquid templates
 
 The `.liquid` files here are a separate, simpler design that TRMNL draws on
