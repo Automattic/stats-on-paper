@@ -198,15 +198,25 @@ def test_a_large_screen_on_its_side_stacks_bigger_numbers(
         )
 
 
-def test_beside_stacked_numbers_the_chart_takes_the_width(
-    variables: dict[str, Any],
+@pytest.mark.parametrize(
+    "keeps",
+    [
+        # Lying sideways, a large screen stacks the numbers beside the chart.
+        "lg:landscape:grow-0",
+        # Upright, any screen sets the chart below the numbers.
+        "portrait:grow-0",
+    ],
+)
+def test_the_chart_takes_the_room_the_numbers_leave(
+    variables: dict[str, Any], keeps: str
 ) -> None:
-    """Lying sideways, a large screen's half keeps the numbers' column to
-    their width, and the chart's column takes the rest."""
+    """TRMNL's stretched layout shares a half equally between the numbers'
+    column and the chart's, which leaves empty space beside or under the
+    numbers. The numbers' column keeps to their size, and the chart's column
+    takes the rest."""
     parser = _Elements()
     parser.feed(_render(variables, "half_horizontal"))
     parser.close()
-    keeps = "lg:landscape:grow-0"
     values = [ancestors for classes, ancestors in parser.elements if "value" in classes]
     # The chart's box stretches to the height its column leaves it.
     charts = [
