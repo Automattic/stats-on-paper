@@ -1,16 +1,22 @@
 version: 2
+# Routine version bumps for both ecosystems arrive as one pull request on the
+# first of each month, for releases at least a week old. Security updates
+# still open on their own as soon as an advisory is published.
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: monthly
 updates:
-  # Routine version bumps arrive as one weekly pull request; security updates
-  # still open on their own as soon as an advisory is published.
   - package-ecosystem: uv
     directory: /
-    schedule:
-      interval: weekly
-    groups:
-      python:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
+    cooldown:
+      default-days: 7
   # setup-uv has no floating major tag, so its exact pin needs a reminder.
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
+    cooldown:
+      default-days: 7

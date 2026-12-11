@@ -114,6 +114,13 @@ minor version (0.2.0 to 0.3.0); anything else bumps the patch (0.2.0 to
 `sop.__version__`, and the CHANGELOG disagree, and CI's `uv lock --check`
 when `uv.lock` was not updated.
 
+A pull request that changes only CI, the Dependabot config, or the `dev`
+dependency group skips the bump, because nothing a user installs changes.
+Dependabot's monthly pull request often also moves runtime packages in
+`uv.lock`, which `uv sync --locked` installs. If it does, push a commit to
+it that bumps the patch version and names those packages in the CHANGELOG
+before merging.
+
 ## Security and licence
 
 Report security problems as described in [SECURITY.md](SECURITY.md), not in
