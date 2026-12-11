@@ -18,9 +18,15 @@ class ConfigError(ValueError):
     """A configuration value is missing or invalid."""
 
 
+# Stats on Paper's own WordPress.com app. It is a Native app, so WordPress.com
+# asks it for no secret, and it registers only `SHARED_REDIRECT_URI`.
+SHARED_CLIENT_ID = "155360"
+SHARED_REDIRECT_URI = "http://localhost:7670/callback"
+
+
 @dataclass(frozen=True)
 class Config:
-    client_id: str | None
+    client_id: str
     client_secret: str | None
     site: str | None
     redirect_uri: str
@@ -46,10 +52,13 @@ class Config:
         access to the site."""
         return "site" if self.commerce else "stats"
 
+    @property
+    def uses_shared_app(self) -> bool:
+        """Whether `sop login` uses Stats on Paper's app, not the person's own."""
+        return self.client_id == SHARED_CLIENT_ID
+
 
 _ENV_FOR_FIELD = {
-    "client_id": "WPCOM_CLIENT_ID",
-    "client_secret": "WPCOM_CLIENT_SECRET",
     "site": "WPCOM_SITE",
     "source_url": "SOP_SOURCE_URL",
     "serve_token": "SOP_SERVE_TOKEN",
@@ -120,10 +129,10 @@ def load_config() -> Config:
             "example.wordpress.com, without https:// or a slash."
         )
     config = Config(
-        client_id=_optional("WPCOM_CLIENT_ID"),
+        client_id=_optional("WPCOM_CLIENT_ID") or SHARED_CLIENT_ID,
         client_secret=_optional("WPCOM_CLIENT_SECRET"),
         site=site,
-        redirect_uri=_setting("WPCOM_REDIRECT_URI", "http://localhost:7670/callback"),
+        redirect_uri=_setting("WPCOM_REDIRECT_URI", SHARED_REDIRECT_URI),
         token_path=_token_path(site),
         cache_dir=Path(
             _setting("SOP_CACHE_DIR", str(Path.home() / ".cache" / "sop"))
@@ -144,6 +153,31 @@ def load_config() -> Config:
     if source == "url":
         require(config, "source_url")
     return config
+
+
+def app_refusal(config: Config) -> str | None:
+    """Why `sop login` cannot use these app settings, or None. Checked at login,
+    not on load: a push needs only the saved login."""
+
+    if not config.uses_shared_app:
+        return None
+    if config.client_secret:
+        # Sent with the shared app's ID, the secret would go to an app it does
+        # not belong to.
+        return (
+            "WPCOM_CLIENT_SECRET is set, but Stats on Paper's WordPress.com app "
+            "takes no secret. Set WPCOM_CLIENT_ID to your own app's ID to log in "
+            "with it, or clear WPCOM_CLIENT_SECRET. See .env.example."
+        )
+    if config.redirect_uri != SHARED_REDIRECT_URI:
+        # WordPress.com would refuse it on its own page, without saying why.
+        return (
+            "WPCOM_REDIRECT_URI applies only to your own WordPress.com app: "
+            f"Stats on Paper's accepts only {SHARED_REDIRECT_URI}. Clear "
+            "WPCOM_REDIRECT_URI, or set WPCOM_CLIENT_ID to the app that "
+            "registered it. See .env.example."
+        )
+    return None
 
 
 def require(config: Config, *fields: str) -> None:

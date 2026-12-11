@@ -107,7 +107,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     config = load_config()
 
     if args.command == "login":
-        require(config, "client_id", "client_secret", "site")
+        require(config, "site")
         token_path = login(config, manual=args.manual)
         print(f"Token saved to {token_path}")
         return 0

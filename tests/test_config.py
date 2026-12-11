@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from sop.config import ConfigError, load_config, require
+from sop.config import ConfigError, app_refusal, load_config, require
 
 
 def test_blank_settings_mean_the_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -52,3 +52,28 @@ def test_a_bad_or_missing_setting_is_named(monkeypatch: pytest.MonkeyPatch) -> N
         with pytest.raises(ConfigError, match=message):
             load_config()
         monkeypatch.delenv(name)
+
+
+def test_login_uses_the_shared_app_unless_another_is_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Stats on Paper's app is Native: WordPress.com asks it for no secret, so
+    only its ID is in the repository. A secret set with it would go to an app
+    it does not belong to; loading still works, as a push needs no app."""
+    for name in ("WPCOM_CLIENT_ID", "WPCOM_CLIENT_SECRET", "WPCOM_REDIRECT_URI"):
+        monkeypatch.setenv(name, "")
+    shared = load_config()
+    assert (shared.client_id, shared.client_secret) == ("155360", None)
+    assert app_refusal(shared) is None
+
+    monkeypatch.setenv("WPCOM_CLIENT_SECRET", "s3cret-value")
+    refusal = app_refusal(load_config())
+    assert refusal is not None and "WPCOM_CLIENT_ID" in refusal
+    assert "s3cret-value" not in refusal
+
+    monkeypatch.setenv("WPCOM_CLIENT_ID", "100001")
+    monkeypatch.setenv("WPCOM_REDIRECT_URI", "http://localhost/callback")
+    own = load_config()
+    assert not own.uses_shared_app and app_refusal(own) is None
+    monkeypatch.setenv("WPCOM_CLIENT_SECRET", "")
+    assert load_config().client_secret is None, "a Native app needs no secret"
