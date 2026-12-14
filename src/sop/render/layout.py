@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from PIL import Image, ImageDraw, ImageFont
 
-from sop.models import Commerce, DayPoint, StatsSnapshot
+from sop.models import Commerce, StatsSnapshot
 from sop.render.assets import load_font, logo_image
 from sop.render.chart import (
     bar_sparkline,
@@ -20,13 +20,10 @@ from sop.render.format import (
     AGED_AFTER_SECONDS,
     CURRENCY_SYMBOLS,
     compact_count,
-    day_label,
-    provider,
     safe_percent,
     safe_ratio,
     site_domain,
     source_label,
-    total_amount,
     trend_period_label,
     updated_label,
     whole_units,
@@ -55,16 +52,14 @@ class _Money:
 _Figure = int | _Money | str
 
 
-def _amount(label: str, amount: float | None, currency: str) -> tuple[str, _Figure]:
-    """A label over an amount in whole units, after its currency's symbol, or
-    over "—" for no amount. A currency without a symbol is named in the label,
-    SALES · CHF over 546, so its code costs the figure none of its size."""
+def _amount(label: str, amount: float, currency: str) -> tuple[str, _Figure]:
+    """A label over an amount in whole units, after its currency's symbol. A
+    currency without a symbol is named in the label, SALES · CHF over 546, so
+    its code costs the figure none of its size."""
 
     symbol = CURRENCY_SYMBOLS.get(currency)
     if symbol is None:
         label = f"{label} · {currency}"
-    if amount is None:
-        return label, "—"
     return label, _Money(units=whole_units(amount), prefix=symbol or "")
 
 
@@ -347,11 +342,6 @@ def _draw_large(
         scale=scale,
     )
 
-    if height >= 900:
-        _draw_detail_rail(
-            draw, _rail_details(snapshot, drawn), colors, margin, right, height, scale
-        )
-
 
 def _draw_commerce_large(
     draw: ImageDraw.ImageDraw,
@@ -409,24 +399,6 @@ def _draw_commerce_large(
         scale=scale,
     )
 
-    if height >= 900:
-        average = commerce.sales / commerce.orders if commerce.orders else None
-        period = total_amount(row.sales for row in drawn) if drawn else None
-        _draw_detail_rail(
-            draw,
-            [
-                ("VISITORS", visitors),
-                ("VIEWS", snapshot.today.views),
-                _amount("AVG ORDER", average, currency),
-                _amount("PERIOD SALES", period, currency),
-            ],
-            colors,
-            margin,
-            right,
-            height,
-            scale,
-        )
-
 
 def _draw_headlines(
     draw: ImageDraw.ImageDraw,
@@ -477,12 +449,11 @@ def _chart_rows(height: int, scale: float) -> tuple[int, int, int]:
     """The chart title's row, the chart's top, and its bottom.
 
     The rows above the chart are spaced in the units of their type, so a panel
-    taller for its width gives the extra height to the chart. The 1872x1404
-    panel keeps its lower part for the detail rail.
+    taller for its width gives the extra height to the chart.
     """
 
     title_y = round(187 * scale)
-    bottom = round(height * (0.66 if height >= 900 else 0.79))
+    bottom = round(height * 0.79)
     return title_y, title_y + round(39 * scale), bottom
 
 
@@ -547,74 +518,6 @@ def _fit_figure(
     if text_width(draw, exact, font) <= max_width:
         return exact, font
     return fitted(prefix + compact_count(units))
-
-
-def _rail_details(
-    snapshot: StatsSnapshot, drawn: list[DayPoint]
-) -> list[tuple[str, _Figure]]:
-    """The detail rail's figures. A high, an average, or a day count covers
-    only the days the chart drew, and with none drawn a high or an average is
-    "—", not a zero that would read as measured."""
-
-    views = [point.views for point in drawn]
-    high = max(views) if views else "—"
-    yesterday = (
-        f"VIEWS {day_label(snapshot.date - timedelta(days=1)).upper()}",
-        snapshot.yesterday.views,
-    )
-    if provider(snapshot.source) == "jetpack":
-        fourth = (
-            ("ORDERS", snapshot.commerce.orders)
-            if snapshot.commerce
-            else ("PERIOD HIGH", high)
-        )
-        return [
-            yesterday,
-            ("LIKES", snapshot.today.likes),
-            ("COMMENTS", snapshot.today.comments),
-            fourth,
-        ]
-    return [
-        yesterday,
-        ("PERIOD HIGH", high),
-        ("DAILY AVERAGE", round(sum(views) / len(views)) if views else "—"),
-        ("DAYS SHOWN", len(drawn)),
-    ]
-
-
-def _draw_detail_rail(
-    draw: ImageDraw.ImageDraw,
-    details: Sequence[tuple[str, _Figure]],
-    colors: LayoutColors,
-    left: int,
-    right: int,
-    height: int,
-    scale: float,
-) -> None:
-    rail_y = round(height * 0.76)
-    label_font = load_font("regular", max(18, round(15 * scale)))
-    value_size = max(34, round(38 * scale))
-    column = (right - left) / len(details)
-    gap = round(16 * scale)
-    rule_y = rail_y - round(16 * scale)
-    draw.line(
-        (left, rule_y, right, rule_y),
-        fill=colors.divider,
-        width=max(1, round(scale)),
-    )
-    for index, (label, value) in enumerate(details):
-        x = round(left + index * column)
-        draw.text((x, rail_y), label, fill=colors.muted, font=label_font)
-        text, value_font = _fit_figure(
-            draw,
-            value,
-            start_size=value_size,
-            min_size=max(18, round(value_size * 0.55)),
-            max_width=round(column) - gap,
-        )
-        draw.text(
-            (x, rail_y + round(30 * scale)), text, fill=colors.ink, font=value_font
-        )
 
 
 VIEWS: dict[str, tuple[_Body, _Body]] = {

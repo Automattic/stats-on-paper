@@ -99,8 +99,7 @@ schedule, run `uv run sop schedule --remove`.
 ## What the screen shows
 
 Today's views, visitors, and views per visitor over a chart of the last 30
-days. The TRMNL X adds yesterday's views, today's likes and comments, and
-the busiest day in the chart. The footer, such as
+days, on a TRMNL OG and a TRMNL X alike. The footer, such as
 `Updated 14:59 UTC+1 · 20 Nov`, says when `sop` fetched those numbers, on
 your site's clock, the time zone in its WordPress settings. While your
 computer is off or asleep, TRMNL keeps the last picture, and that time tells

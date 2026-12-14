@@ -6,6 +6,21 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+
+### Changed
+
+- The 1872×1404 screens, `trmnl-x` and `waveshare-10in3`, show the same
+  figures as the 800×480 ones over a taller chart. The row under the chart
+  is gone: its second views figure, for yesterday, sat beside today's, and
+  its period high and period sales did not say what they measured.
+
+### Fixed
+
+- A site on a mapped domain, set in `WPCOM_SITE` by that domain, is named by
+  it on the frame again, not by its internal `*.wordpress.com` address. It
+  shows from the next fetch.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
@@ -104,6 +119,7 @@ First public release.
 
 The Inky and Waveshare adapters had not been run against physical panels.
 
-[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Automattic/stats-on-paper/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Automattic/stats-on-paper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Automattic/stats-on-paper/releases/tag/v0.1.0

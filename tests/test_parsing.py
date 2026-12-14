@@ -128,6 +128,34 @@ def test_each_endpoint_parser(fixture_dir: Path) -> None:
         {"blog_id": "9", "blog_url": "http://internal.wordpress.com"},
         configured_site="pretty.example.com",
     ) == SiteRef(id=9, name="pretty.example.com", url="https://pretty.example.com")
+    # `sop login` records a mapped domain it verified; the frame still names
+    # the domain, not the internal address.
+    assert site_from_token(
+        {
+            "blog_id": "9",
+            "blog_url": "http://internal.wordpress.com",
+            "verified_site": "pretty.example.com",
+        },
+        configured_site="pretty.example.com",
+    ) == SiteRef(id=9, name="pretty.example.com", url="https://pretty.example.com")
+    # Configured by its ID, the site has no other address than blog_url, also
+    # when `sop login` verified the ID because the token named no blog_id.
+    assert site_from_token(
+        {"blog_id": "9", "blog_url": "https://pretty.example.com"},
+        configured_site="9",
+    ) == SiteRef(id=9, name="9", url="https://pretty.example.com")
+    assert site_from_token(
+        {"blog_url": "https://pretty.example.com", "verified_site": "9"},
+        configured_site="9",
+    ) == SiteRef(id=None, name="9", url="https://pretty.example.com")
+    # Hosts that agree keep the token's own URL, whatever the case or padding.
+    assert (
+        site_from_token(
+            {"blog_id": "9", "blog_url": "http://Example.com/"},
+            configured_site=" Example.COM ",
+        ).url
+        == "http://Example.com/"
+    )
 
 
 def test_a_fetch_covers_the_day_wordpress_com_names(store: Config) -> None:
