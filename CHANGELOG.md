@@ -11,14 +11,15 @@ All notable changes to this project are recorded here. The format follows
 ### Changed
 
 - The 1872×1404 screens, `trmnl-x` and `waveshare-10in3`, show the same
-  figures as the smaller ones over a taller chart. The row under the chart
+  figures as the 800×480 ones over a taller chart. The row under the chart
   is gone: its second views figure, for yesterday, sat beside today's, and
   its period high and period sales did not say what they measured.
 
 ### Fixed
 
-- A site on a mapped domain is named by that domain on the frame again, not
-  by its internal `*.wordpress.com` address.
+- A site on a mapped domain, set in `WPCOM_SITE` by that domain, is named by
+  it on the frame again, not by its internal `*.wordpress.com` address. It
+  shows from the next fetch.
 
 ## [0.2.0] - 2026-12-10
 

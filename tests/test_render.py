@@ -153,17 +153,25 @@ def test_only_a_known_provider_gets_its_brand(snapshot: StatsSnapshot) -> None:
 
 @pytest.mark.parametrize("view", sorted(VIEWS))
 def test_a_trmnl_x_shows_what_an_og_shows(
-    view: str, snapshot: StatsSnapshot, drawn: dict[str, tuple[float, float]]
+    view: str, snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A larger screen draws the same figures, only larger, so no second
-    views figure or period figure sits beside today's."""
-    texts = {}
-    for name in ("trmnl", "trmnl-x"):
-        drawn.clear()
-        render(snapshot, PROFILES[name], view=view)
-        texts[name] = set(drawn)
+    """A larger screen draws the same figures, each as often, only larger, so
+    no second views figure or period figure sits beside today's."""
+    texts: list[str] = []
+    real_text = ImageDraw.ImageDraw.text
 
-    assert texts["trmnl-x"] == texts["trmnl"]
+    def recording(self: ImageDraw.ImageDraw, xy: object, text: str, *a, **k) -> None:
+        texts.append(text)
+        real_text(self, xy, text, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
+    drawn = {}
+    for name in ("trmnl", "trmnl-x"):
+        texts.clear()
+        render(snapshot, PROFILES[name], view=view)
+        drawn[name] = Counter(texts)
+
+    assert drawn["trmnl-x"] == drawn["trmnl"]
 
 
 def test_a_single_count_is_visible_on_every_panel(snapshot: StatsSnapshot) -> None:

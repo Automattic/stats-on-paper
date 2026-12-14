@@ -52,16 +52,14 @@ class _Money:
 _Figure = int | _Money | str
 
 
-def _amount(label: str, amount: float | None, currency: str) -> tuple[str, _Figure]:
-    """A label over an amount in whole units, after its currency's symbol, or
-    over "—" for no amount. A currency without a symbol is named in the label,
-    SALES · CHF over 546, so its code costs the figure none of its size."""
+def _amount(label: str, amount: float, currency: str) -> tuple[str, _Figure]:
+    """A label over an amount in whole units, after its currency's symbol. A
+    currency without a symbol is named in the label, SALES · CHF over 546, so
+    its code costs the figure none of its size."""
 
     symbol = CURRENCY_SYMBOLS.get(currency)
     if symbol is None:
         label = f"{label} · {currency}"
-    if amount is None:
-        return label, "—"
     return label, _Money(units=whole_units(amount), prefix=symbol or "")
 
 

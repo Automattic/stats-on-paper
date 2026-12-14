@@ -208,7 +208,8 @@ def _stays_private(parsed: ParseResult) -> bool:
 
 
 def site_from_token(payload: Mapping[str, Any], *, configured_site: str) -> SiteRef:
-    """The site as the token response names it.
+    """The site as configured, with its ID from the token; a site configured
+    by its ID takes the token's address.
 
     `GET /sites/{site}` needs the `sites` scope, which a stats login lacks.
     """
@@ -224,7 +225,7 @@ def site_from_token(payload: Mapping[str, Any], *, configured_site: str) -> Site
         and url
         and (
             (urlparse(url).hostname or "").lower() == expected
-            or (expected.isdigit() and blog_id == expected)
+            or (expected.isdigit() and token_matches_site(payload, configured_site))
         )
     ):
         url = f"https://{expected}"
