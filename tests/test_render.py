@@ -23,7 +23,7 @@ from sop.render.chart import (
     sales_bar_chart,
 )
 from sop.render.format import compact_count, source_label, updated_label
-from sop.render.layout import VIEWS, UnsupportedView, _fit_figure, _Money, _rail_details
+from sop.render.layout import VIEWS, UnsupportedView, _fit_figure, _Money
 from sop.render.output import pixel_values
 from sop.render.palette import PROFILES, layout_colors
 from sop.render.text import text_width
@@ -139,19 +139,31 @@ def test_unusual_snapshots_render_in_the_panels_own_inks(
 
 def test_only_a_known_provider_gets_its_brand(snapshot: StatsSnapshot) -> None:
     """An unknown source gets neutral ink, not Jetpack's green, and every
-    spelling of a provider is branded, inked, and railed alike."""
+    spelling of a provider is branded and inked alike."""
     spectra = PROFILES["impression-7in3"]
     unknown = render(replace(snapshot, source="custom-source"), spectra)
     inks = Counter(pixel_values(unknown.convert("RGB")))
     assert inks[(48, 135, 74)] == 0
     assert inks[(35, 82, 170)] > 0
 
-    rail = [label for label, _ in _rail_details(snapshot, snapshot.series)]
     for spelling in ("Jetpack", "wordpress.com"):
-        same = replace(snapshot, source=spelling)
         assert source_label(spelling) == "Jetpack Stats"
         assert layout_colors(spectra, spelling) == layout_colors(spectra, "wpcom")
-        assert [label for label, _ in _rail_details(same, same.series)] == rail
+
+
+@pytest.mark.parametrize("view", sorted(VIEWS))
+def test_a_trmnl_x_shows_what_an_og_shows(
+    view: str, snapshot: StatsSnapshot, drawn: dict[str, tuple[float, float]]
+) -> None:
+    """A larger screen draws the same figures, only larger, so no second
+    views figure or period figure sits beside today's."""
+    texts = {}
+    for name in ("trmnl", "trmnl-x"):
+        drawn.clear()
+        render(snapshot, PROFILES[name], view=view)
+        texts[name] = set(drawn)
+
+    assert texts["trmnl-x"] == texts["trmnl"]
 
 
 def test_a_single_count_is_visible_on_every_panel(snapshot: StatsSnapshot) -> None:
@@ -194,7 +206,7 @@ def test_a_delayed_refresh_turns_only_the_footer_red(snapshot: StatsSnapshot) ->
 def test_a_windowed_render_matches_the_window_rendered_alone(
     view: str, snapshot: StatsSnapshot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Caption, chart, and rail describe the days drawn and nothing else."""
+    """Caption and chart describe the days drawn and nothing else."""
     import sop.render.chart as chart_module
 
     windows: list[int] = []
@@ -218,10 +230,7 @@ def test_a_windowed_render_matches_the_window_rendered_alone(
 
     def snapshot_of(count: int) -> StatsSnapshot:
         store = Commerce(orders[-1].orders, orders[-1].sales, "USD", orders[-count:])
-        # Unbranded, so the rail shows the period's high, average, and days.
-        return replace(
-            snapshot, series=series[-count:], commerce=store, source="custom"
-        )
+        return replace(snapshot, series=series[-count:], commerce=store)
 
     shown: list[int] = []
     for profile in ("trmnl", "waveshare-10in3"):
@@ -291,26 +300,6 @@ def test_dense_daily_sales_keep_a_gap_between_days() -> None:
     bars = sum(1 for x in range(1, 800) if inked[x] and not inked[x - 1])
     assert len(shown) > 300
     assert bars >= len(shown)
-
-
-def test_rail_figures_never_run_into_each_other(snapshot: StatsSnapshot) -> None:
-    crowded = replace(
-        snapshot,
-        yesterday=replace(snapshot.yesterday, views=1_842_357),
-        today=replace(snapshot.today, views=2_104_998, visitors=1_402_311),
-    )
-    image = render(crowded, PROFILES["waveshare-10in3"]).convert("RGB")
-    scale = min(1872 / 800, 1404 / 480)
-    margin = round(32 * scale)
-    column = (1872 - 2 * margin) / 4
-    rail_top = round(1404 * 0.76) + round(30 * scale)
-    figure = round(38 * scale)
-
-    # Each column's last pixels stay blank, or its figure ran into the next.
-    for index in range(4):
-        edge = round(margin + (index + 1) * column) - 1
-        gutter = image.crop((edge - 3, rail_top, edge + 1, rail_top + figure))
-        assert set(pixel_values(gutter)) == {(255, 255, 255)}, index
 
 
 def test_the_footer_dates_the_fetch_on_the_sites_clock(
@@ -400,51 +389,13 @@ def test_the_store_view_writes_amounts_in_the_stores_currency(
     render(few, PROFILES["trmnl"], view="commerce")
     assert "100.0%" in drawn
 
-    # Ten days of 0.15 make 1.50, which rounds up, though float addition
-    # gives 1.4999999999999998.
-    days = [
-        DayOrders(date(2026, 7, 18) + timedelta(days=offset), 1, 0.15)
-        for offset in range(10)
-    ]
-    cents = replace(snapshot, commerce=Commerce(1, 0.15, "USD", days))
-    drawn.clear()
-    render(cents, PROFILES["trmnl-x"], view="commerce")
-    assert {"PERIOD SALES", "$2"} <= set(drawn), drawn
-
 
 def test_a_figure_without_a_value_is_a_dash_not_a_zero(
     snapshot: StatsSnapshot, drawn: dict[str, tuple[float, float]]
 ) -> None:
     """A zero would read as measured."""
-    assert snapshot.commerce is not None
-    empty = replace(snapshot, series=[], commerce=None, source="custom")
-    assert dict(_rail_details(empty, [])) == {
-        "VIEWS 26 JUL": 1630,
-        "PERIOD HIGH": "—",
-        "DAILY AVERAGE": "—",
-        "DAYS SHOWN": 0,
-    }
-    jetpack = replace(empty, source="wpcom")
-    assert dict(_rail_details(jetpack, []))["PERIOD HIGH"] == "—"
-
     unvisited = replace(snapshot, today=replace(snapshot.today, visitors=0))
-    no_orders = replace(
-        snapshot,
-        commerce=replace(
-            snapshot.commerce,
-            orders=0,
-            sales=0.0,
-            series=[
-                *snapshot.commerce.series[:-1],
-                replace(snapshot.commerce.series[-1], orders=0, sales=0.0),
-            ],
-        ),
-    )
-    for case, panel, view in (
-        (empty, "trmnl-x", "stats"),
-        (unvisited, "trmnl", "commerce"),
-        (no_orders, "trmnl-x", "commerce"),
-    ):
+    for view in sorted(VIEWS):
         drawn.clear()
-        render(case, PROFILES[panel], view=view)
-        assert "—" in drawn, (panel, view)
+        render(unvisited, PROFILES["trmnl"], view=view)
+        assert "—" in drawn, view

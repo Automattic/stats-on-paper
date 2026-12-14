@@ -188,10 +188,10 @@ the fetch time and date even when it says "Refresh delayed": a relative
 
 Panels 160 pixels tall or less get the compact layout: one hero number, a
 sparkline, one secondary number. Larger panels get three headline numbers
-over a bar chart, and the 1872×1404 panels add a detail rail, whose figures
-cover only the days the chart drew. The rows above a large chart are spaced
-in the units of their type, so a panel taller for its width gives the extra
-height to the chart.
+over a bar chart, the same figures on every panel size, so a larger panel
+never adds a second views figure beside today's. The rows above a large
+chart are spaced in the units of their type, so a panel taller for its width
+gives the extra height to the chart.
 
 The store view leads, as WooCommerce's own apps do, with today's sales,
 orders, and conversion. Conversion is orders over visitors, stopped at 100%,
