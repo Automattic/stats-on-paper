@@ -128,6 +128,21 @@ def test_each_endpoint_parser(fixture_dir: Path) -> None:
         {"blog_id": "9", "blog_url": "http://internal.wordpress.com"},
         configured_site="pretty.example.com",
     ) == SiteRef(id=9, name="pretty.example.com", url="https://pretty.example.com")
+    # `sop login` records a mapped domain it verified; the frame still names
+    # the domain, not the internal address.
+    assert site_from_token(
+        {
+            "blog_id": "9",
+            "blog_url": "http://internal.wordpress.com",
+            "verified_site": "pretty.example.com",
+        },
+        configured_site="pretty.example.com",
+    ) == SiteRef(id=9, name="pretty.example.com", url="https://pretty.example.com")
+    # Configured by its ID, the site has no other address than blog_url.
+    assert site_from_token(
+        {"blog_id": "9", "blog_url": "https://pretty.example.com"},
+        configured_site="9",
+    ) == SiteRef(id=9, name="9", url="https://pretty.example.com")
 
 
 def test_a_fetch_covers_the_day_wordpress_com_names(store: Config) -> None:
