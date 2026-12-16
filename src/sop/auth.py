@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import secrets
+import select
+import socket
 import time
 import webbrowser
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -15,7 +18,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 import requests
 
 from sop.client import error_code, short_code
-from sop.config import Config
+from sop.config import Config, ConfigError, app_refusal
 from sop.files import write_private_json
 
 AUTHORIZE_URL = "https://public-api.wordpress.com/oauth2/authorize"
@@ -113,8 +116,6 @@ def build_authorize_url(config: Config, *, redirect_uri: str, state: str) -> str
     refuses a stats token.
     """
 
-    if not config.client_id:
-        raise AuthError("OAuth login requires WPCOM_CLIENT_ID.")
     query: dict[str, str] = {
         "client_id": config.client_id,
         "redirect_uri": redirect_uri,
@@ -151,20 +152,18 @@ def can_read_stats(payload: Mapping[str, Any], site: str) -> bool:
 def exchange_code(config: Config, *, code: str, redirect_uri: str) -> dict[str, Any]:
     """Exchange an authorization code for a token."""
 
-    if not config.client_id or not config.client_secret:
-        raise AuthError("OAuth login requires WPCOM_CLIENT_ID and WPCOM_CLIENT_SECRET.")
+    data = {
+        "client_id": config.client_id,
+        "code": code,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri,
+    }
+    # A Web app needs its secret. A Native app, such as the shared one, has
+    # none: WordPress.com asks it for no secret.
+    if config.client_secret:
+        data["client_secret"] = config.client_secret
     try:
-        response = requests.post(
-            TOKEN_URL,
-            data={
-                "client_id": config.client_id,
-                "client_secret": config.client_secret,
-                "code": code,
-                "grant_type": "authorization_code",
-                "redirect_uri": redirect_uri,
-            },
-            timeout=30,
-        )
+        response = requests.post(TOKEN_URL, data=data, timeout=30)
         response.raise_for_status()
     except requests.RequestException as error:
         # Only WordPress.com's error code is shown: the body is free text, and
@@ -182,19 +181,25 @@ def exchange_code(config: Config, *, code: str, redirect_uri: str) -> dict[str, 
     return payload
 
 
-def _wait_for_callback(server: _CallbackServer) -> str:
+def _wait_for_callback(servers: Sequence[_CallbackServer]) -> str:
     """Serve requests until WordPress.com's redirect arrives or time runs out."""
 
     deadline = time.monotonic() + CALLBACK_WAIT_SECONDS
-    while server.redirect_url is None:
+    while True:
+        for server in servers:
+            if server.redirect_url is not None:
+                return server.redirect_url
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise AuthError(
                 "Timed out waiting for approval in the browser. Run `sop login` again."
             )
-        server.timeout = remaining
-        server.handle_request()
-    return server.redirect_url
+        ready, _, _ = select.select(servers, [], [], remaining)
+        for server in ready:
+            server.timeout = remaining
+            server.handle_request()
+            if server.redirect_url is not None:
+                break
 
 
 def _code_from_redirect(redirect_url: str, expected_state: str) -> str:
@@ -240,10 +245,37 @@ def _callback_address(redirect_uri: str) -> tuple[str, int, str]:
 class _CallbackServer(HTTPServer):
     redirect_url: str | None = None
     callback_path = "/callback"
+    expected_state = ""
+
+
+class _IPv6CallbackServer(_CallbackServer):
+    address_family = socket.AF_INET6
+
+
+def _callback_servers(host: str, port: int) -> list[_CallbackServer]:
+    """Listen at every address the browser may bring WordPress.com's answer to.
+
+    With no secret and no PKCE, whoever receives the answer can trade its code
+    for a token, so no other program may hold either. Browsers try ::1 before
+    127.0.0.1; a computer without IPv6 has no ::1 for anyone to take.
+    """
+
+    servers = [_CallbackServer((host, port), _CallbackHandler)]
+    if host == "localhost":
+        try:
+            servers.append(_IPv6CallbackServer(("::1", port), _CallbackHandler))
+        except OSError as error:
+            if error.errno not in {errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT}:
+                servers[0].server_close()
+                raise
+    return servers
 
 
 class _CallbackHandler(BaseHTTPRequestHandler):
     server: _CallbackServer
+    # Requests are served one at a time: a connection that sends nothing must
+    # not hold up the real answer.
+    timeout = 2
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -254,6 +286,11 @@ class _CallbackHandler(BaseHTTPRequestHandler):
             # A browser also asks for things like its tab icon; only
             # WordPress.com's answer ends the wait.
             self._reply(404, b"Not found.\n")
+            return
+        if query.get("state") != [self.server.expected_state]:
+            # Any page can open this address. Ending the wait would free the
+            # port for another program to take the real answer.
+            self._reply(400, b"This is not the login sop is waiting for.\n")
             return
         host = self.headers.get("Host", "localhost")
         self.server.redirect_url = f"http://{host}{self.path}"
@@ -285,6 +322,8 @@ def _site_choice(config: Config) -> str:
 def login(config: Config, *, manual: bool) -> Path:
     """Run OAuth login and return the token path."""
 
+    if refusal := app_refusal(config):
+        raise ConfigError(refusal)
     state = secrets.token_urlsafe(24)
 
     if manual:
@@ -302,30 +341,39 @@ def login(config: Config, *, manual: bool) -> Path:
         host, port, path = _callback_address(config.redirect_uri)
         redirect_uri = config.redirect_uri
         try:
-            server = _CallbackServer((host, port), _CallbackHandler)
+            servers = _callback_servers(host, port)
         except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise AuthError(
+                    f"Could not listen on port {port} for WordPress.com ({error})."
+                ) from error
             raise AuthError(
-                f"Could not listen on port {port} for WordPress.com ({error}). "
-                "Close whatever is using it, or run `sop login --manual`."
+                f"Another program is using port {port}, where `sop login` waits "
+                f"for WordPress.com ({error}). Close it and run `sop login` again. "
+                "Don't switch to `sop login --manual` on this computer: the "
+                "browser would still bring your login to that program."
             ) from error
-        server.callback_path = path
-        authorize_url = build_authorize_url(
-            config, redirect_uri=redirect_uri, state=state
-        )
-        print("Opening WordPress.com in your browser. Approve access there.")
-        if choice := _site_choice(config):
-            print(choice)
-        # Flushed, so whoever reads this through a pipe, such as an agent
-        # running it in the background, sees the address before the wait.
-        print(
-            f"If no browser opens, visit this address:\n\n{authorize_url}\n",
-            flush=True,
-        )
-        webbrowser.open(authorize_url)
         try:
-            redirect_url = _wait_for_callback(server)
+            for server in servers:
+                server.callback_path = path
+                server.expected_state = state
+            authorize_url = build_authorize_url(
+                config, redirect_uri=redirect_uri, state=state
+            )
+            print("Opening WordPress.com in your browser. Approve access there.")
+            if choice := _site_choice(config):
+                print(choice)
+            # Flushed, so whoever reads this through a pipe, such as an agent
+            # running it in the background, sees the address before the wait.
+            print(
+                f"If no browser opens, visit this address:\n\n{authorize_url}\n",
+                flush=True,
+            )
+            webbrowser.open(authorize_url)
+            redirect_url = _wait_for_callback(servers)
         finally:
-            server.server_close()
+            for server in servers:
+                server.server_close()
 
     code = _code_from_redirect(redirect_url, state)
     payload = exchange_code(config, code=code, redirect_uri=redirect_uri)
