@@ -12,9 +12,10 @@ the screen instead of `sop`'s renderer.
 ## What you need
 
 - **TRMNL's Developer edition**, which private plugins need.
-- **A WordPress.com app.** The one `sop login` uses works: its page under
-  https://developer.wordpress.com/apps shows its Client ID and Client Secret.
-  To make one, follow step 3 of [`AGENTS.md`](../../AGENTS.md).
+- **A WordPress.com app of your own**, of Type Web, since TRMNL keeps its
+  secret. Create one at https://developer.wordpress.com/apps/new with the
+  redirect URL from step 1 below; its page shows the Client ID and Client
+  Secret.
 
 ## Set it up
 
