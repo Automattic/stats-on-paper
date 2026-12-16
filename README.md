@@ -70,12 +70,25 @@ Stats on Paper's own WordPress.com app, so there is no app to create.
 
    Your browser opens on WordPress.com. Choose your site in its site list,
    which may start on another of your sites (⌘F or Ctrl+F finds it in the
-   open list), and approve. If the browser cannot reach this computer, for
-   example over SSH, run `uv run sop login --manual`: it prints a URL to open
-   anywhere and asks for the address the browser ends up on, which will not
-   load. That address holds a one-time login code, so paste it only into
-   that `sop`. If the page does load, another program on that computer
-   received the login: close it and log in again.
+   open list), and approve.
+
+   Over SSH, for example on a Raspberry Pi, WordPress.com sends its answer
+   to port 7670 on the computer whose browser you use. From that computer,
+   open an SSH session that forwards the port, with the `<user>@<pi>` you
+   usually connect with, and run `uv run sop login` in it, then open the
+   address it prints:
+
+   ```console
+   ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:7670:localhost:7670 -L '[::1]:7670:localhost:7670' <user>@<pi>
+   ```
+
+   If ssh says it cannot listen on port 7670, another program on your
+   computer holds it: close it and try again. If you can't forward a port,
+   `uv run sop login --manual` prints a URL to open anywhere and asks for the
+   address the browser ends up on, which will not load. That address holds a
+   one-time login code, so paste it only into that `sop`. If the page does
+   load, another program on that computer received the login: close it and
+   log in again.
 
 The command prints `Token saved to` and the token's path,
 `~/.config/sop/token-<your site>.json` by default. For the traffic screen,

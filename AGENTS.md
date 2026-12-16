@@ -118,10 +118,23 @@ Until `All set` it exits with status 1; that is expected, not a failure.
      as an earlier `sop login` still waiting, then run `uv run sop login`
      again. Not `--manual`: the browser would still bring the login to that
      program.
-   - The browser cannot reach this computer (for example over SSH): the
-     person runs `uv run sop login --manual` themselves and pastes the
-     address it asks for into that terminal, never into chat: it holds a
-     one-time login code.
+   - The browser cannot reach this computer (for example over SSH):
+     WordPress.com sends its answer to port 7670 on the computer whose
+     browser the person uses. Ask them to forward it from there, in a
+     terminal they keep open until the login ends; it shows nothing while it
+     runs:
+
+     ```console
+     ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:7670:localhost:7670 -L '[::1]:7670:localhost:7670' <user>@<host>
+     ```
+
+     Then run `uv run sop login` here as usual; they open the address it
+     prints. If ssh cannot listen on port 7670, another program on their
+     computer holds it: they close it and try again. If ssh cannot assign
+     `[::1]`, their computer has no IPv6, so nothing can listen there: they
+     leave out that `-L`. Only if they can't forward a port, they run
+     `uv run sop login --manual` themselves and paste the address it asks
+     for into that terminal, never into chat: it holds a one-time login code.
 
 4. **TRMNL plugin (the person).** In TRMNL they go to Plugins, search for
    **Webhook Image**, and open it. On the **Add Webhook Image** page they give
