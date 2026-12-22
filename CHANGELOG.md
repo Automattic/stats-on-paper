@@ -29,6 +29,13 @@ setting, or the snapshot's schema bumps the major version.
   longer ends with `All set`. It clears once a push works, or once
   `SOP_TRMNL_WEBHOOK_URL` changes.
 
+### Fixed
+
+- After the login is revoked on WordPress.com, `sop push` and `sop display`
+  fail and say to run `sop login` again. They kept sending the last numbers,
+  marked `Refresh delayed`, because WordPress.com answers a revoked token
+  with a 400, not a 401.
+
 ### Security
 
 - While `sop login` waits, it listens on both of localhost's addresses,

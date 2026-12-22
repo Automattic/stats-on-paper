@@ -38,7 +38,7 @@ same whether it came from the API, the cache, or another server.
 | Path | Responsibility | Invariant |
 | --- | --- | --- |
 | `src/sop/models.py` | Frozen snapshot dataclasses; schema-2 serialisation and parsing | Counts and sales are never negative, a day appears once per series, and `commerce.orders` and `commerce.sales` equal the last day of `commerce.series`. |
-| `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401, 403, and WooCommerce's answers for a site without store data fail at once. Timeouts, connection errors, and other 5xx are tried three times. |
+| `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401, 403, a revoked token's 400 (`invalid_token`), and WooCommerce's answers for a site without store data fail at once. Timeouts, connection errors, and other 5xx are tried three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error, or an answer that holds until a setting changes, never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, the store screen's apart from the traffic screen's, so no setup answers with another's numbers. It holds the snapshot, not a rendered frame. |
 | `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site. The store screen's login asks for full access to the site, the traffic screen's for its stats alone. A token is saved only if it can read the configured site, with only allow-listed fields, in a `0600` file; a folder it creates is `0700`, and an existing one keeps its permissions. It logs in with Stats on Paper's Native app, `SHARED_CLIENT_ID`, unless `WPCOM_CLIENT_ID` names another, and sends a secret only when one is set. With no secret and no PKCE the code alone buys a token, so `sop login` listens on both 127.0.0.1 and ::1, and only an answer with its own `state` ends the wait. |
@@ -136,9 +136,10 @@ second about every other time. `render` and the HTTP routes use
 
 When a fetch fails and a cached snapshot exists, it is returned with its
 timestamp untouched, so the panel shows an honest age, and the reason is
-logged. A 401 or 403 always surfaces instead, because someone has to know the
-token is dead. A cache file the current build cannot parse is treated as
-absent. A snapshot that cannot be written fails the command.
+logged. A 401, a 403, or a revoked token's 400 always surfaces instead,
+because someone has to know the token is dead. A cache file the current build
+cannot parse is treated as absent. A snapshot that cannot be written fails the
+command.
 
 Nothing in the code runs on a timer. `sop schedule` asks launchd or cron to
 run `sop push`; for `display`, a cron job or systemd timer supplies the
@@ -237,7 +238,7 @@ repository yet, so treat `sop display` as experimental.
 - Never rewrite `fetched_at` when serving cached data after a failure.
 - Never work out the site's day on this side, and never draw it as TODAY:
   WordPress.com names it, and `utc_offset` puts the footer on its clock.
-- Never hide a 401 or 403 behind the cache.
+- Never hide a 401, a 403, or a revoked token's 400 behind the cache.
 - Never let the renderer read configuration, the network, or hardware.
 - Never make importing `sop` require GPIO or a vendor driver.
 - Never clear an e-ink panel as part of error handling.

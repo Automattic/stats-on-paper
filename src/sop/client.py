@@ -123,12 +123,13 @@ class StatsClient:
                 ) from error
 
             status = response.status_code
-            if status in {401, 403}:
+            code = error_code(response) if status >= 400 else None
+            # A revoked token is answered with a 400, not a 401.
+            if status in {401, 403} or code == "invalid_token":
                 raise AuthenticationError(
                     f"WordPress.com rejected the token ({status}). Run `sop login` "
                     "again."
                 )
-            code = error_code(response) if status >= 400 else None
             if code is not None and code in NO_STORE_CODES:
                 raise NoStoreData(status, code)
             if status >= 500:

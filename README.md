@@ -187,6 +187,7 @@ and set `SOP_SERVE_TOKEN` then too, since the proxy reaches it on localhost.
 | `No token found at ...` or `The saved token grants ..., but WPCOM_SITE is ...` | Run `uv run sop login`, or point `SOP_TOKEN_PATH` at the token you meant. |
 | `Panel '...' is render-only and has no local driver` | Use `render` for the PNG, or `sop push` to a TRMNL. |
 | `This snapshot has no commerce data` | Set `SOP_VIEW=commerce` on the `sop serve` this reads from. |
+| `WordPress.com rejected the token` | The login was revoked, or it may no longer read the site's stats. Run `uv run sop login`. |
 | `WordPress.com accepted this login for stats but refused it for orders` | With `SOP_VIEW=commerce` in `.env`, run `uv run sop login` again as an administrator or shop manager of the store. If the site has no WooCommerce store, set `SOP_VIEW=stats`. |
 | `WordPress.com has no WooCommerce data for this site` | If the site has no WooCommerce store, set `SOP_VIEW=stats`. If it has one, check that Jetpack is connected on it. |
 | `This login may not read the store's data` | If the site has no WooCommerce store, set `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
