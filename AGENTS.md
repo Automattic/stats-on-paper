@@ -163,8 +163,9 @@ Until `All set` it exits with status 1; that is expected, not a failure.
 
 7. **Hand over.** Tell the person the folder it lives in, then:
    - With the schedule: it pushes at the times `sop schedule` printed.
-     `push.log` in that folder records every run, and
-     `uv run sop schedule --remove` stops it.
+     `push.log` in that folder records every run, `uv run sop check` says
+     why the last push failed if it did, and `uv run sop schedule --remove`
+     stops it.
    - Without it: the screen keeps today's first picture.
      `cd <folder> && uv run sop push` sends a fresh one, and
      `uv run sop schedule` there adds the schedule later.

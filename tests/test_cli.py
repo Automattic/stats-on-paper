@@ -40,8 +40,11 @@ class FakeService:
 
 
 @pytest.fixture
-def service(monkeypatch: pytest.MonkeyPatch, snapshot: StatsSnapshot) -> FakeService:
+def service(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, snapshot: StatsSnapshot
+) -> FakeService:
     monkeypatch.setenv("WPCOM_SITE", "example.com")
+    monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path / "cache"))
     for name in ("SOP_SOURCE", "SOP_VIEW", "SOP_PANEL", "SOP_TRMNL_WEBHOOK_URL"):
         monkeypatch.delenv(name, raising=False)
     fake = FakeService(snapshot)

@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+import responses
 
 import sop.cli
 from sop.auth import AuthError, save_token
@@ -13,8 +14,10 @@ from sop.check import Step, push_setup
 from sop.cli import run
 from sop.config import SHARED_CLIENT_ID, Config, ConfigError
 from sop.files import write_private_json
+from sop.models import StatsSnapshot
 from sop.schedule import ScheduleState
 from sop.service import build_service
+from sop.trmnl import PushError
 
 SECRET = "s3cret-value"
 WEBHOOK = "https://trmnl.com/api/plugin_settings/0123abcd-test/image"
@@ -187,3 +190,53 @@ def test_check_never_prints_a_secret_and_exits_by_readiness(
     assert "Ready to push" in ready and "uv run sop schedule" in ready
     assert "SOP_PANEL" in missing
     assert "1 step left before `sop push` can work" in missing, "schedule not counted"
+
+
+@responses.activate
+def test_check_repeats_why_the_last_push_failed_until_one_works(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    snapshot: StatsSnapshot,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A schedule fails where nobody looks. A corrected Webhook URL starts
+    clean, and a failure to fetch counts as much as one to upload."""
+    stats = "https://stats.example/v1/stats.json"
+    config = replace(
+        _complete(tmp_path),
+        source="url",
+        source_url="https://stats.example",
+        cache_dir=tmp_path / "cache",
+    )
+    monkeypatch.setattr(sop.cli, "load_config", lambda: config)
+    monkeypatch.setattr(sop.cli, "read_schedule", lambda: SCHEDULE)
+    responses.get(stats, json=snapshot.to_public_json())
+    responses.post(WEBHOOK, status=404)
+
+    def check() -> tuple[int, str]:
+        capsys.readouterr()
+        return run(["check"]), capsys.readouterr().out
+
+    assert check()[0] == 0, "no push yet is not a failed one"
+
+    with pytest.raises(PushError):
+        run(["push"])
+    status, output = check()
+    assert status == 1 and "All set" not in output
+    assert "[ ] Last push: failed on " in output and "(404)" in output
+    notes = [path for path in config.cache_dir.iterdir() if "push" in path.name]
+    assert len(notes) == 1 and notes[0].stat().st_mode & 0o777 == 0o600
+    assert "0123abcd" not in output + notes[0].name + notes[0].read_text()
+
+    corrected = replace(config, trmnl_webhook_url=WEBHOOK.replace("0123", "4567"))
+    assert "Last push" not in _steps(corrected)
+
+    responses.replace(responses.POST, WEBHOOK, json={"data": {"message": "ok"}})
+    assert run(["push"]) == 0
+    assert check()[0] == 0
+
+    responses.replace(responses.GET, stats, status=401)
+    with pytest.raises(ConfigError, match="SOP_SERVE_TOKEN"):
+        run(["push"])
+    status, output = check()
+    assert status == 1 and "SOP_SERVE_TOKEN" in output

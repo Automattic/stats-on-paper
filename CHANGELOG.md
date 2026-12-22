@@ -25,6 +25,9 @@ setting, or the snapshot's schema bumps the major version.
 - To log in over SSH, for example on a Raspberry Pi, the setup docs forward
   port 7670 from the computer whose browser you use, and `sop login` runs as
   usual. `sop login --manual` is for when you can't forward a port.
+- When the last `sop push` failed, `sop check` says when and why, and no
+  longer ends with `All set`. It clears once a push works, or once
+  `SOP_TRMNL_WEBHOOK_URL` changes.
 
 ### Security
 
