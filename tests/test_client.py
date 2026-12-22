@@ -64,13 +64,15 @@ def test_each_request_names_its_endpoint_and_day() -> None:
 
 
 def test_only_an_outage_is_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A rejected login, or WooCommerce's no-store answer, even as a 503, is not."""
+    """A rejected login, or WooCommerce's no-store answer, even as a 503, is not.
+    WordPress.com answers a revoked token with a 400."""
     monkeypatch.setattr("sop.client.time.sleep", Mock())
 
-    client, session = client_answering(response(401, {"error": "unauthorized"}))
-    with pytest.raises(AuthenticationError, match="Run `sop login` again"):
-        client.summary()
-    assert session.get.call_count == 1
+    for status, error in ((401, "unauthorized"), (400, "invalid_token")):
+        client, session = client_answering(response(status, {"error": error}))
+        with pytest.raises(AuthenticationError, match="Run `sop login` again"):
+            client.summary()
+        assert session.get.call_count == 1
 
     for status, code in (
         (400, "woocommerce_unauthorized_access"),

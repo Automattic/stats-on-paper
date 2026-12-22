@@ -12,9 +12,10 @@ the screen instead of `sop`'s renderer.
 ## What you need
 
 - **TRMNL's Developer edition**, which private plugins need.
-- **A WordPress.com app.** The one `sop login` uses works: its page under
-  https://developer.wordpress.com/apps shows its Client ID and Client Secret.
-  To make one, follow step 3 of [`AGENTS.md`](../../AGENTS.md).
+- **A WordPress.com app of your own**, of Type Web, since TRMNL keeps its
+  secret. Create one at https://developer.wordpress.com/apps/new with the
+  redirect URL from step 1 below; its page shows the Client ID and Client
+  Secret.
 
 ## Set it up
 
@@ -67,6 +68,27 @@ app; fix the cause, then choose **Reset Health** there.
 To stop TRMNL reading your stats, choose **Disconnect OAuth** in the plugin
 or delete it. To end the sign-in everywhere, remove the app under **Connected
 applications** in your WordPress.com account's security settings.
+
+## If the sign-in may have leaked
+
+TRMNL keeps your WordPress.com app's Client Secret and the token from the
+sign-in. If someone else may have seen them, replace both, in this order:
+
+1. On WordPress.com, under
+   [Connected applications](https://wordpress.com/me/security/connected-applications),
+   remove every entry for the app. That ends its tokens, including any from
+   `sop login` with the same app.
+2. Open the app at https://developer.wordpress.com/apps/ and choose
+   **Reset Key**.
+3. In the plugin, choose **Configure OAuth Settings**, paste the new
+   **Client Secret**, and choose **Save** in that panel and then **Save** on
+   the page. If `.env` names the same app, change `WPCOM_CLIENT_SECRET` too.
+4. Choose **Connect with OAuth**, approve your site, and choose **Save**.
+
+Removing the app comes first because the other steps leave the old token
+working. A new secret does not end the tokens an app already has, and while
+one exists, WordPress.com gives the same token to anyone who connects the
+same account, site, and app again.
 
 `tests/test_trmnl_polling.py` renders each layout against
 `tests/fixtures/trmnl-polling.json`, the variables TRMNL hands the markup,

@@ -6,15 +6,20 @@ plugin's only credential, so it never appears in a message.
 
 from __future__ import annotations
 
+import hashlib
 import socket
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
 import requests
 
 from sop import __version__
+from sop.files import write_private_json
 
 # The render profiles that match a TRMNL model's screen, by model name.
 TRMNL_PANELS = {
@@ -111,6 +116,31 @@ def _refusal(response: requests.Response) -> str | None:
             "the picture may not have arrived. The next push will try again."
         )
     return None
+
+
+def failure_note(cache_dir: Path, webhook_url: str) -> Path:
+    """The file that says why the last push to a plugin failed, if it did.
+
+    It is named by a digest of the URL, so a corrected URL starts without a
+    note, and the URL itself is not written down.
+    """
+
+    digest = hashlib.sha256(webhook_url.encode()).hexdigest()[:16]
+    return cache_dir / f"push-failed-{digest}.json"
+
+
+@contextmanager
+def noting_failure(note: Path) -> Iterator[None]:
+    """Keep why a push failed until one works, for `sop check` to repeat."""
+
+    try:
+        yield
+    except (RuntimeError, ValueError) as error:
+        note.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        at = datetime.now().astimezone().isoformat(timespec="seconds")
+        write_private_json(note, {"at": at, "error": str(error)})
+        raise
+    note.unlink(missing_ok=True)
 
 
 class _Closeable(Protocol):

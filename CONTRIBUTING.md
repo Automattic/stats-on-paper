@@ -95,10 +95,10 @@ request: `README.md`, `.env.example`, `CHANGELOG.md`, `ARCHITECTURE.md`,
 ## Versions
 
 Every pull request bumps the version, following
-[Semantic Versioning](https://semver.org/). While the version is 0.x, a
-change that breaks a setup, a setting, or the snapshot's schema bumps the
-minor version (0.2.0 to 0.3.0); anything else bumps the patch (0.2.0 to
-0.2.1).
+[Semantic Versioning](https://semver.org/). A change that breaks a setup, a
+setting, or the snapshot's schema bumps the major version (1.0.0 to 2.0.0);
+a new command, setting, or screen bumps the minor (1.0.0 to 1.1.0); anything
+else bumps the patch (1.0.0 to 1.0.1).
 
 1. Set `version` in `pyproject.toml` and `__version__` in
    `src/sop/__init__.py`, then run `uv lock`.

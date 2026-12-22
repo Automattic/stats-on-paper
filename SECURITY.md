@@ -46,6 +46,12 @@ Things worth knowing when you assess this project:
   a port, and paste the address it asks for only into that `sop`. On a
   computer other people use, an app of your own of Type Web is safer: its
   code is no use without its secret.
+- What TRMNL stores depends on how it gets the stats. With `sop push` it is
+  the pictures and the Webhook URL, which can change what your TRMNL shows
+  but cannot read your stats. With the
+  [polling plugin](trmnl/polling/README.md#if-the-sign-in-may-have-leaked) it
+  is your WordPress.com app's secret and a token that reads one site's stats
+  and doesn't expire; its guide says how to replace them.
 - `sop serve` is Flask's development server. Without `SOP_SERVE_TOKEN` set,
   the CLI refuses to bind to anything but localhost, and the server answers
   only requests addressed to localhost. Exposed further, it is meant to sit

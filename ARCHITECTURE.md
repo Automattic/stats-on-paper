@@ -38,12 +38,12 @@ same whether it came from the API, the cache, or another server.
 | Path | Responsibility | Invariant |
 | --- | --- | --- |
 | `src/sop/models.py` | Frozen snapshot dataclasses; schema-2 serialisation and parsing | Counts and sales are never negative, a day appears once per series, and `commerce.orders` and `commerce.sales` equal the last day of `commerce.series`. |
-| `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401, 403, and WooCommerce's answers for a site without store data fail at once. Timeouts, connection errors, and other 5xx are tried three times. |
+| `src/sop/client.py` | Thin WordPress.com calls and retry classification | 401, 403, a revoked token's 400 (`invalid_token`), and WooCommerce's answers for a site without store data fail at once. Timeouts, connection errors, and other 5xx are tried three times. |
 | `src/sop/service.py` | API-to-model parsing, source selection, cache policy | API quirks stop here. An authentication error, or an answer that holds until a setting changes, never hides behind cached data. |
 | `src/sop/cache.py` | `~/.cache/sop/snapshot-<source>.json` | One file per site or source URL, the store screen's apart from the traffic screen's, so no setup answers with another's numbers. It holds the snapshot, not a rendered frame. |
-| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site. The store screen's login asks for full access to the site, the traffic screen's for its stats alone. A token is saved only if it can read the configured site, with only allow-listed fields, in a `0600` file; a folder it creates is `0700`, and an existing one keeps its permissions. |
+| `src/sop/auth.py` | WordPress.com OAuth and `~/.config/sop/token-<site>.json` | One token file per site. The store screen's login asks for full access to the site, the traffic screen's for its stats alone. A token is saved only if it can read the configured site, with only allow-listed fields, in a `0600` file; a folder it creates is `0700`, and an existing one keeps its permissions. It logs in with Stats on Paper's Native app, `SHARED_CLIENT_ID`, unless `WPCOM_CLIENT_ID` names another, and sends a secret only when one is set. With no secret and no PKCE the code alone buys a token, so `sop login` listens on both 127.0.0.1 and ::1, and only an answer with its own `state` ends the wait. |
 | `src/sop/files.py` | Writing the cache and the token file | A file is replaced whole or not at all: written to a `0600` temp file beside it, fsynced, then atomically renamed over it. |
-| `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. |
+| `src/sop/config.py` | `.env` and environment parsing | The renderer never imports it. Values are validated once, and errors name the variable to set. App settings the shared app cannot use (`app_refusal`) stop only `sop login`, since a push needs just the saved login. |
 | `src/sop/render/layout.py` | The compact and large layouts for every view | `render(snapshot, profile, view=, now=)` is pure. `VIEWS` maps a name to its two bodies. |
 | `src/sop/render/chart.py` | Shared chart frame, paired and single-series bars, legend, sparkline | Zero baseline, one pixel minimum for any positive count, sales counted in whole units, series windowed rather than overdrawn. |
 | `src/sop/render/palette.py` | Panel sizes, physical palettes, output modes, layout inks | `PanelProfile.kind` is the single source of truth for ink policy and quantisation. A profile proves rendering, not a driver. |
@@ -52,8 +52,8 @@ same whether it came from the API, the cache, or another server.
 | `src/sop/render/text.py`, `format.py` | Measuring, fitting, and formatting | Geometry and strings only, no drawing decisions. |
 | `src/sop/panels/` | Optional device adapters | Importing `sop` never needs GPIO or a vendor library. A failed refresh leaves the previous frame on the panel. |
 | `src/sop/http_service.py` | `/v1/stats.json` and `/v1/screen.png` | A non-loopback bind without `SOP_SERVE_TOKEN` is refused by the CLI, and without the token a request must be addressed to `localhost`, `127.0.0.1`, or `[::1]`, which keeps DNS rebinding out. |
-| `src/sop/trmnl.py` | Uploading a frame to a TRMNL Webhook Image plugin | Only a profile in `TRMNL_PANELS` is uploaded. The webhook URL is a credential: `https` only, never in a message, a chained exception, or a urllib3 log line. |
-| `src/sop/check.py` | `sop check`: what a TRMNL setup still needs | Each step is done or missing with the next action, and no credential is printed, so a person or an AI agent can verify a setup without reading `.env`. |
+| `src/sop/trmnl.py` | Uploading a frame to a TRMNL Webhook Image plugin | Only a profile in `TRMNL_PANELS` is uploaded. The webhook URL is a credential: `https` only, never in a message, a chained exception, or a urllib3 log line. Why a push failed stays in `~/.cache/sop/push-failed-<digest>.json` until one to the same URL works. |
+| `src/sop/check.py` | `sop check`: what a TRMNL setup still needs | Each step is done or missing with the next action, a failed last push says why, and no credential is printed, so a person or an AI agent can verify a setup without reading `.env`. |
 | `src/sop/schedule.py` | `sop schedule`: `sop push` every 1, 2, 3, 4, 6, or 12 hours, 3 by default | One schedule per computer user: a launchd job on macOS or a crontab line on Linux, other jobs left alone: a crontab line is ours only if it runs `sop push` and carries the marker, lines are split only at newlines as cron splits them, and a crontab that cannot be read is never rewritten. Folders a job cannot run from (macOS's Documents, Desktop, Downloads; a path cron cannot quote or that holds a line break) are refused before anything is written. `--remove` reads no setting, so a broken `.env` cannot keep a schedule running. Tests never call the real `launchctl` or `crontab`. |
 | `src/sop/cli.py` | `login`, `check`, `fetch`, `push`, `schedule`, `render`, `display`, `serve` | Each command is useful alone. Only `display` needs hardware. |
 | `AGENTS.md` | The runbook an AI agent follows to set up a TRMNL with someone | The person does every account step; secrets go into `.env` by their hand, and progress is read from `sop check`. |
@@ -136,9 +136,10 @@ second about every other time. `render` and the HTTP routes use
 
 When a fetch fails and a cached snapshot exists, it is returned with its
 timestamp untouched, so the panel shows an honest age, and the reason is
-logged. A 401 or 403 always surfaces instead, because someone has to know the
-token is dead. A cache file the current build cannot parse is treated as
-absent. A snapshot that cannot be written fails the command.
+logged. A 401, a 403, or a revoked token's 400 always surfaces instead,
+because someone has to know the token is dead. A cache file the current build
+cannot parse is treated as absent. A snapshot that cannot be written fails the
+command.
 
 Nothing in the code runs on a timer. `sop schedule` asks launchd or cron to
 run `sop push`; for `display`, a cron job or systemd timer supplies the
@@ -237,13 +238,16 @@ repository yet, so treat `sop display` as experimental.
 - Never rewrite `fetched_at` when serving cached data after a failure.
 - Never work out the site's day on this side, and never draw it as TODAY:
   WordPress.com names it, and `utc_offset` puts the footer on its clock.
-- Never hide a 401 or 403 behind the cache.
+- Never hide a 401, a 403, or a revoked token's 400 behind the cache.
 - Never let the renderer read configuration, the network, or hardware.
 - Never make importing `sop` require GPIO or a vendor driver.
 - Never clear an e-ink panel as part of error handling.
 - Never claim a render profile as hardware support.
 - Never log or commit tokens, client secrets, raw API responses, or real
   site data in fixtures.
+- Never let `sop login` wait on one of localhost's addresses alone, or end
+  its wait for an answer without its own `state`: with the shared app, the
+  code in that answer is all it takes to get a token.
 - Keep `schema` the first key and the payload at the root level.
 - Keep the fonts, raster logos, and `py.typed` in the wheel.
 
@@ -269,6 +273,10 @@ repository yet, so treat `sop display` as experimental.
 - `commerce.orders` and `commerce.sales` stay on the wire beside
   `commerce.series`: they are today's store figures, which the renderer reads
   as it reads `today`.
+- `sop login` uses Stats on Paper's own WordPress.com app, a Native app
+  with no secret, so no one has to create one. An app of the person's own
+  stays an option: the polling plugin needs one, and it is safer on a
+  computer other people use.
 - A TRMNL gets the rendered PNG through the Webhook Image plugin, so it shows
   the same design and branding as every other panel and no one has to expose
   a server.

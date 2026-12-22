@@ -93,8 +93,9 @@ schedule, listed as `sop` in System Settings → General → Login Items &
 Extensions. Leave it switched on.
 
 Every run adds a line to `push.log` in the `stats-on-paper` folder; after the
-first scheduled time, its last line should begin with `Sent the`. To stop the
-schedule, run `uv run sop schedule --remove`.
+first scheduled time, its last line should begin with `Sent the`. If a push
+fails, your TRMNL keeps the last picture, and `uv run sop check` says why
+until a push works. To stop the schedule, run `uv run sop schedule --remove`.
 
 ## What the screen shows
 
@@ -120,7 +121,7 @@ most likely to see:
 
 | Message | What to do |
 | --- | --- |
-| `TRMNL does not recognise that address`, `TRMNL answered with a redirect`, or `not a usable address` | Copy the Webhook URL again from the Webhook Image plugin's settings. |
+| `TRMNL does not recognise that address`, `TRMNL answered with a redirect`, or `not a usable address` | Copy the Webhook URL again from the Webhook Image plugin's settings. TRMNL can change it, so this can happen to a setup that worked. |
 | `push.log` gets no new lines | Run `uv run sop check`. On a Mac, check that `sop` is switched on in System Settings → General → Login Items & Extensions. |
 | `TRMNL accepts a push about 12 times an hour` | Something is running `sop push` too often. `uv run sop schedule` pushes every three hours, which is enough. |
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |

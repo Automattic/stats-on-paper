@@ -25,7 +25,13 @@ from sop.schedule import install as install_schedule
 from sop.schedule import remove as remove_schedule
 from sop.schedule import state as schedule_state
 from sop.service import build_service
-from sop.trmnl import TRMNL_PANELS, push_png, wait_for_network
+from sop.trmnl import (
+    TRMNL_PANELS,
+    failure_note,
+    noting_failure,
+    push_png,
+    wait_for_network,
+)
 
 LOGGER = logging.getLogger("sop")
 
@@ -140,6 +146,16 @@ def run(argv: Sequence[str] | None = None) -> int:
 
     if config.source == "direct":
         require(config, "site")
+    if args.command != "push":
+        return _run_with_stats(args, config, panel)
+    assert config.trmnl_webhook_url is not None
+    with noting_failure(failure_note(config.cache_dir, config.trmnl_webhook_url)):
+        return _run_with_stats(args, config, panel)
+
+
+def _run_with_stats(args: argparse.Namespace, config: Config, panel: str | None) -> int:
+    """Run a command that needs the stats, once its settings are checked."""
+
     service = build_service(config)
 
     if args.command == "fetch":
@@ -161,7 +177,7 @@ def run(argv: Sequence[str] | None = None) -> int:
                 LOGGER.warning("TRMNL was out of reach for two minutes; trying anyway.")
         snapshot = service.get_snapshot(max_age=max_age)
         try:
-            image = render(snapshot, profile, view=view)
+            image = render(snapshot, profile, view=config.view)
         except UnsupportedView as error:
             # Only a snapshot from another sop serve can lack the orders: this
             # one asked for them.

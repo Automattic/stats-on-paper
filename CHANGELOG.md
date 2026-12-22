@@ -6,6 +6,49 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-16
+
+The first stable release. From here on, a change that breaks a setup, a
+setting, or the snapshot's schema bumps the major version.
+
+### Changed
+
+- `sop login` uses Stats on Paper's own WordPress.com app, so setup no
+  longer starts with creating one. It is a Native app, which WordPress.com
+  asks for no secret. `WPCOM_CLIENT_ID` picks an app of your own instead,
+  with `WPCOM_CLIENT_SECRET` if it is a Web app, and `sop check` names the
+  app in use. With the shared app, `sop login` refuses a
+  `WPCOM_CLIENT_SECRET`, or a `WPCOM_REDIRECT_URI` other than
+  `http://localhost:7670/callback`, and says what to change.
+- When WordPress.com refuses an app of your own that sent no secret,
+  `sop login` says to set `WPCOM_CLIENT_SECRET` if the app's Type is Web.
+- To log in over SSH, for example on a Raspberry Pi, the setup docs forward
+  port 7670 from the computer whose browser you use, and `sop login` runs as
+  usual. `sop login --manual` is for when you can't forward a port.
+- When the last `sop push` failed, `sop check` says when and why, and no
+  longer ends with `All set`. It clears once a push works, or once
+  `SOP_TRMNL_WEBHOOK_URL` changes.
+
+### Fixed
+
+- After the login is revoked on WordPress.com, `sop push` and `sop display`
+  fail and say to run `sop login` again. They kept sending the last numbers,
+  marked `Refresh delayed`, because WordPress.com answers a revoked token
+  with a 400, not a 401.
+
+### Security
+
+- While `sop login` waits, it listens on both of localhost's addresses,
+  `127.0.0.1` and `::1`, and only the answer to its own login ends the wait,
+  so no other program on the computer can take that login. If another
+  program holds the port, it stops before opening the browser.
+- SECURITY.md says how to revoke a token, which never expires, and why
+  forwarding the port is safer over SSH than `sop login --manual`.
+- SECURITY.md says what TRMNL stores, and the polling plugin's guide says how
+  to replace the app's secret and the token if they may have leaked: remove
+  the app on WordPress.com first, because a new secret or a new connection
+  alone leaves the old token working.
+
 ## [0.2.1] - 2026-12-14
 
 ### Changed
@@ -119,7 +162,8 @@ First public release.
 
 The Inky and Waveshare adapters had not been run against physical panels.
 
-[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Automattic/stats-on-paper/compare/v0.2.1...v1.0.0
 [0.2.1]: https://github.com/Automattic/stats-on-paper/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Automattic/stats-on-paper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Automattic/stats-on-paper/releases/tag/v0.1.0

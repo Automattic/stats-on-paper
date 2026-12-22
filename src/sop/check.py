@@ -3,7 +3,9 @@ next. Credentials show as set or missing, never their values."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from datetime import datetime
 
 from sop.auth import (
     AuthError,
@@ -15,7 +17,7 @@ from sop.auth import (
 from sop.config import Config, app_refusal
 from sop.schedule import ScheduleState
 from sop.service import source_url_refusal
-from sop.trmnl import TRMNL_PANELS
+from sop.trmnl import TRMNL_PANELS, failure_note
 
 SCHEDULE_STEP = "Schedule"
 
@@ -36,8 +38,8 @@ def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
     else:
         login = _login(config)
         steps = [_site(config), _app(config, logged_in=login.done), login]
-    steps += [_plugin(config), _model(config), _screen(config), _schedule(schedule)]
-    return steps
+    steps += [_plugin(config), _model(config), _screen(config)]
+    return [*steps, *_failed_push(config), _schedule(schedule)]
 
 
 def push_refusal(config: Config) -> str | None:
@@ -155,6 +157,27 @@ def _screen(config: Config) -> Step:
     if config.source == "url":
         return Step("Screen", True, f"{store}, if the sop serve it reads from has it")
     return Step("Screen", True, store)
+
+
+def _failed_push(config: Config) -> list[Step]:
+    """Why the last push failed. A schedule fails where nobody looks, and TRMNL
+    goes on showing the last picture."""
+
+    if not config.trmnl_webhook_url:
+        return []
+    note = failure_note(config.cache_dir, config.trmnl_webhook_url)
+    if not note.exists():
+        return []
+    failure = json.loads(note.read_text(encoding="utf-8"))
+    at = datetime.fromisoformat(failure["at"])
+    return [
+        Step(
+            "Last push",
+            False,
+            f"failed on {at:%Y-%m-%d at %H:%M}. {failure['error']} Then run "
+            "`uv run sop push`.",
+        )
+    ]
 
 
 def _schedule(schedule: ScheduleState) -> Step:
