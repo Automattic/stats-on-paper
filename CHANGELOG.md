@@ -37,6 +37,10 @@ setting, or the snapshot's schema bumps the major version.
   program holds the port, it stops before opening the browser.
 - SECURITY.md says how to revoke a token, which never expires, and why
   forwarding the port is safer over SSH than `sop login --manual`.
+- SECURITY.md says what TRMNL stores, and the polling plugin's guide says how
+  to replace the app's secret and the token if they may have leaked: remove
+  the app on WordPress.com first, because a new secret or a new connection
+  alone leaves the old token working.
 
 ## [0.2.1] - 2026-12-14
 
