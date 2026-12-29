@@ -15,8 +15,14 @@ from sop.auth import (
     token_matches_site,
 )
 from sop.config import Config, app_refusal
+from sop.models import PERIODS
 from sop.schedule import ScheduleState
-from sop.service import source_url_refusal
+from sop.service import (
+    ONLY_PARSELY_HAS_POSTS,
+    PARSELY_HAS_NO_STORE,
+    period_refusal,
+    source_url_refusal,
+)
 from sop.trmnl import TRMNL_PANELS, failure_note
 
 SCHEDULE_STEP = "Schedule"
@@ -35,6 +41,8 @@ def push_setup(config: Config, *, schedule: ScheduleState) -> list[Step]:
 
     if config.source == "url":
         steps = [_source(config)]
+    elif config.source == "parsely":
+        steps = _parsely(config)
     else:
         login = _login(config)
         steps = [_site(config), _app(config, logged_in=login.done), login]
@@ -48,7 +56,7 @@ def push_refusal(config: Config) -> str | None:
     TRMNL shows an uploaded picture as it is, so the panel must be a TRMNL's.
     """
 
-    for step in (_plugin(config), _model(config)):
+    for step in (_plugin(config), _model(config), _screen(config)):
         if not step.done:
             return step.detail
     return None
@@ -59,6 +67,39 @@ def _source(config: Config) -> Step:
     if refusal is not None:
         return Step("Stats source", False, refusal)
     return Step("Stats source", True, f"another sop serve at {config.source_url}")
+
+
+def _parsely(config: Config) -> list[Step]:
+    site_id = config.parsely_site_id
+    if site_id is None:
+        site = (
+            "Set PARSELY_SITE_ID in .env to the Site ID your Parse.ly dashboard "
+            "shows, such as example.com."
+        )
+    elif "." in site_id:
+        site = site_id
+    else:
+        # The dashboard shows it beside the API secret, which has no dot, and
+        # the two are easily swapped.
+        site = "PARSELY_SITE_ID is set, but it is not a domain; check it"
+    return [
+        Step("Parse.ly site", site_id is not None, site),
+        Step(
+            "Parse.ly API secret",
+            config.parsely_api_secret is not None,
+            "PARSELY_API_SECRET is set; `uv run sop fetch` tries it"
+            if config.parsely_api_secret
+            else "PARSELY_API_SECRET is missing. A Parse.ly admin copies the API "
+            "secret from API settings in the dashboard into .env.",
+        ),
+        Step(
+            "Parse.ly time zone",
+            config.parsely_time_zone is not None,
+            config.parsely_time_zone
+            or "Set PARSELY_TIME_ZONE in .env to the time zone in your Parse.ly "
+            "dashboard's Preferences, such as America/New_York.",
+        ),
+    ]
 
 
 def _site(config: Config) -> Step:
@@ -139,9 +180,37 @@ def _model(config: Config) -> Step:
 
 
 def _screen(config: Config) -> Step:
-    """Which screen a push draws: only some sites are stores, so it is the
-    person's choice."""
+    """Which screen a push draws, and the days its figures cover."""
 
+    screen = _view(config)
+    if not screen.done or config.period == "today":
+        return screen
+    if refusal := period_refusal(config):
+        return Step("Screen", False, refusal)
+    return Step("Screen", True, f"last {PERIODS[config.period]} days, {screen.detail}")
+
+
+def _view(config: Config) -> Step:
+    """The view, which is the person's choice: only some sites are stores."""
+
+    if config.source == "parsely" and config.view == "stats":
+        return Step(
+            "Screen",
+            True,
+            "traffic: views, engaged minutes, and time per view. SOP_VIEW=posts "
+            "shows the top posts instead.",
+        )
+    if config.source == "parsely" and config.commerce:
+        return Step("Screen", False, PARSELY_HAS_NO_STORE)
+    if config.view == "posts":
+        if config.source == "direct":
+            return Step("Screen", False, ONLY_PARSELY_HAS_POSTS)
+        posts = "posts: the top posts under the traffic figures"
+        if config.source == "url":
+            posts += ", if the sop serve it reads from has them"
+        return Step("Screen", True, posts)
+    if config.source == "url" and config.view == "stats":
+        return Step("Screen", True, "traffic, as the sop serve it reads from has it")
     if config.view == "stats":
         return Step(
             "Screen",
@@ -151,7 +220,9 @@ def _screen(config: Config) -> Step:
         )
     if config.view != "commerce":
         return Step(
-            "Screen", False, f"SOP_VIEW is {config.view}; set it to stats or commerce."
+            "Screen",
+            False,
+            f"SOP_VIEW is {config.view!r}; set it to stats, commerce, or posts.",
         )
     store = "store: sales, orders, and conversion (orders per visitor)"
     if config.source == "url":

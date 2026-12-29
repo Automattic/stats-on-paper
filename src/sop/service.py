@@ -1,4 +1,5 @@
-"""Fetch a snapshot from WordPress.com or another `sop serve`, through the cache."""
+"""Fetch a snapshot from WordPress.com, Parse.ly, or another `sop serve`, through
+the cache."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from datetime import UTC, date, datetime, time, timedelta, timezone
 from hashlib import sha256
 from typing import Any
 from urllib.parse import ParseResult, urlparse
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -30,8 +32,9 @@ from sop.client import (
     TransientClientError,
     error_code,
 )
-from sop.config import Config, ConfigError, site_key
+from sop.config import Config, ConfigError, require, site_key
 from sop.models import (
+    PERIODS,
     SCHEMA,
     Commerce,
     DayOrders,
@@ -39,6 +42,7 @@ from sop.models import (
     SiteRef,
     SnapshotFormatError,
     StatsSnapshot,
+    TopPost,
     Totals,
     is_finite_number,
     parse_currency,
@@ -46,6 +50,7 @@ from sop.models import (
     snapshot_from_public_json,
     zone_label,
 )
+from sop.parsely import ParselyClient
 
 LOGGER = logging.getLogger(__name__)
 
@@ -54,13 +59,25 @@ LOGGER = logging.getLogger(__name__)
 UPSTREAM_LOGIN_REJECTED = "wordpress_login_rejected"
 UPSTREAM_SETUP_ERROR = "setup_error"
 
+PARSELY_HAS_NO_STORE = (
+    "Parse.ly counts traffic, not a store's orders. Set SOP_VIEW=stats, or "
+    "SOP_SOURCE=direct to read a WooCommerce store from WordPress.com."
+)
+ONLY_PARSELY_HAS_POSTS = (
+    "The posts screen shows Parse.ly's top posts. Set SOP_VIEW=stats, or "
+    "SOP_SOURCE=parsely if the site uses Parse.ly."
+)
+# Parse.ly's own totals leave Apple News out by default.
+APPLE_NEWS_CHANNELS = frozenset({"apln", "apln-rta"})
+TOP_POSTS = 5
+
 
 class SnapshotUnavailable(RuntimeError):
     """No fresh or cached snapshot can be returned."""
 
 
 class ApiShapeError(RuntimeError):
-    """A WordPress.com answer contradicted the recorded contract."""
+    """An answer contradicted the API's recorded contract."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -69,6 +86,9 @@ class SnapshotService:
 
     cache: SnapshotCache
     fetch: Callable[[], StatsSnapshot]
+    # The days a snapshot must have. A cache from before SOP_SERIES_DAYS was
+    # raised has fewer, so it is not reused however young.
+    days: int = 1
 
     def get_snapshot(self, *, max_age: float = 0) -> StatsSnapshot:
         try:
@@ -78,7 +98,11 @@ class SnapshotService:
             # command.
             LOGGER.warning("Ignoring unreadable snapshot cache: %s", error)
             cached = None
-        if cached is not None and self.cache.is_fresh(cached, max_age=max_age):
+        if (
+            cached is not None
+            and len(cached.series) >= self.days
+            and self.cache.is_fresh(cached, max_age=max_age)
+        ):
             return cached
 
         # Not AuthenticationError or ConfigError: a dead login or a setting to
@@ -117,6 +141,8 @@ def cache_key(config: Config) -> str:
     if config.source == "url":
         source_url = config.source_url or ""
         return "url-" + sha256(source_url.encode("utf-8")).hexdigest()[:12]
+    if config.source == "parsely":
+        return site_key(config.parsely_site_id or "") + "+parsely"
     key = site_key(config.site or "")
     return f"{key}+store" if config.commerce else key
 
@@ -127,8 +153,33 @@ def build_service(config: Config) -> SnapshotService:
         refusal = source_url_refusal(config)
         if refusal is not None:
             raise ConfigError(refusal)
-        return SnapshotService(cache=cache, fetch=lambda: _fetch_from_url(config))
+        return SnapshotService(
+            cache=cache,
+            fetch=lambda: _fetch_from_url(config),
+            days=PERIODS[config.period],
+        )
 
+    refusal = period_refusal(config)
+    if refusal is not None:
+        raise ConfigError(refusal)
+    if config.source == "parsely":
+        require(config, "parsely_site_id", "parsely_api_secret", "parsely_time_zone")
+        if config.commerce:
+            raise ConfigError(PARSELY_HAS_NO_STORE)
+        parsely = ParselyClient(
+            site_id=config.parsely_site_id or "",
+            secret=config.parsely_api_secret or "",
+        )
+        return SnapshotService(
+            cache=cache,
+            fetch=lambda: snapshot_from_parsely(
+                parsely, config=config, finished=finished_days(cache)
+            ),
+            days=config.series_days,
+        )
+
+    if config.view == "posts":
+        raise ConfigError(ONLY_PARSELY_HAS_POSTS)
     if not config.site:
         raise SnapshotUnavailable("Direct stats require WPCOM_SITE.")
     token = load_access_token(config.token_path)
@@ -144,6 +195,20 @@ def build_service(config: Config) -> SnapshotService:
     return SnapshotService(
         cache=cache,
         fetch=lambda: snapshot_from_client(client, config=config, site=site),
+        days=config.series_days,
+    )
+
+
+def period_refusal(config: Config) -> str | None:
+    """Why the figures cannot cover SOP_PERIOD, or None if they can. They add up
+    the days of the chart, which another `sop serve` fetches for itself."""
+
+    days = PERIODS[config.period]
+    if config.source == "url" or config.series_days >= days:
+        return None
+    return (
+        f"The last {days} days need as many days of numbers. Set SOP_SERIES_DAYS "
+        f"to {days} or more, or choose a shorter period."
     )
 
 
@@ -333,6 +398,107 @@ def _orders(client: StatsClient, day: date, quantity: int) -> Commerce:
     return parse_commerce(payload, expected_date=day)
 
 
+def snapshot_from_parsely(
+    client: ParselyClient,
+    *,
+    config: Config,
+    finished: Mapping[date, DayPoint],
+    now: datetime | None = None,
+) -> StatsSnapshot:
+    """Today, yesterday, the daily series, and each period's top posts. Every
+    day is asked for by itself: Parse.ly totals a period, and has no daily
+    endpoint. The days in `finished` are not asked for again."""
+
+    # No answer names the site's day or its time zone, so PARSELY_TIME_ZONE
+    # says which day is today and what the footer's clock reads.
+    fetched_at = now or datetime.now(UTC)
+    site_clock = fetched_at.astimezone(ZoneInfo(config.parsely_time_zone or ""))
+    site_today = site_clock.date()
+    utc_offset = site_clock.utcoffset()
+    assert utc_offset is not None
+
+    def point(day: date) -> DayPoint:
+        return DayPoint(
+            date=day,
+            views=parse_channel_views(client.channels(day)),
+            visitors=None,
+            engaged_minutes=parse_engaged_minutes(client.sections(day)),
+        )
+
+    today = point(site_today)
+    posts = {
+        period: parse_top_posts(
+            client.posts(
+                site_today - timedelta(days=days - 1), site_today, limit=TOP_POSTS
+            )
+        )
+        for period, days in PERIODS.items()
+    }
+    yesterday = point(site_today - timedelta(days=1))
+    if not (today.views or yesterday.views):
+        # Parse.ly also answers a request it did not understand with nothing.
+        # Only asking for the earlier days again tells that from two quiet days.
+        finished = {}
+    earlier = [
+        site_today - timedelta(days=ago) for ago in range(config.series_days - 1, 1, -1)
+    ]
+    series = [finished.get(day) or point(day) for day in earlier]
+    series += [yesterday, today]
+    # A short chart may be quiet all through, so the top posts of the last 30 days
+    # count as traffic too.
+    if not any(day.views for day in series) and not any(posts.values()):
+        raise ApiShapeError(
+            f"Parse.ly has no traffic for this site on any of {len(series)} days. "
+            "Check that PARSELY_SITE_ID is written exactly as your Parse.ly "
+            "dashboard shows it."
+        )
+
+    site_id = config.parsely_site_id or ""
+    return StatsSnapshot(
+        schema=SCHEMA,
+        site=SiteRef(id=None, name=site_id, url=f"https://{site_id}"),
+        fetched_at=fetched_at.astimezone(UTC),
+        date=site_today,
+        utc_offset=utc_offset,
+        today=_day_totals(today),
+        yesterday=_day_totals(yesterday),
+        series=series[-config.series_days :],
+        commerce=None,
+        source="parsely",
+        posts=posts,
+    )
+
+
+def _day_totals(day: DayPoint) -> Totals:
+    return Totals(
+        views=day.views,
+        visitors=day.visitors,
+        likes=None,
+        comments=None,
+        engaged_minutes=day.engaged_minutes,
+    )
+
+
+def finished_days(cache: SnapshotCache) -> dict[date, DayPoint]:
+    """The cached counts of the days that had ended at least a day before the
+    cache's fetch, late enough that Parse.ly had finished counting them. A day
+    without views may have been an empty answer, so it is asked for again."""
+
+    try:
+        cached = cache.load()
+    except CacheError:
+        # `get_snapshot` has already said so.
+        return {}
+    if cached is None:
+        return {}
+    last = cached.date - timedelta(days=2)
+    return {
+        point.date: point
+        for point in cached.series
+        if point.date <= last and point.views
+    }
+
+
 def _summary_day(payload: dict[str, Any]) -> date:
     value: Any = payload.get("date")
     try:
@@ -363,6 +529,52 @@ def parse_visits(payload: dict[str, Any]) -> list[DayPoint]:
             payload, "stats/visits", ("views", "visitors")
         )
     ]
+
+
+def parse_channel_views(channels: list[Any]) -> int:
+    """A day's views over every channel but Apple News. A day without traffic
+    has no channels."""
+
+    where = "analytics/channels"
+    views = 0
+    for row in channels:
+        name = row.get("channel") if isinstance(row, dict) else None
+        if not isinstance(name, str):
+            raise ApiShapeError(f"{where} has a row without a channel.")
+        if name not in APPLE_NEWS_CHANNELS:
+            views += _count(_metrics(row, where).get("views"), f"{where} views")
+    return views
+
+
+def parse_engaged_minutes(sections: list[Any]) -> float:
+    """A day's engaged minutes over its sections: every post is in exactly one.
+    A section nobody engaged with has no row."""
+
+    where = "analytics/sections"
+    minutes = sum(
+        _amount(_metrics(row, where).get("engaged_minutes"), f"{where} engaged_minutes")
+        for row in sections
+    )
+    return round(minutes, 2)
+
+
+def parse_top_posts(posts: list[Any]) -> list[TopPost]:
+    where = "analytics/posts"
+    top = []
+    for row in posts:
+        views = _count(_metrics(row, where).get("views"), f"{where} views")
+        title = row.get("title")
+        # One line, whatever the spacing in the page's own title.
+        words = title.split() if isinstance(title, str) else []
+        top.append(TopPost(title=" ".join(words) or "(no title)", views=views))
+    return top
+
+
+def _metrics(row: Any, where: str) -> dict[str, Any]:
+    metrics = row.get("metrics") if isinstance(row, dict) else None
+    if not isinstance(metrics, dict):
+        raise ApiShapeError(f"{where} has a row without metrics.")
+    return metrics
 
 
 def parse_commerce(payload: dict[str, Any], *, expected_date: date) -> Commerce:

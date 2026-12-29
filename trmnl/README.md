@@ -5,7 +5,7 @@ TRMNL's **Webhook Image** plugin, which shows it exactly as drawn. Nothing on
 your network has to be reachable from the internet, and the device needs no
 code from this repository.
 
-A working setup has three parts: a login for your site, the plugin's Webhook
+A working setup has three parts: access to your site's stats, the plugin's Webhook
 URL, and a schedule that has your computer send a fresh picture every few
 hours. TRMNL shows the last picture it was sent, so without the schedule your
 screen keeps the first one for good. `uv run sop check` shows which parts are
@@ -19,9 +19,10 @@ goes in an [issue](https://github.com/Automattic/stats-on-paper/issues).
 
 ## What you need
 
-1. **Stats on Paper, installed and logged in.** Follow "Install" and "Connect
-   your site" in the [main README](../README.md). You are ready when
-   `uv run sop fetch` prints your numbers.
+1. **Stats on Paper, installed and connected to your stats.** Follow
+   "Install" and "Connect your site" in the [main README](../README.md), or
+   ["Use Parse.ly instead"](../README.md#use-parsely-instead). You are ready
+   when `uv run sop fetch` prints your numbers.
 2. **A TRMNL**, any model in the table below.
 3. **A Mac or Linux computer that is on most of the day**, such as a
    Raspberry Pi.
@@ -106,9 +107,22 @@ your site's clock, the time zone in its WordPress settings. While your
 computer is off or asleep, TRMNL keeps the last picture, and that time tells
 you how old it is.
 
-If `sop` cannot reach WordPress.com for more than two hours, it sends the
+If `sop` cannot fetch new numbers for more than two hours, it sends the
 last numbers it has, and the footer says `Refresh delayed · 14:59 UTC+1 · 20 Nov`
 instead, in red on the four-colour OG.
+
+With Parse.ly as the source, the figures are today's views, engaged minutes,
+and engaged time per view, in minutes and seconds, and the clock is the one
+`PARSELY_TIME_ZONE` names. `SOP_VIEW=posts` shows the day's five most viewed
+posts in place of the chart.
+
+For figures of more than one day, set `SOP_PERIOD=7-days` or
+`SOP_PERIOD=30-days`: every screen then adds up the last 7 or 30 days, today so
+far included, and names them at the top right. The chart stays daily.
+
+![Parse.ly's traffic screen as the four-colour TRMNL OG shows it](../assets/previews/parsely-trmnl-bwry.png)
+
+![Parse.ly's top posts as the four-colour TRMNL OG shows them](../assets/previews/posts-trmnl-bwry.png)
 
 A WooCommerce store can show its sales, orders, and conversion instead: set
 `SOP_VIEW=commerce` and run `uv run sop login` again, as the
@@ -125,7 +139,7 @@ most likely to see:
 | `push.log` gets no new lines | Run `uv run sop check`. On a Mac, check that `sop` is switched on in System Settings → General → Login Items & Extensions. |
 | `TRMNL accepts a push about 12 times an hour` | Something is running `sop push` too often. `uv run sop schedule` pushes every three hours, which is enough. |
 | `Could not reach TRMNL` or `TRMNL refused the upload (403)` | Wait for the next run. If it keeps happening, check this computer's internet connection. |
-| `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem with WordPress.com. |
+| `WARNING: Could not fetch fresh stats` | `sop` sent the last numbers it had. Run `uv run sop fetch` to see the problem. |
 
 For messages about the login or the store, see the end of the
 [main README](../README.md#if-something-goes-wrong). If the screen looks

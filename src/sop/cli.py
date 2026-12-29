@@ -14,10 +14,10 @@ from sop.auth import login
 from sop.check import SCHEDULE_STEP, push_refusal, push_setup
 from sop.config import Config, ConfigError, load_config, require
 from sop.http_service import create_app
-from sop.models import zone_label
+from sop.models import PERIODS, zone_label
 from sop.panels.base import open_panel
 from sop.render import render
-from sop.render.layout import VIEWS, UnsupportedView
+from sop.render.layout import VIEWS, MissingDays, UnsupportedView
 from sop.render.output import encode_png
 from sop.render.palette import PROFILES, get_profile
 from sop.schedule import DEFAULT_EVERY, EVERY_HOURS, ScheduleState, this_host
@@ -60,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     render_parser.add_argument("--panel", choices=tuple(PROFILES))
     render_parser.add_argument("--view", choices=tuple(VIEWS))
+    render_parser.add_argument("--period", choices=tuple(PERIODS))
     render_parser.add_argument("-o", "--output", type=Path, default=Path("out.png"))
 
     display_parser = subparsers.add_parser(
@@ -67,12 +68,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     display_parser.add_argument("--panel", choices=tuple(PROFILES))
     display_parser.add_argument("--view", choices=tuple(VIEWS))
+    display_parser.add_argument("--period", choices=tuple(PERIODS))
 
     push_parser = subparsers.add_parser(
         "push", help="Render the latest stats and send them to a TRMNL."
     )
     push_parser.add_argument("--panel", choices=tuple(TRMNL_PANELS))
     push_parser.add_argument("--view", choices=tuple(VIEWS))
+    push_parser.add_argument("--period", choices=tuple(PERIODS))
     push_parser.add_argument(
         "--wait-for-network",
         action="store_true",
@@ -113,6 +116,11 @@ def run(argv: Sequence[str] | None = None) -> int:
     config = load_config()
 
     if args.command == "login":
+        if config.source == "parsely":
+            raise ConfigError(
+                "`sop login` is only for WordPress.com. With SOP_SOURCE=parsely, "
+                "set PARSELY_API_SECRET in .env instead."
+            )
         require(config, "site")
         token_path = login(config, manual=args.manual)
         print(f"Token saved to {token_path}")
@@ -134,7 +142,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         panel = args.panel or config.panel
         view = args.view or config.view
         # The view decides what is fetched: the store screen needs the orders.
-        config = replace(config, view=view)
+        config = replace(config, view=view, period=args.period or config.period)
         if args.command == "push":
             _check_push_settings(config, panel)
         elif panel is None:
@@ -146,6 +154,8 @@ def run(argv: Sequence[str] | None = None) -> int:
 
     if config.source == "direct":
         require(config, "site")
+    if config.source == "parsely":
+        require(config, "parsely_site_id", "parsely_api_secret", "parsely_time_zone")
     if args.command != "push":
         return _run_with_stats(args, config, panel)
     assert config.trmnl_webhook_url is not None
@@ -177,13 +187,28 @@ def _run_with_stats(args: argparse.Namespace, config: Config, panel: str | None)
                 LOGGER.warning("TRMNL was out of reach for two minutes; trying anyway.")
         snapshot = service.get_snapshot(max_age=max_age)
         try:
-            image = render(snapshot, profile, view=config.view)
+            image = render(snapshot, profile, view=config.view, period=config.period)
+        except MissingDays as error:
+            # This one asks for enough days, so more of them can only come from
+            # another sop serve.
+            fix = (
+                f"Set SOP_SERIES_DAYS to {PERIODS[config.period]} or more on the sop "
+                "serve it reads from, and restart that."
+                if config.source == "url"
+                else "Choose a shorter period until it has them all."
+            )
+            raise ConfigError(f"{error} {fix}") from error
         except UnsupportedView as error:
-            # Only a snapshot from another sop serve can lack the orders: this
-            # one asked for them.
-            raise ConfigError(
-                f"{error} Set SOP_VIEW=commerce on the sop serve it reads from."
-            ) from error
+            # Only a snapshot from another sop serve can lack the orders or the
+            # posts: this one asked for them.
+            fix = (
+                "Set SOP_VIEW=commerce on the sop serve it reads from, which must "
+                "read WordPress.com."
+                if config.commerce
+                else "Set SOP_VIEW=stats, or read from a sop serve with "
+                "SOP_SOURCE=parsely."
+            )
+            raise ConfigError(f"{error} {fix}") from error
     else:
         image = None
 
@@ -241,6 +266,7 @@ def _run_with_stats(args: argparse.Namespace, config: Config, panel: str | None)
             bearer_token=config.serve_token,
             cache_max_age=config.poll_interval_seconds,
             default_view=config.view,
+            default_period=config.period,
         )
         # Otherwise FLASK_DEBUG, or a second .env, could switch on Flask's
         # interactive debugger.

@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "stats-on-paper"
-version = "1.0.0"
-description = "Put your WordPress.com or Jetpack site's stats on Waveshare, Inky, and TRMNL e-ink displays."
+version = "1.1.0"
+description = "Put your site's stats from WordPress.com, Jetpack, or Parse.ly on Waveshare, Inky, and TRMNL e-ink displays."
 readme = "README.md"
 requires-python = ">=3.11"
 # The code is GPL; the bundled Inter fonts are OFL. COPYRIGHT.md covers the

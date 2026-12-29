@@ -54,6 +54,35 @@ def fit_middle_text(
     return "…"
 
 
+def drawable_text(value: str, font: ImageFont.FreeTypeFont) -> str:
+    """`value` without what the font has no glyph for, such as most emoji and
+    a soft hyphen, which it would draw as boxes."""
+
+    # No character is assigned to U+FFFF, so this is the box itself.
+    box = list(font.getmask("\uffff"))
+    kept = "".join(char for char in value if list(font.getmask(char)) != box)
+    return " ".join(kept.split())
+
+
+def fit_start_text(
+    draw: ImageDraw.ImageDraw,
+    value: str,
+    font: ImageFont.FreeTypeFont,
+    max_width: int,
+) -> str:
+    """As much of `value` from its start as fits, and an ellipsis for the rest."""
+
+    if text_width(draw, value, font) <= max_width:
+        return value
+    fitted = "…"
+    for end in range(1, len(value)):
+        longer = f"{value[:end].rstrip()}…"
+        if text_width(draw, longer, font) > max_width:
+            break
+        fitted = longer
+    return fitted
+
+
 def font_to_fit(
     draw: ImageDraw.ImageDraw,
     value: str,

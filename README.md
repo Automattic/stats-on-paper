@@ -1,12 +1,12 @@
 # Stats on Paper
 
-Put your WordPress.com or Jetpack site's stats on a TRMNL, or another e-ink
-display.
+Put your site's stats from WordPress.com, Jetpack, or Parse.ly on a TRMNL, or
+another e-ink display.
 
 ![Today's views and visitors over a 30-day chart, as a TRMNL OG with red and yellow inks shows them](assets/previews/trmnl-bwry.png)
 
-After a one-time `sop login`, these commands do the work. Each is useful on
-its own:
+After a one-time `sop login`, or with a Parse.ly API secret in place of it,
+these commands do the work. Each is useful on its own:
 
 - `sop fetch` prints your stats as JSON;
 - `sop render` turns them into a PNG at the panel's exact size;
@@ -28,14 +28,15 @@ this prompt:
 > WordPress.com site's stats show on my TRMNL. Read the repository's AGENTS.md
 > first and follow it.
 
-The agent runs the commands; you sign in, approve access, add the TRMNL
-plugin, and paste its webhook URL into a file yourself.
+For a site on Parse.ly, say so in the prompt. The agent runs the commands; you
+sign in, approve access, add the TRMNL plugin, and paste its webhook URL, and
+any Parse.ly API secret, into a file yourself.
 
 ## What you need
 
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 - A WordPress.com account that can see the site's stats. Jetpack-connected
-  sites count.
+  sites count. Or a Parse.ly plan that includes the Parse.ly API.
 - A TRMNL and a Mac or Linux computer that is on most of the day, or one of
   the other panels in the table below.
 - On a Raspberry Pi, 64-bit Raspberry Pi OS on a Pi 3 or later, or a Zero 2
@@ -57,8 +58,10 @@ is created readable only by you. The last line keeps one that already exists.
 
 ## Connect your site
 
-Stats come from the WordPress.com REST API. `sop login` signs in with
-Stats on Paper's own WordPress.com app, so there is no app to create.
+For a site on Parse.ly, skip to
+["Use Parse.ly instead"](#use-parsely-instead). For any other, stats come from
+the WordPress.com REST API. `sop login` signs in with Stats on Paper's own
+WordPress.com app, so there is no app to create.
 
 1. In `.env`, fill in `WPCOM_SITE` (your site's domain or numeric ID). For a
    store's screen, also set `SOP_VIEW=commerce`.
@@ -102,6 +105,72 @@ https://developer.wordpress.com/apps/new with the redirect URL
 `http://localhost:7670/callback`, and set `WPCOM_CLIENT_ID` to its Client ID,
 plus `WPCOM_CLIENT_SECRET` if its Type is Web.
 
+## Use Parse.ly instead
+
+![Parse.ly's views, engaged minutes, and time per view over a chart of daily views, on a Spectra 6 panel](assets/previews/parsely-impression-7in3.png)
+
+![The same three figures over the day's five most viewed posts](assets/previews/posts-impression-7in3.png)
+
+With `SOP_SOURCE=parsely` there are two screens to choose from. Both show
+today's views, engaged minutes, and engaged time per view, as minutes and
+seconds. `SOP_VIEW=stats`, the default, draws them over a chart of daily views,
+and `SOP_VIEW=posts` over the day's five most viewed posts. `SOP_PERIOD` makes
+both cover the last 7 or 30 days instead. On a 250×122 panel,
+`stats` has room for the views, their chart, and the engaged minutes, and
+`posts` for four posts alone. There is no `sop login`; Parse.ly asks for an API
+secret instead.
+
+The [Parse.ly API](https://docs.parse.ly/api/) is an add-on to a Parse.ly
+plan, and only admins of the site can see its secret.
+
+1. In the [Parse.ly dashboard](https://dash.parsely.com), open the site and
+   go to **API settings** in the account menu. It shows the Site ID, as the
+   API key, and the **API secret**. If it shows no API secret, the plan does
+   not include the API: ask your Relationship Manager at Parse.ly.
+2. In the same menu, open **Preferences** and note the site's time zone.
+3. In `.env`, fill in these four lines, adding any it does not have yet, and
+   leave the `WPCOM_` ones as they are:
+
+   ```ini
+   SOP_SOURCE=parsely
+   PARSELY_SITE_ID=example.com
+   PARSELY_API_SECRET=
+   PARSELY_TIME_ZONE=
+   ```
+
+   `PARSELY_SITE_ID` is written exactly as the dashboard shows it, and
+   `PARSELY_TIME_ZONE` as a city's, such as `America/New_York`. Treat the API
+   secret like a password: anyone who has it can use the Parse.ly API as your
+   site.
+4. Check it:
+
+   ```console
+   uv run sop fetch
+   ```
+
+   It prints your numbers as JSON. Compare the views and engaged minutes of
+   `yesterday` with the same day in the dashboard, and check that `date` and
+   `utc_offset` are the site's own: the numbers look right even with a wrong
+   time zone. The first fetch asks Parse.ly for each day of the chart in turn,
+   so it takes several seconds longer than later ones, which ask only for the
+   last two or three days.
+
+Then carry on as below: `render`, `push`, `schedule`, `display`, and `serve`
+work the same.
+
+Parse.ly's API does not say which time zone a site uses. It counts each day
+in the site's own, and `PARSELY_TIME_ZONE` tells `sop` which day is today, so
+with a wrong one the screen turns to a new day at the wrong hour.
+
+There are no visitors on these screens, because Parse.ly's API counts them
+only for each post, author, section, or tag. Added up, someone who read three
+posts would count three times. Engaged minutes do add up, so `sop` sums them
+over the site's sections.
+
+Small differences from the dashboard are normal: Parse.ly says its API can be
+1-2% off it. The views are those of posts, not of the home page, and leave out
+Apple News, as the dashboard does by default.
+
 ## Show it on a TRMNL
 
 [`trmnl/README.md`](trmnl/README.md) walks through the rest: add TRMNL's
@@ -135,12 +204,24 @@ repository does not ship a driver for it.
 
 ![Compact 250×122 layout](assets/previews/waveshare-2in13.png)
 
-There are two screens. `stats`, the traffic screen and the default, shows
+There are three screens. `stats`, the traffic screen and the default, shows
 today's views and visitors over a daily chart. `commerce`, the store screen,
 shows today's sales in the store's currency and its orders over a daily
 sales chart. On panels of 600×400 and up, `stats` adds views per visitor and
-`commerce` its conversion, today's orders per visitor. `--view` picks one for
-a single command.
+`commerce` its conversion, today's orders per visitor. `posts` lists the day's
+most viewed posts, and only [Parse.ly](#use-parsely-instead) has it; its
+`stats` shows engaged minutes in place of visitors, and it has no store
+screen. `--view` picks one for a single command.
+
+![The traffic screen with the last 7 days' figures over the same daily chart, on a Spectra 6 panel](assets/previews/stats-7-days-impression-7in3.png)
+
+On every screen the figures cover today, or a longer period with
+`SOP_PERIOD=7-days` or `SOP_PERIOD=30-days`: the last 7 or 30 days added up,
+today so far included. The period is named at the top right, the chart stays
+daily, and `posts` lists the posts most viewed in those days. Visitors are
+counted per day, so someone who came on two days counts twice, as in the 7-
+and 30-day highlights of WordPress.com. `--period` picks one for a single
+command.
 
 ## Show it on a panel
 
@@ -172,7 +253,9 @@ uv run sop serve
 This publishes `GET /v1/stats.json` and `GET /v1/screen.png?panel=<profile>`
 at `http://127.0.0.1:5000`. `panel` defaults to `trmnl`, and `&view=` picks
 the screen, `SOP_VIEW` by default; the store screen needs
-`SOP_VIEW=commerce` on the server. `--host` and `--port` change the address.
+`SOP_VIEW=commerce` on the server, and the posts screen a server that reads
+Parse.ly. `&period=` picks the days its figures cover, `SOP_PERIOD` by default.
+`--host` and `--port` change the address.
 `SOP_SERVE_TOKEN` makes both routes require a bearer token; without it, the
 server listens only on localhost and answers only requests addressed to it.
 It is Flask's development server: put
@@ -186,11 +269,16 @@ and set `SOP_SERVE_TOKEN` then too, since the proxy reaches it on localhost.
 | `The granted token ... cannot read stats for ...` | On the authorization screen, pick the site named in `WPCOM_SITE`. |
 | `No token found at ...` or `The saved token grants ..., but WPCOM_SITE is ...` | Run `uv run sop login`, or point `SOP_TOKEN_PATH` at the token you meant. |
 | `Panel '...' is render-only and has no local driver` | Use `render` for the PNG, or `sop push` to a TRMNL. |
-| `This snapshot has no commerce data` | Set `SOP_VIEW=commerce` on the `sop serve` this reads from. |
+| `This snapshot has no commerce data` | Set `SOP_VIEW=commerce` on the `sop serve` this reads from, which must read WordPress.com. |
+| `This snapshot has no top posts` | Set `SOP_VIEW=stats`, or read from a `sop serve` with `SOP_SOURCE=parsely`. |
+| `This snapshot has ... of the last ... days` | Set `SOP_SERIES_DAYS` to at least the days of `SOP_PERIOD` on the `sop serve` this reads from, and restart it. |
 | `WordPress.com rejected the token` | The login was revoked, or it may no longer read the site's stats. Run `uv run sop login`. |
 | `WordPress.com accepted this login for stats but refused it for orders` | With `SOP_VIEW=commerce` in `.env`, run `uv run sop login` again as an administrator or shop manager of the store. If the site has no WooCommerce store, set `SOP_VIEW=stats`. |
 | `WordPress.com has no WooCommerce data for this site` | If the site has no WooCommerce store, set `SOP_VIEW=stats`. If it has one, check that Jetpack is connected on it. |
 | `This login may not read the store's data` | If the site has no WooCommerce store, set `SOP_VIEW=stats`. If it has one, run `uv run sop login` again as one of its administrators or shop managers, with a WordPress.com account connected to the site through Jetpack. |
+| `Parse.ly refused PARSELY_SITE_ID and PARSELY_API_SECRET` | Copy both again from **API settings** in the Parse.ly dashboard. If the secret was rotated there, the old one may have expired. |
+| `Parse.ly has no traffic for this site on any of ... days` | Unless the site really had none, write `PARSELY_SITE_ID` exactly as the Parse.ly dashboard shows it, capitals included. |
+| A new day starts at the wrong hour with Parse.ly | Set `PARSELY_TIME_ZONE` to the time zone on the dashboard's **Preferences** page. |
 | The footer says `Refresh delayed` (on 250×122 panels, the fetch date and time in bold) | The last successful fetch was over two hours ago. Run `uv run sop fetch` to see the error. |
 
 Anything else: [open an issue](https://github.com/Automattic/stats-on-paper/issues).

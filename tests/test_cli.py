@@ -10,11 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 import responses
+from flask import Flask
 from PIL import Image
 
 import sop.cli
 from sop.cache import SnapshotCache
-from sop.cli import run
+from sop.cli import build_parser, run
 from sop.config import Config, ConfigError, load_config
 from sop.models import StatsSnapshot
 from sop.service import cache_key
@@ -45,7 +46,13 @@ def service(
 ) -> FakeService:
     monkeypatch.setenv("WPCOM_SITE", "example.com")
     monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path / "cache"))
-    for name in ("SOP_SOURCE", "SOP_VIEW", "SOP_PANEL", "SOP_TRMNL_WEBHOOK_URL"):
+    for name in (
+        "SOP_SOURCE",
+        "SOP_VIEW",
+        "SOP_PERIOD",
+        "SOP_PANEL",
+        "SOP_TRMNL_WEBHOOK_URL",
+    ):
         monkeypatch.delenv(name, raising=False)
     fake = FakeService(snapshot)
     monkeypatch.setattr(sop.cli, "build_service", fake.build)
@@ -89,10 +96,12 @@ def test_login_needs_only_the_site(
 def test_flags_override_settings_and_the_screen_decides_the_fetch(
     monkeypatch: pytest.MonkeyPatch, service: FakeService, tmp_path: Path
 ) -> None:
-    calls: list[tuple[str, str]] = []
+    calls: list[tuple[str, str, str]] = []
 
-    def recording_render(snap: object, profile: object, *, view: str) -> object:
-        calls.append((profile.name, view))
+    def recording_render(
+        snap: object, profile: object, *, view: str, period: str
+    ) -> object:
+        calls.append((profile.name, view, period))
         return Image.new("RGB", (4, 4))
 
     monkeypatch.setattr(sop.cli, "render", recording_render)
@@ -100,12 +109,21 @@ def test_flags_override_settings_and_the_screen_decides_the_fetch(
     monkeypatch.setenv("SOP_PANEL", "trmnl")
 
     assert run(["render", "--view", "commerce", "-o", output]) == 0
-    assert calls[-1] == ("trmnl", "commerce"), "flag beats SOP_VIEW, SOP_PANEL fills in"
+    assert calls[-1] == ("trmnl", "commerce", "today"), "flag beats SOP_VIEW"
     assert service.configs[-1].commerce, "the store screen fetches the orders"
 
     assert run(["render", "--panel", "waveshare-2in13", "-o", output]) == 0
-    assert calls[-1] == ("waveshare-2in13", "stats")
+    assert calls[-1] == ("waveshare-2in13", "stats", "today")
     assert not service.configs[-1].commerce
+
+    monkeypatch.setenv("SOP_PERIOD", "7-days")
+    assert run(["render", "-o", output]) == 0
+    assert calls[-1] == ("trmnl", "stats", "7-days")
+    assert run(["render", "--period", "30-days", "-o", output]) == 0
+    assert calls[-1] == ("trmnl", "stats", "30-days")
+    for command in ("push", "display"):
+        flags = build_parser().parse_args([command, "--period", "7-days"])
+        assert flags.period == "7-days"
 
     monkeypatch.delenv("SOP_PANEL")
     with pytest.raises(ConfigError, match="Missing SOP_PANEL"):
@@ -121,6 +139,14 @@ def test_a_snapshot_without_orders_says_where_to_set_the_screen(
 
     with pytest.raises(ConfigError, match="SOP_VIEW=commerce on the sop serve"):
         run(["render", "--view", "commerce", "-o", str(tmp_path / "o.png")])
+
+    month = ["render", "--period", "30-days", "-o", str(tmp_path / "o.png")]
+    with pytest.raises(ConfigError, match=r"3 of the last 30 days\. Choose a shorter"):
+        run(month)
+    monkeypatch.setenv("SOP_SOURCE", "url")
+    monkeypatch.setenv("SOP_SOURCE_URL", "https://stats.example")
+    with pytest.raises(ConfigError, match="SOP_SERIES_DAYS to 30 or more on the sop"):
+        run(month)
 
 
 def test_push_checks_every_setting_before_fetching(
@@ -205,6 +231,7 @@ def test_push_end_to_end_says_why_numbers_are_old_and_never_leaks_the_url(
     monkeypatch.setenv("SOP_CACHE_DIR", str(tmp_path))
     monkeypatch.setenv("SOP_PANEL", "trmnl-bwry")
     monkeypatch.delenv("SOP_VIEW", raising=False)
+    monkeypatch.delenv("SOP_PERIOD", raising=False)
     monkeypatch.setenv("SOP_TRMNL_WEBHOOK_URL", WEBHOOK)
     SnapshotCache(tmp_path, key=cache_key(load_config())).save(snapshot)
     responses.get("https://stats.example/v1/stats.json", status=500)
@@ -238,15 +265,20 @@ def test_serve_needs_a_token_off_localhost_and_never_debugs(
     monkeypatch.delenv("SOP_SERVE_TOKEN", raising=False)
     monkeypatch.setenv("FLASK_DEBUG", "1")
     started: list[tuple[str, int, object, object]] = []
+    apps: list[Flask] = []
 
-    def run_simple(host: str, port: int, app: object, **options: object) -> None:
+    def run_simple(host: str, port: int, app: Flask, **options: object) -> None:
+        apps.append(app)
         started.append((host, port, options["use_debugger"], options["use_reloader"]))
 
     monkeypatch.setattr("werkzeug.serving.run_simple", run_simple)
 
     with pytest.raises(ConfigError, match="SOP_SERVE_TOKEN"):
         run(["serve", "--host", "0.0.0.0"])
+    monkeypatch.setenv("SOP_PERIOD", "7-days")
     assert run(["serve"]) == 0
+    screen = apps[0].test_client().get("/v1/screen.png")
+    assert "3 of the last 7 days" in screen.json["error"], "SOP_PERIOD is the default"
     monkeypatch.setenv("SOP_SERVE_TOKEN", "serve-secret")
     assert run(["serve", "--host", "0.0.0.0", "--port", "5050"]) == 0
 
@@ -336,6 +368,13 @@ def test_schedule_installs_for_this_folder_only_once_push_can_work(
     assert calls == [], "a push that cannot work is never scheduled"
 
     monkeypatch.setenv("SOP_TRMNL_WEBHOOK_URL", WEBHOOK)
+    monkeypatch.setenv("SOP_PERIOD", "30-days")
+    monkeypatch.setenv("SOP_SERIES_DAYS", "14")
+    with pytest.raises(ConfigError, match="SOP_SERIES_DAYS to 30 or more"):
+        run(["schedule"])
+    assert calls == []
+
+    monkeypatch.setenv("SOP_SERIES_DAYS", "30")
     assert run(["schedule"]) == 0
     assert run(["schedule", "--every", "6"]) == 0
     assert run(["schedule", "--remove"]) == 0

@@ -124,7 +124,7 @@ def grouped_bar_chart(
     _left, top, _right, bottom = bounds
     frame = chart_frame(
         draw,
-        [[point.views, point.visitors] for point in points],
+        [[point.views, point.visitors or 0] for point in points],
         [point.date for point in points],
         bounds=bounds,
         colors=colors,
@@ -153,7 +153,7 @@ def grouped_bar_chart(
                 draw,
                 (
                     visitors_left,
-                    bar_top(point.visitors, frame.upper, top, bottom),
+                    bar_top(point.visitors or 0, frame.upper, top, bottom),
                     visitors_left + visitors_width - 1,
                     bottom - 1,
                 ),
@@ -161,6 +161,27 @@ def grouped_bar_chart(
                 style="striped",
             )
     return drawn
+
+
+def views_bar_chart(
+    draw: ImageDraw.ImageDraw,
+    points: list[DayPoint],
+    *,
+    bounds: tuple[int, int, int, int],
+    colors: LayoutColors,
+    scale: float,
+) -> list[DayPoint]:
+    """Draw daily views alone, for a source that counts no visitors."""
+
+    days = _single_bars(
+        draw,
+        [point.views for point in points],
+        [point.date for point in points],
+        bounds=bounds,
+        colors=colors,
+        scale=scale,
+    )
+    return points[-days:] if days else []
 
 
 def sales_bar_chart(
@@ -175,23 +196,43 @@ def sales_bar_chart(
     """Draw daily sales in whole units of `currency`, as `grouped_bar_chart`
     draws views."""
 
-    _left, top, _right, bottom = bounds
-    sales = [whole_units(row.sales) for row in rows]
-    frame = chart_frame(
+    days = _single_bars(
         draw,
-        [[value] for value in sales],
+        [whole_units(row.sales) for row in rows],
         [row.date for row in rows],
         bounds=bounds,
         colors=colors,
         scale=scale,
-        min_column=MIN_SPARK_COLUMN,
         tick_prefix=currency_prefix(currency),
     )
-    if not frame.days:
-        return []
-    for (column_left, column_right), value in zip(
-        frame.columns, sales[-frame.days :], strict=True
-    ):
+    return rows[-days:] if days else []
+
+
+def _single_bars(
+    draw: ImageDraw.ImageDraw,
+    values: list[int],
+    dates: list[date],
+    *,
+    bounds: tuple[int, int, int, int],
+    colors: LayoutColors,
+    scale: float,
+    tick_prefix: str = "",
+) -> int:
+    """Draw one solid bar a day, and return how many days fit."""
+
+    _left, top, _right, bottom = bounds
+    frame = chart_frame(
+        draw,
+        [[value] for value in values],
+        dates,
+        bounds=bounds,
+        colors=colors,
+        scale=scale,
+        min_column=MIN_SPARK_COLUMN,
+        tick_prefix=tick_prefix,
+    )
+    drawn = values[-frame.days :] if frame.days else []
+    for (column_left, column_right), value in zip(frame.columns, drawn, strict=True):
         # A pixel between days, or equal neighbours merge into one block.
         width = max(1, column_right - column_left - 1)
         draw_bar(
@@ -205,7 +246,7 @@ def sales_bar_chart(
             fill=colors.views,
             style="solid",
         )
-    return rows[-frame.days :]
+    return frame.days
 
 
 def draw_chart_legend(

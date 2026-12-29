@@ -39,7 +39,11 @@ def _blank(tmp_path: Path) -> Config:
         poll_interval_seconds=3600,
         source="direct",
         source_url=None,
+        parsely_site_id=None,
+        parsely_api_secret=None,
+        parsely_time_zone=None,
         serve_token=None,
+        period="today",
         view="stats",
         panel=None,
         trmnl_webhook_url=None,
@@ -128,7 +132,19 @@ def test_check_says_which_screen_a_push_draws(tmp_path: Path) -> None:
     assert traffic.done and "SOP_VIEW=commerce" in traffic.detail
     assert screen(replace(_complete(tmp_path), view="commerce")).done
     mistyped = screen(replace(_complete(tmp_path), view="orders"))
-    assert not mistyped.done and "stats or commerce" in mistyped.detail
+    assert not mistyped.done and "stats, commerce, or posts" in mistyped.detail
+
+    for view in ("stats", "commerce"):
+        week = screen(replace(_complete(tmp_path), view=view, period="7-days"))
+        assert week.done and week.detail.startswith("last 7 days, ")
+    month = replace(_complete(tmp_path), period="30-days", series_days=14)
+    with pytest.raises(ConfigError) as refused:
+        build_service(month)
+    assert not screen(month).done
+    assert screen(month).detail == str(refused.value)
+    # The other `sop serve` decides how many days it fetches.
+    reader = replace(month, source="url", source_url="https://stats.example")
+    assert screen(reader).done
 
 
 def test_check_and_push_agree_on_the_stats_source(tmp_path: Path) -> None:
@@ -161,6 +177,61 @@ def test_check_and_push_agree_on_the_stats_source(tmp_path: Path) -> None:
         assert not step.done, url
         assert step.detail == str(refused.value)
         assert SECRET not in step.detail
+
+
+def test_parsely_needs_its_own_settings_and_no_login(tmp_path: Path) -> None:
+    """Check never calls ready a Parse.ly setup that push refuses."""
+    names = ["Parse.ly site", "Parse.ly API secret", "Parse.ly time zone"]
+    wordpress = _complete(tmp_path)
+    blank = replace(wordpress, source="parsely", site=None)
+    ready = replace(
+        blank,
+        parsely_site_id="example.com",
+        parsely_api_secret=SECRET,
+        parsely_time_zone="Europe/Berlin",
+    )
+
+    missing = _steps(blank)
+    assert list(missing)[:3] == names
+    assert not any(missing[name].done for name in names)
+    assert "PARSELY_SITE_ID" in missing["Parse.ly site"].detail
+    assert "PARSELY_API_SECRET" in missing["Parse.ly API secret"].detail
+    assert "PARSELY_TIME_ZONE" in missing["Parse.ly time zone"].detail
+    assert "WordPress.com login" not in missing
+    fields = ("parsely_site_id", "parsely_api_secret", "parsely_time_zone")
+    for name, field in zip(names, fields, strict=True):
+        one_missing = _steps(replace(ready, **{field: None}))
+        assert [key for key, step in one_missing.items() if not step.done] == [name]
+
+    steps = _steps(ready)
+    assert all(step.done for step in steps.values())
+    assert steps["Parse.ly site"].detail == "example.com"
+    assert "sop fetch" in steps["Parse.ly API secret"].detail, "check asks no one"
+    assert "engaged minutes" in steps["Screen"].detail
+    assert "SOP_VIEW=posts" in steps["Screen"].detail
+    assert _steps(replace(ready, view="posts"))["Screen"].done
+    # The dashboard shows the two on one page, so they can be swapped.
+    swapped = _steps(replace(ready, parsely_site_id=SECRET))["Parse.ly site"]
+    assert SECRET not in swapped.detail
+    assert not any(SECRET in step.detail for step in steps.values())
+
+    store = replace(ready, view="commerce")
+    with pytest.raises(ConfigError) as refused:
+        build_service(store)
+    assert not _steps(store)["Screen"].done
+    assert _steps(store)["Screen"].detail == str(refused.value)
+
+    # Only the other `sop serve` knows what it counts, so check promises nothing.
+    reader = replace(ready, source="url", source_url="https://stats.example")
+    for view in ("stats", "posts", "commerce"):
+        screen = _steps(replace(reader, view=view))["Screen"]
+        assert screen.done and "sop serve it reads from has" in screen.detail
+
+    posts = replace(wordpress, view="posts")
+    with pytest.raises(ConfigError) as refused:
+        build_service(posts)
+    assert not _steps(posts)["Screen"].done
+    assert _steps(posts)["Screen"].detail == str(refused.value)
 
 
 def test_check_never_prints_a_secret_and_exits_by_readiness(

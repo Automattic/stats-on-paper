@@ -2,9 +2,9 @@
 
 ## Setting up Stats on Paper for someone's TRMNL
 
-The goal: the person's WordPress.com or Jetpack site stats appear on their
-TRMNL and refresh every few hours. That takes a login for their site, the
-TRMNL plugin's Webhook URL, and the schedule. Setup is done when
+The goal: the person's WordPress.com, Jetpack, or Parse.ly stats appear on
+their TRMNL and refresh every few hours. That takes a login for their site, or
+its Parse.ly API secret, the TRMNL plugin's Webhook URL, and the schedule. Setup is done when
 `uv run sop check` ends with `All set`. You do the terminal work. The person
 does everything that needs their accounts, in their own browser.
 
@@ -13,9 +13,9 @@ does everything that needs their accounts, in their own browser.
 - **The person does the account steps.** They sign in, approve access, and
   add the TRMNL plugin. Tell them exactly what to enter; do not fill in or
   submit those pages for them.
-- **Treat three things as passwords:** `SOP_TRMNL_WEBHOOK_URL`, the token
-  file `sop login` writes, and `WPCOM_CLIENT_SECRET`, which only an app of
-  the person's own uses. Do not ask for them in chat, print them, or commit
+- **Treat four things as passwords:** `SOP_TRMNL_WEBHOOK_URL`, the token
+  file `sop login` writes, `PARSELY_API_SECRET`, and `WPCOM_CLIENT_SECRET`,
+  which only an app of the person's own uses. Do not ask for them in chat, print them, or commit
   them. Leave the token file where `sop login` saves it. Ask the person to
   paste the others into `.env` themselves, and open the file for them:
   `open -t .env` on macOS, `xdg-open .env` on Linux. File browsers hide
@@ -31,7 +31,10 @@ does everything that needs their accounts, in their own browser.
 
 ### Ask first
 
-1. The site's address, such as `example.com` or `example.wordpress.com`.
+1. The site's address, such as `example.com` or `example.wordpress.com`, and
+   whether its stats come from WordPress.com or Jetpack, or from Parse.ly.
+   Parse.ly needs a plan with the Parse.ly API and an admin who can copy its
+   secret.
 2. Which TRMNL they have, which gives `SOP_PANEL`:
 
    | Their TRMNL | `SOP_PANEL` |
@@ -46,8 +49,15 @@ does everything that needs their accounts, in their own browser.
 4. Whether the site sells through WooCommerce. If it does, ask which screen
    they want: the store screen shows today's sales, orders, and conversion
    (orders per visitor) over a chart of daily sales. The traffic screen,
-   views and visitors, is the default and works for every site.
-5. How often the screen should update: every 1, 2, 3, 4, 6, or 12 hours.
+   views and visitors, is the default and works for every site. With
+   Parse.ly there is no store screen; ask instead whether they want the
+   traffic screen, with today's views and engaged minutes over a chart of
+   daily views, or the posts screen, with the same figures over the day's five
+   most viewed posts.
+5. Which days the figures should cover: today, which is the default, the last
+   7 days, or the last 30 days. A small site may prefer 7 or 30, since one
+   day's numbers can be close to zero. The chart shows 30 days either way.
+6. How often the screen should update: every 1, 2, 3, 4, 6, or 12 hours.
    Suggest the default, every 3 hours: the stats are daily counts, so more
    often adds little. Pushing does not wake the TRMNL or use its battery;
    the device's refresh rate in TRMNL decides that.
@@ -89,7 +99,29 @@ Until `All set` it exits with status 1; that is expected, not a failure.
    lines, and open the file for them. `sop check` shows the screen it will
    draw.
 
-3. **Log in.** `sop login` uses Stats on Paper's own WordPress.com app, so
+   For the last 7 or 30 days (question 5), set `SOP_PERIOD` to `7-days` or
+   `30-days`, whichever the source.
+
+   For Parse.ly, leave `WPCOM_SITE` blank and set `SOP_SOURCE=parsely`,
+   `PARSELY_SITE_ID` to the Site ID exactly as the person's Parse.ly dashboard
+   shows it, usually the site's domain, and `PARSELY_TIME_ZONE` to the time zone on the
+   dashboard's **Preferences** page, such as `America/New_York`. Ask the
+   person for both; do not guess the time zone from theirs. `SOP_VIEW` is
+   `stats` for the traffic screen and `posts` for the posts screen.
+
+3. **Log in.** For Parse.ly there is no login: the person opens **API
+   settings** in the Parse.ly dashboard's account menu and pastes the API
+   secret into `.env` as `PARSELY_API_SECRET`. Confirm with
+   `uv run sop fetch`, which takes longest the first time, and ask the person
+   to compare the views and engaged minutes of `yesterday` in it with the same
+   day in the dashboard, and whether `date` and `utc_offset` are the site's: the
+   numbers look right even with a wrong time zone. It has no visitors: Parse.ly's API does not count them
+   for a whole site. Then go on
+   to step 4. `Parse.ly refused` means the Site ID or the secret is wrong, and
+   `has no traffic` that the Site ID is not written as the dashboard shows it,
+   unless the site really had no views in those days.
+
+   For WordPress.com or Jetpack, `sop login` uses Stats on Paper's own WordPress.com app, so
    there is no app to create; if the person asks for an app of their own,
    `README.md` says how. Run `uv run sop login`. It waits up to five minutes
    for the person, so run it in the background if your tools block on a
@@ -154,7 +186,7 @@ Until `All set` it exits with status 1; that is expected, not a failure.
 6. **Schedule it.** Without it the TRMNL shows the step 5 picture for good.
    If your question at the start did not cover it, ask now. From the
    checkout folder, run `uv run sop schedule`, which pushes every 3 hours, or
-   `uv run sop schedule --every <hours>` with their answer to question 5. It
+   `uv run sop schedule --every <hours>` with their answer to question 6. It
    replaces any earlier Stats on Paper schedule and leaves other jobs alone.
    `sop check` then ends with `All set`. On macOS a notification says a
    background item was added; tell the person it is this schedule, listed as

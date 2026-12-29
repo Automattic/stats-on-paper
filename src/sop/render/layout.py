@@ -4,17 +4,27 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import TypeVar
 
 from PIL import Image, ImageDraw, ImageFont
 
-from sop.models import Commerce, StatsSnapshot
+from sop.models import (
+    PERIODS,
+    Commerce,
+    DayOrders,
+    DayPoint,
+    StatsSnapshot,
+    TopPost,
+    Totals,
+)
 from sop.render.assets import load_font, logo_image
 from sop.render.chart import (
     bar_sparkline,
     draw_chart_legend,
     grouped_bar_chart,
     sales_bar_chart,
+    views_bar_chart,
 )
 from sop.render.format import (
     AGED_AFTER_SECONDS,
@@ -24,22 +34,36 @@ from sop.render.format import (
     safe_ratio,
     site_domain,
     source_label,
+    time_per_view,
     trend_period_label,
     updated_label,
+    whole_minutes,
     whole_units,
 )
 from sop.render.output import quantize
 from sop.render.palette import BACKGROUND, LayoutColors, PanelProfile, layout_colors
-from sop.render.text import draw_right_text, fit_middle_text, font_to_fit, text_width
+from sop.render.text import (
+    draw_right_text,
+    drawable_text,
+    fit_middle_text,
+    fit_start_text,
+    font_to_fit,
+    text_width,
+)
 
-# What a view draws inside the frame's header and footer, given the panel size.
+# What a view draws inside the frame's header and footer, given the panel size
+# and the period its figures cover.
 _Body = Callable[
-    [ImageDraw.ImageDraw, StatsSnapshot, LayoutColors, tuple[int, int]], None
+    [ImageDraw.ImageDraw, StatsSnapshot, LayoutColors, tuple[int, int], str], None
 ]
 
 
 class UnsupportedView(ValueError):
     """The view does not exist, or this snapshot cannot fill it."""
+
+
+class MissingDays(UnsupportedView):
+    """The snapshot has fewer days than the period adds up."""
 
 
 @dataclass(frozen=True)
@@ -48,6 +72,8 @@ class _Money:
     prefix: str
 
 
+# A day of a series, whatever it counts.
+_Row = TypeVar("_Row", DayPoint, DayOrders)
 # A count, an amount, or text already written out, such as 1.5× or —.
 _Figure = int | _Money | str
 
@@ -68,6 +94,7 @@ def render(
     profile: PanelProfile,
     *,
     view: str = "stats",
+    period: str = "today",
     now: datetime | None = None,
 ) -> Image.Image:
     """Render a snapshot without network, configuration, or panel access."""
@@ -78,6 +105,10 @@ def render(
         raise UnsupportedView(
             f"Unknown view {view!r}. Choose one of: {', '.join(VIEWS)}."
         ) from None
+    if period not in PERIODS:
+        raise UnsupportedView(
+            f"Unknown period {period!r}. Choose one of: {', '.join(PERIODS)}."
+        )
     current = now or datetime.now(UTC)
     if current.tzinfo is None:
         raise ValueError("now must be timezone-aware")
@@ -93,11 +124,11 @@ def render(
         draw.fontmode = "1"
     colors = layout_colors(profile, snapshot.source)
     if profile.size[1] <= 160:
-        _draw_compact_chrome(image, draw, snapshot, colors, delayed, crisp)
-        draw_compact(draw, snapshot, colors, profile.size)
+        _draw_compact_chrome(image, draw, snapshot, colors, period, delayed, crisp)
+        draw_compact(draw, snapshot, colors, profile.size, period)
     else:
-        _draw_large_chrome(image, draw, snapshot, colors, delayed, crisp)
-        draw_large(draw, snapshot, colors, profile.size)
+        _draw_large_chrome(image, draw, snapshot, colors, period, delayed, crisp)
+        draw_large(draw, snapshot, colors, profile.size, period)
     return quantize(image, profile)
 
 
@@ -109,11 +140,93 @@ def _require_commerce(snapshot: StatsSnapshot) -> Commerce:
     return snapshot.commerce
 
 
+def _require_posts(snapshot: StatsSnapshot, period: str) -> list[TopPost]:
+    if snapshot.posts is None:
+        raise UnsupportedView("This snapshot has no top posts.")
+    return snapshot.posts[period]
+
+
+def _period_days(snapshot: StatsSnapshot, rows: list[_Row], period: str) -> list[_Row]:
+    """The rows of the period's days, which must all be there: a total that
+    lacks some would pass for a quiet period."""
+
+    days = PERIODS[period]
+    first = snapshot.date - timedelta(days=days - 1)
+    covered = [row for row in rows if first <= row.date <= snapshot.date]
+    if len(covered) < days:
+        raise MissingDays(f"This snapshot has {len(covered)} of the last {days} days.")
+    return covered
+
+
+def _period_totals(snapshot: StatsSnapshot, period: str) -> Totals:
+    """The period's traffic. Its visitors are each day's added up, as in the
+    7- and 30-day highlights of WordPress.com, so someone who came on two days
+    counts twice."""
+
+    if period == "today":
+        return snapshot.today
+    days = _period_days(snapshot, snapshot.series, period)
+    counts_visitors = snapshot.today.visitors is not None
+    return Totals(
+        views=sum(day.views for day in days),
+        visitors=sum(day.visitors or 0 for day in days) if counts_visitors else None,
+        likes=None,
+        comments=None,
+        engaged_minutes=(
+            round(sum(day.engaged_minutes or 0 for day in days), 2)
+            if snapshot.today.engaged_minutes is not None
+            else None
+        ),
+    )
+
+
+def _period_orders(snapshot: StatsSnapshot, period: str) -> tuple[int, float]:
+    """The period's orders and sales."""
+
+    commerce = _require_commerce(snapshot)
+    if period == "today":
+        return commerce.orders, commerce.sales
+    days = _period_days(snapshot, commerce.series, period)
+    # Added as they are, 30 days of $1.15 come to just under $34.50. No currency
+    # has more than four decimals.
+    return sum(day.orders for day in days), round(sum(day.sales for day in days), 4)
+
+
+def _draw_header(
+    draw: ImageDraw.ImageDraw,
+    snapshot: StatsSnapshot,
+    colors: LayoutColors,
+    period: str,
+    *,
+    at: tuple[int, int],
+    right: int,
+    domain_font: ImageFont.FreeTypeFont,
+    period_font: ImageFont.FreeTypeFont,
+) -> None:
+    """The site's domain, giving way to the period on the same baseline. Today
+    goes unnamed: the footer dates it."""
+
+    left, y = at
+    room = right - left
+    if period != "today":
+        label = trend_period_label(PERIODS[period], compact=False)
+        drop = domain_font.getmetrics()[0] - period_font.getmetrics()[0]
+        draw_right_text(draw, right, y + drop, label, font=period_font, fill=colors.ink)
+        room -= text_width(draw, label, period_font) + round(domain_font.size)
+    draw.text(
+        at,
+        fit_middle_text(draw, site_domain(snapshot.site), domain_font, room),
+        fill=colors.ink,
+        font=domain_font,
+    )
+
+
 def _draw_compact_chrome(
     image: Image.Image,
     draw: ImageDraw.ImageDraw,
     snapshot: StatsSnapshot,
     colors: LayoutColors,
+    period: str,
     delayed: bool,
     crisp: bool,
 ) -> None:
@@ -123,13 +236,18 @@ def _draw_compact_chrome(
     margin = 7
     right = width - margin
     footer_top = 98
-    domain_font = load_font("bold", 10)
     footer_font = load_font("bold", 9)
 
-    domain = fit_middle_text(
-        draw, site_domain(snapshot.site), domain_font, right - margin
+    _draw_header(
+        draw,
+        snapshot,
+        colors,
+        period,
+        at=(margin, 2),
+        right=right,
+        domain_font=load_font("bold", 10),
+        period_font=load_font("regular", 9),
     )
-    draw.text((margin, 2), domain, fill=colors.ink, font=domain_font)
     draw.line((margin, 16, right, 16), fill=colors.divider, width=1)
 
     draw.line((0, footer_top, width - 1, footer_top), fill=colors.footer_rule, width=2)
@@ -163,17 +281,19 @@ def _draw_compact(
     snapshot: StatsSnapshot,
     colors: LayoutColors,
     size: tuple[int, int],
+    period: str,
 ) -> None:
-    """Views, their daily trend, and visitors."""
+    """Views, their daily trend, and visitors or engaged minutes."""
 
+    views, second, _ = _traffic_figures(_period_totals(snapshot, period))
     _draw_compact_figures(
         draw,
         colors,
         size[0],
-        hero=("VIEWS", snapshot.today.views),
+        hero=views,
         trend=[point.views for point in snapshot.series],
         trend_name="VIEWS",
-        second=("VISITORS", snapshot.today.visitors),
+        second=second,
     )
 
 
@@ -182,18 +302,20 @@ def _draw_commerce_compact(
     snapshot: StatsSnapshot,
     colors: LayoutColors,
     size: tuple[int, int],
+    period: str,
 ) -> None:
     """Sales, their daily trend, and orders."""
 
     commerce = _require_commerce(snapshot)
+    orders, sales = _period_orders(snapshot, period)
     _draw_compact_figures(
         draw,
         colors,
         size[0],
-        hero=_amount("SALES", commerce.sales, commerce.currency),
+        hero=_amount("SALES", sales, commerce.currency),
         trend=[whole_units(row.sales) for row in commerce.series],
         trend_name="SALES",
-        second=("ORDERS", commerce.orders),
+        second=("ORDERS", orders),
     )
 
 
@@ -244,6 +366,7 @@ def _draw_large_chrome(
     draw: ImageDraw.ImageDraw,
     snapshot: StatsSnapshot,
     colors: LayoutColors,
+    period: str,
     delayed: bool,
     crisp: bool,
 ) -> None:
@@ -253,14 +376,17 @@ def _draw_large_chrome(
     scale = min(width / 800, height / 480)
     margin = round(32 * scale)
     right = width - margin
-    domain_font = load_font("bold", max(14, round(20 * scale)))
     footer_font = load_font("bold", max(12, round(16 * scale)))
 
-    draw.text(
-        (margin, round(22 * scale)),
-        fit_middle_text(draw, site_domain(snapshot.site), domain_font, right - margin),
-        fill=colors.ink,
-        font=domain_font,
+    _draw_header(
+        draw,
+        snapshot,
+        colors,
+        period,
+        at=(margin, round(22 * scale)),
+        right=right,
+        domain_font=load_font("bold", max(14, round(20 * scale))),
+        period_font=load_font("bold", max(12, round(16 * scale))),
     )
 
     footer_top = round(height * (0.925 if height >= 900 else 0.90))
@@ -301,22 +427,18 @@ def _draw_large(
     snapshot: StatsSnapshot,
     colors: LayoutColors,
     size: tuple[int, int],
+    period: str,
 ) -> None:
-    """Views, visitors, and views per visitor over a daily chart of the pair."""
+    """The traffic figures over a daily chart of views, beside visitors where
+    the source counts them."""
 
     width, height = size
     scale = min(width / 800, height / 480)
     margin = round(32 * scale)
     right = width - margin
-    today = snapshot.today
-
     _draw_headlines(
         draw,
-        [
-            ("VIEWS", today.views),
-            ("VISITORS", today.visitors),
-            ("VIEWS / VISITOR", safe_ratio(today.views, today.visitors)),
-        ],
+        _traffic_figures(_period_totals(snapshot, period)),
         colors=colors,
         margin=margin,
         right=right,
@@ -324,17 +446,20 @@ def _draw_large(
     )
 
     title_y, chart_top, chart_bottom = _chart_rows(height, scale)
-    drawn = grouped_bar_chart(
+    counts_visitors = snapshot.today.visitors is not None
+    draw_chart = grouped_bar_chart if counts_visitors else views_bar_chart
+    drawn = draw_chart(
         draw,
         snapshot.series,
         bounds=(margin, chart_top, right, chart_bottom),
         colors=colors,
         scale=scale,
     )
+    name = "DAILY TRAFFIC" if counts_visitors else "DAILY VIEWS"
     _draw_chart_title(
         draw,
-        f"{trend_period_label(len(drawn), compact=False)} · DAILY TRAFFIC",
-        legend=True,
+        f"{trend_period_label(len(drawn), compact=False)} · {name}",
+        legend=counts_visitors,
         colors=colors,
         margin=margin,
         right=right,
@@ -343,18 +468,150 @@ def _draw_large(
     )
 
 
+def _traffic_figures(totals: Totals) -> list[tuple[str, _Figure]]:
+    """The three traffic figures. A source that counts no visitors has the time
+    people spent reading instead."""
+
+    if totals.visitors is None:
+        return [
+            ("VIEWS", totals.views),
+            ("ENGAGED MINUTES", whole_minutes(totals.engaged_minutes)),
+            ("TIME / VIEW", time_per_view(totals.engaged_minutes, totals.views)),
+        ]
+    return [
+        ("VIEWS", totals.views),
+        ("VISITORS", totals.visitors),
+        ("VIEWS / VISITOR", safe_ratio(totals.views, totals.visitors)),
+    ]
+
+
+def _draw_posts_large(
+    draw: ImageDraw.ImageDraw,
+    snapshot: StatsSnapshot,
+    colors: LayoutColors,
+    size: tuple[int, int],
+    period: str,
+) -> None:
+    """The traffic figures over the period's top posts and their views."""
+
+    posts = _require_posts(snapshot, period)
+    width, height = size
+    scale = min(width / 800, height / 480)
+    margin = round(32 * scale)
+    right = width - margin
+
+    _draw_headlines(
+        draw,
+        _traffic_figures(_period_totals(snapshot, period)),
+        colors=colors,
+        margin=margin,
+        right=right,
+        scale=scale,
+    )
+    title_y, _, _ = _chart_rows(height, scale)
+    _draw_chart_title(
+        draw,
+        "TOP POSTS · VIEWS",
+        legend=False,
+        colors=colors,
+        margin=margin,
+        right=right,
+        y=title_y,
+        scale=scale,
+    )
+    top = title_y + round(30 * scale)
+    _draw_post_rows(
+        draw,
+        posts[:5],
+        colors=colors,
+        margin=margin,
+        right=right,
+        top=top,
+        row_height=(round(height * 0.89) - top) // 5,
+        font_size=round(20 * scale),
+    )
+
+
+def _draw_posts_compact(
+    draw: ImageDraw.ImageDraw,
+    snapshot: StatsSnapshot,
+    colors: LayoutColors,
+    size: tuple[int, int],
+    period: str,
+) -> None:
+    """The period's top posts and their views, without the traffic figures."""
+
+    posts = _require_posts(snapshot, period)
+    draw.text(
+        (7, 20), "TOP POSTS · VIEWS", fill=colors.muted, font=load_font("regular", 9)
+    )
+    _draw_post_rows(
+        draw,
+        posts[:4],
+        colors=colors,
+        margin=7,
+        right=size[0] - 7,
+        top=33,
+        row_height=16,
+        font_size=10,
+    )
+
+
+def _draw_post_rows(
+    draw: ImageDraw.ImageDraw,
+    posts: list[TopPost],
+    *,
+    colors: LayoutColors,
+    margin: int,
+    right: int,
+    top: int,
+    row_height: int,
+    font_size: int,
+) -> None:
+    """A row per post under a rule: its rank, its title, and its views."""
+
+    title_font = load_font("regular", font_size)
+    count_font = load_font("bold", font_size)
+    inset = (row_height - round(font_size * 1.2)) // 2
+    title_left = margin + round(font_size * 1.4)
+    if not posts:
+        draw.text(
+            (margin, top + inset),
+            "No posts to show yet",
+            fill=colors.muted,
+            font=title_font,
+        )
+    for index, post in enumerate(posts):
+        y = top + index * row_height
+        draw.line((margin, y, right, y), fill=colors.divider)
+        y += inset
+        views = f"{post.views:,}"
+        views_left = right - text_width(draw, views, count_font)
+        title = fit_start_text(
+            draw,
+            drawable_text(post.title, title_font) or "(title cannot be shown)",
+            title_font,
+            views_left - font_size - title_left,
+        )
+        draw.text((margin, y), str(index + 1), fill=colors.views, font=count_font)
+        draw.text((title_left, y), title, fill=colors.ink, font=title_font)
+        draw_right_text(draw, right, y, views, font=count_font, fill=colors.ink)
+
+
 def _draw_commerce_large(
     draw: ImageDraw.ImageDraw,
     snapshot: StatsSnapshot,
     colors: LayoutColors,
     size: tuple[int, int],
+    period: str,
 ) -> None:
     """Sales, orders, and conversion over a daily sales chart, as WooCommerce's
     own apps lead."""
 
     commerce = _require_commerce(snapshot)
     currency = commerce.currency
-    visitors = snapshot.today.visitors
+    orders, sales = _period_orders(snapshot, period)
+    visitors = _period_totals(snapshot, period).visitors or 0
     width, height = size
     scale = min(width / 800, height / 480)
     margin = round(32 * scale)
@@ -363,14 +620,14 @@ def _draw_commerce_large(
     _draw_headlines(
         draw,
         [
-            _amount("SALES", commerce.sales, currency),
-            ("ORDERS", commerce.orders),
+            _amount("SALES", sales, currency),
+            ("ORDERS", orders),
             # Orders can outnumber the visitors counted, a renewal or an order
             # taken by hand among them, so the rate stops at 100% as it does
             # in WooCommerce's apps.
             (
                 "CONVERSION",
-                safe_percent(min(commerce.orders, visitors), visitors),
+                safe_percent(min(orders, visitors), visitors),
             ),
         ],
         colors=colors,
@@ -410,7 +667,8 @@ def _draw_headlines(
     scale: float,
 ) -> None:
     """Three figures, each a label over its value, the first flush left and
-    the others flush right in their columns."""
+    the others flush right in their columns. The values share the size that
+    the longest of them needs."""
 
     label_font = load_font("regular", max(11, round(15 * scale)))
     font_size = max(46, round(68 * scale))
@@ -423,16 +681,20 @@ def _draw_headlines(
         (margin + column + gap, margin + 2 * column + gap),
         (margin + 2 * (column + gap), right),
     ]
-    for index, ((left, column_right), (label, value)) in enumerate(
-        zip(columns, figures, strict=True)
-    ):
-        text, value_font = _fit_figure(
+    fitted = [
+        _fit_figure(
             draw,
             value,
             start_size=font_size,
             min_size=min_size,
-            max_width=column_right - left,
+            max_width=column,
         )
+        for _, value in figures
+    ]
+    value_font = min((font for _, font in fitted), key=lambda font: font.size)
+    for index, ((left, column_right), (label, _), (text, _)) in enumerate(
+        zip(columns, figures, fitted, strict=True)
+    ):
         if index == 0:
             draw.text((left, label_y), label, fill=colors.ink, font=label_font)
             draw.text((left, value_y), text, fill=colors.ink, font=value_font)
@@ -523,4 +785,5 @@ def _fit_figure(
 VIEWS: dict[str, tuple[_Body, _Body]] = {
     "stats": (_draw_compact, _draw_large),
     "commerce": (_draw_commerce_compact, _draw_commerce_large),
+    "posts": (_draw_posts_compact, _draw_posts_large),
 }

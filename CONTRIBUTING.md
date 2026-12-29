@@ -14,7 +14,7 @@ cd stats-on-paper
 uv sync --locked
 ```
 
-You do not need WordPress.com credentials to work on the code. The tests run
+You do not need WordPress.com or Parse.ly credentials to work on the code. The tests run
 offline and never read your `.env`.
 
 ## Run the checks
@@ -40,7 +40,8 @@ request is merged.
   `socket.connect` and stubs out `.env` loading. Do not add live API or
   hardware calls to the suite.
 - `tests/fixtures/render-hashes.json` holds one hash per view and profile of
-  the sample snapshot, so any change that alters a pixel fails. If the
+  the sample snapshot, and per profile of its traffic as Parse.ly has it and of
+  two screens over the last 7 days, so any change that alters a pixel fails. If the
   change is intended, re-record in the same commit, which also regenerates
   the README's preview images:
 

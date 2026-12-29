@@ -52,6 +52,13 @@ Things worth knowing when you assess this project:
   [polling plugin](trmnl/polling/README.md#if-the-sign-in-may-have-leaked) it
   is your WordPress.com app's secret and a token that reads one site's stats
   and doesn't expire; its guide says how to replace them.
+- With `SOP_SOURCE=parsely`, `PARSELY_API_SECRET` in `.env` reads all of the
+  site's Parse.ly stats, and may do whatever else Parse.ly's API lets a site
+  do. If it may have leaked, an admin rotates it in the dashboard's API
+  settings and then expires the previous secret, which otherwise keeps working
+  for a grace period of up to 30 days. Parse.ly's API takes the secret in the
+  address of each request, so `sop` never logs or repeats that address, sends
+  it only over HTTPS, and follows no redirect.
 - `sop serve` is Flask's development server. Without `SOP_SERVE_TOKEN` set,
   the CLI refuses to bind to anything but localhost, and the server answers
   only requests addressed to localhost. Exposed further, it is meant to sit
