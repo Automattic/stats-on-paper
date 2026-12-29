@@ -10,7 +10,13 @@ from sop.config import ConfigError, app_refusal, load_config, require
 def test_blank_settings_mean_the_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """`.env.example` ships optional settings as blank lines."""
     monkeypatch.delenv("WPCOM_SITE", raising=False)
-    for name in ("SOP_TOKEN_PATH", "SOP_CACHE_DIR", "WPCOM_REDIRECT_URI", "SOP_VIEW"):
+    for name in (
+        "SOP_TOKEN_PATH",
+        "SOP_CACHE_DIR",
+        "WPCOM_REDIRECT_URI",
+        "SOP_VIEW",
+        "SOP_PERIOD",
+    ):
         monkeypatch.setenv(name, "")
 
     config = load_config()
@@ -18,6 +24,7 @@ def test_blank_settings_mean_the_defaults(monkeypatch: pytest.MonkeyPatch) -> No
     assert config.cache_dir == Path.home() / ".cache" / "sop"
     assert config.redirect_uri == "http://localhost:7670/callback"
     assert config.view == "stats" and config.oauth_scope == "stats"
+    assert config.period == "today"
 
 
 def test_each_site_keeps_its_own_token(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,10 +54,35 @@ def test_a_bad_or_missing_setting_is_named(monkeypatch: pytest.MonkeyPatch) -> N
         # Any longer and every on-schedule frame would say "Refresh delayed".
         ("SOP_POLL_INTERVAL_SECONDS", "7201", "at most 7200"),
         ("SOP_SOURCE", "url", "Missing SOP_SOURCE_URL"),
+        ("SOP_SOURCE", "jetpack", "'direct', 'parsely', or 'url'"),
+        ("SOP_PERIOD", "week", "today, 7-days, 30-days"),
     ):
         monkeypatch.setenv(name, value)
         with pytest.raises(ConfigError, match=message):
             load_config()
+        monkeypatch.delenv(name)
+
+
+def test_a_bad_parsely_setting_stops_only_parsely(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SOP_SOURCE_URL", "http://stats.lan:5000")
+    for name, value, message in (
+        ("PARSELY_SITE_ID", "https://example.com", "PARSELY_SITE_ID is the Site ID"),
+        ("PARSELY_TIME_ZONE", "Eastern", "America/New_York"),
+        ("PARSELY_TIME_ZONE", "America", "PARSELY_TIME_ZONE is not a time zone"),
+        ("PARSELY_TIME_ZONE", "America/", "PARSELY_TIME_ZONE is not a time zone"),
+        ("PARSELY_TIME_ZONE", "../UTC", "PARSELY_TIME_ZONE is not a time zone"),
+        # A fixed offset, which would be an hour off all summer.
+        ("PARSELY_TIME_ZONE", "EST", "PARSELY_TIME_ZONE is not a time zone"),
+    ):
+        monkeypatch.setenv(name, value)
+        monkeypatch.setenv("SOP_SOURCE", "parsely")
+        with pytest.raises(ConfigError, match=message):
+            load_config()
+        for source in ("direct", "url"):
+            monkeypatch.setenv("SOP_SOURCE", source)
+            assert load_config().source == source
         monkeypatch.delenv(name)
 
 

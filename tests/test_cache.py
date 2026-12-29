@@ -57,6 +57,14 @@ def test_fresh_cache_is_reused_and_stale_cache_is_replaced(
     assert calls == 1
     assert cache.load() == fresh
 
+    # However young, one with fewer days than the screen adds up is replaced.
+    cache.save(replace(fetched(datetime.now(UTC)), series=snapshot.series[-2:]))
+    longer = SnapshotService(cache=cache, fetch=fetch, days=3)
+    assert longer.get_snapshot(max_age=60).series == snapshot.series
+    assert calls == 2
+    longer.get_snapshot(max_age=60)
+    assert calls == 2
+
 
 def test_freshness_ends_with_max_age_or_the_sites_midnight(
     snapshot: StatsSnapshot,

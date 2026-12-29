@@ -7,10 +7,12 @@ import re
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast, get_args
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 
+from sop.models import PERIODS
 from sop.render.format import AGED_AFTER_SECONDS
 
 
@@ -24,6 +26,10 @@ SHARED_CLIENT_ID = "155360"
 SHARED_REDIRECT_URI = "http://localhost:7670/callback"
 
 
+# Where the numbers come from: WordPress.com, Parse.ly, or another `sop serve`.
+Source = Literal["direct", "parsely", "url"]
+
+
 @dataclass(frozen=True)
 class Config:
     client_id: str
@@ -34,10 +40,14 @@ class Config:
     cache_dir: Path
     series_days: int
     poll_interval_seconds: int
-    source: Literal["direct", "url"]
+    source: Source
     source_url: str | None
+    parsely_site_id: str | None
+    parsely_api_secret: str | None
+    parsely_time_zone: str | None
     serve_token: str | None
     view: str
+    period: str
     panel: str | None
     trmnl_webhook_url: str | None
 
@@ -61,6 +71,9 @@ class Config:
 _ENV_FOR_FIELD = {
     "site": "WPCOM_SITE",
     "source_url": "SOP_SOURCE_URL",
+    "parsely_site_id": "PARSELY_SITE_ID",
+    "parsely_api_secret": "PARSELY_API_SECRET",
+    "parsely_time_zone": "PARSELY_TIME_ZONE",
     "serve_token": "SOP_SERVE_TOKEN",
     "panel": "SOP_PANEL",
     "trmnl_webhook_url": "SOP_TRMNL_WEBHOOK_URL",
@@ -92,6 +105,41 @@ def _positive_int(name: str, default: int, *, maximum: int | None = None) -> int
     return value
 
 
+def _source() -> Source:
+    value = _setting("SOP_SOURCE", "direct").lower()
+    if value not in get_args(Source):
+        raise ConfigError(
+            "SOP_SOURCE must be 'direct', 'parsely', or 'url'. See .env.example."
+        )
+    return cast(Source, value)
+
+
+def _period() -> str:
+    value = _setting("SOP_PERIOD", "today").lower()
+    if value not in PERIODS:
+        raise ConfigError(f"SOP_PERIOD must be one of: {', '.join(PERIODS)}.")
+    return value
+
+
+def _time_zone(name: str) -> str | None:
+    value = _optional(name)
+    if value is None:
+        return None
+    try:
+        # A name without a slash is mostly a fixed offset, such as EST, which
+        # would be an hour off all summer.
+        if "/" not in value and value != "UTC":
+            raise ZoneInfoNotFoundError(value)
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as error:
+        raise ConfigError(
+            f"{name} is not a time zone this computer knows. Write it as a city's, "
+            "such as America/New_York, or UTC. A minimal Linux may need its tzdata "
+            "package first."
+        ) from error
+    return value
+
+
 def site_key(site: str) -> str:
     """A site name safe in a file name. A name that had to change gets a hash
     of itself, so café.example and cafè.example never share a login."""
@@ -117,16 +165,20 @@ def load_config() -> Config:
 
     load_dotenv()
 
-    source_value = _setting("SOP_SOURCE", "direct").lower()
-    if source_value not in {"direct", "url"}:
-        raise ConfigError("SOP_SOURCE must be 'direct' or 'url'. See .env.example.")
-    source: Literal["direct", "url"] = "url" if source_value == "url" else "direct"
-
+    source = _source()
     site = _optional("WPCOM_SITE")
     if site and "/" in site:
         raise ConfigError(
             "WPCOM_SITE is the site's address alone, such as example.com or "
             "example.wordpress.com, without https:// or a slash."
+        )
+    # Read only for Parse.ly, so a leftover one never stops another source.
+    parsely = source == "parsely"
+    parsely_site_id = _optional("PARSELY_SITE_ID") if parsely else None
+    if parsely_site_id and "/" in parsely_site_id:
+        raise ConfigError(
+            "PARSELY_SITE_ID is the Site ID as your Parse.ly dashboard shows it, "
+            "such as example.com, without https:// or a slash."
         )
     config = Config(
         client_id=_optional("WPCOM_CLIENT_ID") or SHARED_CLIENT_ID,
@@ -144,8 +196,12 @@ def load_config() -> Config:
         ),
         source=source,
         source_url=_optional("SOP_SOURCE_URL"),
+        parsely_site_id=parsely_site_id,
+        parsely_api_secret=_optional("PARSELY_API_SECRET") if parsely else None,
+        parsely_time_zone=_time_zone("PARSELY_TIME_ZONE") if parsely else None,
         serve_token=_optional("SOP_SERVE_TOKEN"),
         view=_setting("SOP_VIEW", "stats"),
+        period=_period(),
         panel=_optional("SOP_PANEL"),
         trmnl_webhook_url=_optional("SOP_TRMNL_WEBHOOK_URL"),
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from itertools import pairwise
@@ -16,19 +17,29 @@ class SnapshotFormatError(ValueError):
     """A snapshot JSON object does not match schema 2."""
 
 
+# The days a screen's figures can cover, all of them up to and with today.
+PERIODS = {"today": 1, "7-days": 7, "30-days": 30}
+
+
 @dataclass(frozen=True)
 class Totals:
+    """A day's counts. A source leaves what it does not count as None: Parse.ly
+    has no visitors to a whole site, likes, or comments, and WordPress.com no
+    engaged time."""
+
     views: int
-    visitors: int
-    likes: int
-    comments: int
+    visitors: int | None
+    likes: int | None
+    comments: int | None
+    engaged_minutes: float | None = None
 
 
 @dataclass(frozen=True)
 class DayPoint:
     date: date
     views: int
-    visitors: int
+    visitors: int | None
+    engaged_minutes: float | None = None
 
 
 @dataclass(frozen=True)
@@ -59,12 +70,18 @@ class Commerce:
 
 
 @dataclass(frozen=True)
+class TopPost:
+    title: str
+    views: int
+
+
+@dataclass(frozen=True)
 class StatsSnapshot:
     schema: int
     site: SiteRef
     fetched_at: datetime
-    # The site's day that `today` covers, as WordPress.com named it, and the
-    # UTC offset it counts the site's days in.
+    # The site's day that `today` covers, as WordPress.com named it or as
+    # PARSELY_TIME_ZONE has it, and the UTC offset the site's days are counted in.
     date: date
     utc_offset: timedelta
     today: Totals
@@ -72,6 +89,9 @@ class StatsSnapshot:
     series: list[DayPoint]
     commerce: Commerce | None
     source: str
+    # Each period's most viewed posts, the most viewed first; only Parse.ly has
+    # them.
+    posts: dict[str, list[TopPost]] | None = None
 
     @property
     def day_ends_at(self) -> datetime:
@@ -103,6 +123,7 @@ class StatsSnapshot:
                     "date": point.date.isoformat(),
                     "views": point.views,
                     "visitors": point.visitors,
+                    "engaged_minutes": point.engaged_minutes,
                 }
                 for point in self.series
             ],
@@ -121,6 +142,14 @@ class StatsSnapshot:
                     ],
                 }
                 if self.commerce is not None
+                else None
+            ),
+            "posts": (
+                {
+                    period: [asdict(post) for post in posts]
+                    for period, posts in self.posts.items()
+                }
+                if self.posts is not None
                 else None
             ),
             "source": self.source,
@@ -157,7 +186,10 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
             DayPoint(
                 date=_date(row.get("date"), f"{where}.date"),
                 views=_count(row.get("views"), f"{where}.views"),
-                visitors=_count(row.get("visitors"), f"{where}.visitors"),
+                visitors=_optional(_count, row.get("visitors"), f"{where}.visitors"),
+                engaged_minutes=_optional(
+                    _amount, row.get("engaged_minutes"), f"{where}.engaged_minutes"
+                ),
             )
             for where, row in _objects(root.get("series"), "series")
         ],
@@ -190,6 +222,28 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
             ),
         )
 
+    posts = None
+    if root.get("posts") is not None:
+        lists = _mapping(root["posts"], "posts")
+        posts = {
+            period: [
+                TopPost(
+                    title=_string(row.get("title"), f"{where}.title"),
+                    views=_count(row.get("views"), f"{where}.views"),
+                )
+                for where, row in _objects(lists.get(period), f"posts.{period}")
+            ]
+            for period in PERIODS
+        }
+
+    today = _totals(root.get("today"), "today")
+    yesterday = _totals(root.get("yesterday"), "yesterday")
+    # A period adds up its days, so a gap would read as a day without any.
+    for name in ("visitors", "engaged_minutes"):
+        counts = [getattr(day, name) for day in (today, yesterday, *series)]
+        if len({count is None for count in counts}) > 1:
+            raise SnapshotFormatError(f"{name} on some days and not on others")
+
     # The footer dates the figures by the fetch time on the site's clock, and
     # the store screen reads today's sales from the chart's last day, so a
     # snapshot whose days disagree would print one day's numbers as another's.
@@ -220,11 +274,12 @@ def snapshot_from_public_json(payload: object) -> StatsSnapshot:
         fetched_at=fetched_at,
         date=site_day,
         utc_offset=utc_offset,
-        today=_totals(root.get("today"), "today"),
-        yesterday=_totals(root.get("yesterday"), "yesterday"),
+        today=today,
+        yesterday=yesterday,
         series=series,
         commerce=commerce,
         source=_string(root.get("source"), "source"),
+        posts=posts,
     )
 
 
@@ -283,6 +338,7 @@ def is_finite_number(value: object) -> TypeGuard[int | float]:
 
 
 _Day = TypeVar("_Day", DayPoint, DayOrders)
+_Number = TypeVar("_Number", int, float)
 
 
 def _by_day(rows: list[_Day], name: str) -> list[_Day]:
@@ -310,10 +366,21 @@ def _totals(value: object, name: str) -> Totals:
     data = _mapping(value, name)
     return Totals(
         views=_count(data.get("views"), f"{name}.views"),
-        visitors=_count(data.get("visitors"), f"{name}.visitors"),
-        likes=_count(data.get("likes"), f"{name}.likes"),
-        comments=_count(data.get("comments"), f"{name}.comments"),
+        visitors=_optional(_count, data.get("visitors"), f"{name}.visitors"),
+        likes=_optional(_count, data.get("likes"), f"{name}.likes"),
+        comments=_optional(_count, data.get("comments"), f"{name}.comments"),
+        engaged_minutes=_optional(
+            _amount, data.get("engaged_minutes"), f"{name}.engaged_minutes"
+        ),
     )
+
+
+def _optional(
+    parse: Callable[[object, str], _Number], value: object, name: str
+) -> _Number | None:
+    """A figure its source may not count, which is written as null."""
+
+    return None if value is None else parse(value, name)
 
 
 def _mapping(value: object, name: str) -> dict[str, Any]:

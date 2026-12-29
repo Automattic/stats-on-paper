@@ -14,7 +14,7 @@ from sop.cache import SnapshotCache
 from sop.client import AuthenticationError
 from sop.config import ConfigError, load_config
 from sop.http_service import create_app
-from sop.models import StatsSnapshot
+from sop.models import DayPoint, StatsSnapshot
 from sop.render.layout import UnsupportedView
 from sop.service import SnapshotService, build_service
 
@@ -78,6 +78,13 @@ def test_the_screen_is_the_panels_own_png_with_an_etag(
     tmp_path: Path, snapshot: StatsSnapshot
 ) -> None:
     """The route, `sop render`, and `sop push` share one encoder."""
+    snapshot = replace(
+        snapshot,
+        series=[
+            DayPoint(snapshot.date - timedelta(days=ago), views=200, visitors=100)
+            for ago in range(8, -1, -1)
+        ],
+    )
     client = serve(tmp_path, lambda: snapshot)
 
     response = client.get("/v1/screen.png?panel=trmnl-bwry")
@@ -92,6 +99,13 @@ def test_the_screen_is_the_panels_own_png_with_an_etag(
     assert store.status_code == 200
     assert store.data != response.data
 
+    week = client.get("/v1/screen.png?panel=trmnl-bwry&period=7-days")
+    assert week.status_code == 200 and week.data != response.data
+    weekly = serve(tmp_path, lambda: snapshot, default_period="7-days")
+    assert weekly.get("/v1/screen.png?panel=trmnl-bwry").data == week.data
+
+    assert client.get("/v1/screen.png?period=week").status_code == 400
+    assert client.get("/v1/screen.png?period=30-days").status_code == 400
     assert client.get("/v1/screen.png?panel=unknown").status_code == 400
     assert client.get("/v1/screen.png?view=nope").status_code == 400
     # A typo in SOP_VIEW stops the server starting, not every request.

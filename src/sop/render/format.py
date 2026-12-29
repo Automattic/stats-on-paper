@@ -57,6 +57,23 @@ def safe_ratio(numerator: int, denominator: int) -> str:
     return f"{numerator / denominator:.1f}×"
 
 
+def whole_minutes(minutes: float | None) -> int | str:
+    """Engaged minutes, where a few seconds are not yet nothing."""
+
+    if minutes is None:
+        return "—"
+    return "<1" if 0 < minutes < 1 else whole_units(minutes)
+
+
+def time_per_view(minutes: float | None, views: int) -> str:
+    """Engaged time per view, in minutes and seconds: 1:15."""
+
+    if minutes is None or views <= 0:
+        return "—"
+    minute, second = divmod(round(minutes * 60 / views), 60)
+    return f"{minute}:{second:02d}"
+
+
 def safe_percent(numerator: int, denominator: int) -> str:
     if denominator <= 0:
         return "—"

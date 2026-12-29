@@ -6,6 +6,38 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+### Added
+
+- `SOP_SOURCE=parsely` draws the traffic screen from Parse.ly, with Parse.ly's
+  mark: today's views, engaged minutes, and engaged time per view over a chart
+  of daily views. It needs a plan with the Parse.ly API. `PARSELY_SITE_ID`,
+  `PARSELY_API_SECRET`, and `PARSELY_TIME_ZONE` connect it, `sop check` says
+  which are missing, and README.md says where to find them.
+- `SOP_VIEW=posts` draws the same figures over the day's five most viewed
+  posts. Only Parse.ly has them.
+- `SOP_PERIOD=7-days` and `SOP_PERIOD=30-days` make the figures of every
+  screen, from WordPress.com and Parse.ly alike, add up the last 7 or 30 days,
+  today so far included, and name them at the top right. The chart stays daily,
+  and the top posts are those of the period. `--period` does it for one
+  command, and `&period=` for one request to `sop serve`.
+- The snapshot has `posts`, a list for each period, and its `today`,
+  `yesterday`, and each day of its `series` have `engaged_minutes`; all are
+  null from WordPress.com. From Parse.ly, `visitors`, `likes`, and `comments`
+  are null, so a `sop` that reads Parse.ly's numbers from a `sop serve` needs
+  1.1.0 too.
+
+### Changed
+
+- When `sop serve` stops on a setting, its log says to restart it after
+  changing that setting: it reads `.env` only when it starts.
+- `sop schedule` refuses a screen no push could draw, such as a mistyped
+  `SOP_VIEW`, and `sop push` no longer records that as a failed push, which
+  `sop check` went on repeating after the setting was right.
+- The three headline figures share one size. A figure too long for its column
+  used to shrink alone, which left a large site's three on different lines.
+
 ## [1.0.0] - 2026-12-16
 
 The first stable release. From here on, a change that breaks a setup, a
@@ -162,7 +194,8 @@ First public release.
 
 The Inky and Waveshare adapters had not been run against physical panels.
 
-[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Automattic/stats-on-paper/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Automattic/stats-on-paper/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Automattic/stats-on-paper/compare/v0.2.1...v1.0.0
 [0.2.1]: https://github.com/Automattic/stats-on-paper/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Automattic/stats-on-paper/compare/v0.1.0...v0.2.0

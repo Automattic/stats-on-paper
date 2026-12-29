@@ -37,6 +37,7 @@ def create_app(
     bearer_token: str | None,
     cache_max_age: float,
     default_view: str = "stats",
+    default_period: str = "today",
 ) -> Flask:
     """Serve the snapshot as JSON and as a panel-sized PNG.
 
@@ -72,7 +73,11 @@ def create_app(
     @app.errorhandler(ConfigError)
     def setup_error(error: ConfigError) -> tuple[Response, int]:
         # Only this log names the setting; a reader is told to look here.
-        LOGGER.error("%s", error)
+        LOGGER.error(
+            "%s If that means changing this computer's .env, restart `sop serve` "
+            "afterwards: it reads its settings only when it starts.",
+            error,
+        )
         return jsonify({"error": UPSTREAM_SETUP_ERROR}), 502
 
     if bearer_token:
@@ -129,7 +134,10 @@ def create_app(
         snapshot = service.get_snapshot(max_age=cache_max_age)
         try:
             image = render(
-                snapshot, profile, view=request.args.get("view", default_view)
+                snapshot,
+                profile,
+                view=request.args.get("view", default_view),
+                period=request.args.get("period", default_period),
             )
         except UnsupportedView as error:
             # A rendering failure is a defect and stays a 500.
